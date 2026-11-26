@@ -72,6 +72,33 @@
     "swirl": "🌀 온천수에 소용돌이 물결을 일으켰습니다!",
     "fishingCrown": "👑 S-랭크 장력 콤보! (+{shells}🐚)"
   },
+  "spectacle": {
+    "label": "성소 스페셜 연출 (L·T·G·K)",
+    "lanterns": "🏮 천등",
+    "tower": "🦆 3단탑",
+    "geyser": "⛲ 간헐천",
+    "gacha": "🥚 가챠",
+    "lanternToast": "🏮 24개의 스카이 랜턴이 수안보 밤하늘로 떠오릅니다!",
+    "towerToast": "🦆 오리 3단 탑 완성! 균형을 잡으며 온천을 유영합니다!",
+    "towerDisband": "💦 오리 3단 탑이 퐁당 흩어졌습니다!",
+    "geyserToast": "⛲ 온천 간헐천 분출! 오리 {count}마리가 공중으로 솟구쳤습니다!",
+    "gachaCutin": "{tier} 캡슐 개봉!!",
+    "gachaSub": "「{name}」이(가) 반짝이며 성소 풀에 합류했습니다 (+{shells}🐚)",
+    "gachaStamp": "수안보 가챠"
+  },
+  "filter": {
+    "original": "원본",
+    "ghibli": "지브리",
+    "fuji": "후지",
+    "neon": "네온",
+    "archive1968": "1968"
+  },
+  "polaroid": {
+    "saveCard": "💾 폴라로이드 저장",
+    "saveClean": "🖼️ 원본 저장",
+    "close": "✕ 닫기",
+    "title": "SUANBO HYDRO SANCTUARY"
+  },
   "whisper": {
     "yuzu": "🍊 향긋한 온천 유자가 풀에 떨어졌습니다 — 오리들이 모여듭니다.",
     "collision": "⚡ 상부 풀에서 오리들이 부딪혀 잔잔한 물결이 퍼집니다.",

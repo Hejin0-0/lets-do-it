@@ -121,6 +121,14 @@
             <button class="cmp-preset-btn" data-mineral-id="starlight" id="btn-min-starlight">✨ 별빛</button>
           </div>
 
+          <div class="cmp-drawer-sub" id="lbl-cmp-spectacle">성소 스페셜 연출 (L·T·G·K)</div>
+          <div class="cmp-presets">
+            <button class="cmp-preset-btn" id="btn-spec-lanterns" title="스카이 랜턴 24등 띄우기 (L)">🏮 천등</button>
+            <button class="cmp-preset-btn" id="btn-spec-tower" title="오리 3단 탑 쌓기 (T)">🦆 3단탑</button>
+            <button class="cmp-preset-btn" id="btn-spec-geyser" title="온천 간헐천 분수 (G / 수면 더블클릭)">⛲ 간헐천</button>
+            <button class="cmp-preset-btn" id="btn-spec-gacha" title="미스터리 오리 가챠 캡슐 (K)">🥚 가챠</button>
+          </div>
+
           <div class="cmp-divider"></div>
           <div class="cmp-drawer-sub cmp-row-between">
             <span id="lbl-cmp-valve">황동 수온 밸브</span>
@@ -161,8 +169,27 @@
 
       <!-- Zero-HUD Postcard Photo Mode Controls (hidden by default; auto-hidden during capture!) -->
       <div id="photo-mode-ui" class="hidden">
+        <div class="photo-filter-row" role="group" aria-label="Film filters">
+          <button class="photo-filter-btn active" data-photo-filter="original" id="btn-flt-original">원본</button>
+          <button class="photo-filter-btn" data-photo-filter="ghibli" id="btn-flt-ghibli">지브리</button>
+          <button class="photo-filter-btn" data-photo-filter="fuji" id="btn-flt-fuji">후지</button>
+          <button class="photo-filter-btn" data-photo-filter="neon" id="btn-flt-neon">네온</button>
+          <button class="photo-filter-btn" data-photo-filter="archive1968" id="btn-flt-archive1968">1968</button>
+        </div>
         <button id="btn-photo-snap" class="cf-pill photo-snap-btn">📸 엽서 저장</button>
         <button id="btn-photo-exit" class="cf-pill">✕ 나가기 (C/ESC)</button>
+      </div>
+
+      <!-- Instant Shareable Instax/Polaroid Postcard Preview Modal -->
+      <div id="polaroid-modal" class="polaroid-modal hidden" role="dialog" aria-modal="true" aria-label="Polaroid Postcard Preview">
+        <div class="polaroid-dialog">
+          <img id="polaroid-preview-img" class="polaroid-preview-img" alt="Sanctuary Polaroid Postcard" />
+          <div class="polaroid-actions">
+            <button id="btn-polaroid-save" class="cf-pill photo-snap-btn">💾 폴라로이드 저장</button>
+            <button id="btn-polaroid-clean" class="cf-pill">🖼️ 원본 저장</button>
+            <button id="btn-polaroid-close" class="cf-pill">✕ 닫기</button>
+          </div>
+        </div>
       </div>
 
       <!-- Focus Mode Minimal Exit Bar (hidden on main sanctuary view) -->

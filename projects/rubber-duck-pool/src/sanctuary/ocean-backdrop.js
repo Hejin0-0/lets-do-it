@@ -169,11 +169,13 @@ export function createOceanBackdrop(scene) {
   const _hazeCol = new THREE.Color();
   const _deepCol = new THREE.Color(0x0b1524);
 
-  function update(t, dl, overcast = 0.0) {
+  function update(t, dl, overcast = 0.0, auroraBoost = 0.0) {
     skyUniforms.uTime.value = t;
     oceanUniforms.uTime.value = t;
     skyUniforms.uOvercast.value = overcast;
     oceanUniforms.uOvercast.value = overcast;
+    if (skyUniforms.uAuroraBoost) skyUniforms.uAuroraBoost.value = auroraBoost;
+    if (oceanUniforms.uAuroraBoost) oceanUniforms.uAuroraBoost.value = auroraBoost;
 
     // Gentle 4.5s rotating lighthouse pulse across the twilight/night bay
     const pulse = Math.pow(0.5 + 0.5 * Math.sin(t * 1.4), 6.0);

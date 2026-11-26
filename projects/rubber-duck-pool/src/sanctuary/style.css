@@ -1732,3 +1732,72 @@ body.photo-mode #subliminal-flash {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.9'/%3E%3C/svg%3E");
   background-repeat: repeat;
 }
+
+.photo-filter-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 4px;
+}
+
+.photo-filter-btn {
+  border: 1.5px solid #3a2618;
+  background: #f6e7c6;
+  color: #3a2618;
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 4px 8px;
+  border-radius: 99px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.photo-filter-btn.active {
+  background: #35a898;
+  color: #fffef8;
+}
+
+#photo-mode-ui {
+  opacity: 0.94;
+  background: #fdf5e2;
+  border: 2px solid #3a2618;
+  box-shadow: 4px 4px 0 #3a2618;
+}
+
+.polaroid-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 96;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(12, 16, 24, 0.72);
+  backdrop-filter: blur(8px);
+}
+
+.polaroid-dialog {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  max-height: 92vh;
+}
+
+.polaroid-preview-img {
+  max-height: 74vh;
+  max-width: min(520px, 86vw);
+  border-radius: 8px;
+  transform: rotate(-1.6deg);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.58), 0 0 0 2px rgba(255, 248, 228, 0.35);
+}
+
+.polaroid-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 99px;
+  background: #fdf5e2;
+  border: 2.5px solid #3a2618;
+  box-shadow: 4px 4px 0 #3a2618;
+}

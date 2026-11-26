@@ -72,6 +72,33 @@
     "swirl": "🌀 Stirred a swirling thermal vortex in the pool!",
     "fishingCrown": "👑 S-Rank Tension Combo! (+{shells}🐚)"
   },
+  "spectacle": {
+    "label": "Sanctuary Spectacles (L·T·G·K)",
+    "lanterns": "🏮 Lanterns",
+    "tower": "🦆 3-Stack",
+    "geyser": "⛲ Geyser",
+    "gacha": "🥚 Gacha",
+    "lanternToast": "🏮 24 golden sky lanterns drifted upward into the coastal sky!",
+    "towerToast": "🦆 3-Tier Duck Tower formed — wobbling across the onsen!",
+    "towerDisband": "💦 The Duck Tower splashed apart!",
+    "geyserToast": "⛲ Thermal Geyser erupted — launched {count} ducks skyward!",
+    "gachaCutin": "{tier} CAPSULE OPEN!!",
+    "gachaSub": "\"{name}\" splashed into the sanctuary pool (+{shells}🐚)",
+    "gachaStamp": "ONSEN GACHA"
+  },
+  "filter": {
+    "original": "Original",
+    "ghibli": "Ghibli",
+    "fuji": "Fuji",
+    "neon": "Neon",
+    "archive1968": "1968"
+  },
+  "polaroid": {
+    "saveCard": "💾 Save Polaroid",
+    "saveClean": "🖼️ Clean PNG",
+    "close": "✕ Close",
+    "title": "SUANBO HYDRO SANCTUARY"
+  },
   "whisper": {
     "yuzu": "🍊 A fragrant Yuzu splashed into the thermal pool — ducks are gathering!",
     "collision": "⚡ Ducks bumped gently in the Upper Pool, sending ripples outward.",

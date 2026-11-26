@@ -20,7 +20,7 @@ export const BATH_MINERALS = Object.freeze([
   {
     id: 'sakura',
     hex: '#f294b4',
-    rgbLinear: [0.36, 0.065, 0.16],
+    rgbLinear: [0.56, 0.085, 0.22],
     durationSec: 45,
     swirlStrength: 0.65,
     attraction: 0.45,

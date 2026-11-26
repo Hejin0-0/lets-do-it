@@ -423,6 +423,28 @@ async function main() {
     await cdp.evalJs('window.__sanctuary.setLanguage("ko")');
     await cdp.evalJs('window.__sanctuary.exitFocusMode(true)');
 
+    // 11. Viral Showcase Spectacles: Starlight Bioluminescent Aurora + 24 Sky Lanterns + Duck 3-Tier Tower + Geyser + Polaroid Studio + Gacha!
+    await cdp.evalJs('window.__sanctuary.setEcoMode(false); window.__sanctuary.setTimeHour(22.75, "manual"); window.__sanctuary.infuseMineral("starlight"); window.__sanctuary.launchLanternFestival(); window.__sanctuary.stepLanternsForTest(5.4);');
+    const towerRes = await cdp.evalJs('window.__sanctuary.toggleDuckTower()');
+    await new Promise((r) => setTimeout(r, 420));
+    const shotStarlightLanterns = await cdp.screenshot(path.join(opts.outDir, 'eval_14_starlight_aurora_lanterns.png'));
+
+    await cdp.evalJs('window.__sanctuary.setTimeHour(18.0, "manual"); window.__sanctuary.infuseMineral("sakura"); window.__sanctuary.setPhotoFilter("ghibli");');
+    const geyserRes = await cdp.evalJs('window.__sanctuary.triggerGeyser(2.2, -1.6)');
+    await new Promise((r) => setTimeout(r, 340));
+    const shotSakuraGeyserTower = await cdp.screenshot(path.join(opts.outDir, 'eval_15_sakura_geyser_tower.png'));
+
+    await cdp.evalJs('window.__sanctuary.setPhotoMode(true)');
+    const polaroidRes = await cdp.evalJs('window.__sanctuary.capturePolaroidPreview(true)');
+    await new Promise((r) => setTimeout(r, 320));
+    const shotPolaroidStudio = await cdp.screenshot(path.join(opts.outDir, 'eval_16_polaroid_studio.png'));
+    await cdp.evalJs('window.__sanctuary.closePolaroidModal(); window.__sanctuary.setPhotoMode(false); window.__sanctuary.setPhotoFilter("original");');
+
+    const gachaRes = await cdp.evalJs('window.__sanctuary.dropGachaCapsule(true)');
+    await new Promise((r) => setTimeout(r, 260));
+    const shotGachaCapsule = await cdp.screenshot(path.join(opts.outDir, 'eval_17_gacha_capsule.png'));
+    await cdp.evalJs('window.__sanctuary.setEcoMode(true);');
+
     const finalState = await cdp.evalJs('window.__sanctuary.getState()');
 
     // Run zero-dep Python Lookdev verifier
@@ -516,7 +538,7 @@ async function main() {
       passed: totalScore >= 92 && cdp.errors.length === 0,
       axes: {
         visualAtmosphere: { score: axisVisual, max: 20, passedViews, totalLookdevViews, camScriptsCheck, daylightDelta, duskLuma, dayLuma, dayEnvKey, nightEnvKey, bloomActive: heroPerf.bloomActive },
-        emergentDrama: { score: axisDrama, max: 20, collisions: physStats.collisionCount, handSlideDrop: Boolean(handSlideDrop?.launchedSlide), poolPals: finalState.dramaState?.palCount || 0, requestsCompleted: finalState.dramaState?.completedRequests?.length || 0, wavePushed, swirlRes, mineralRes, photoGrade, ecologyState: finalState.ecologyState, renameArg: renameRes?.argUnlocked?.unlocks || null, equippedHat, tossed, tiltRes, jetRes, diveTriggered, sleepTriggered, valveRes, classicMoleCount: finalState.classicMoleCount, stylizedOutlineCount: finalState.stylizedOutlineCount, quirksState: finalState.quirksState, arrivedDuck, arrivalCount: finalState.graphState.arrivalCount },
+        emergentDrama: { score: axisDrama, max: 20, collisions: physStats.collisionCount, handSlideDrop: Boolean(handSlideDrop?.launchedSlide), poolPals: finalState.dramaState?.palCount || 0, requestsCompleted: finalState.dramaState?.completedRequests?.length || 0, wavePushed, swirlRes, mineralRes, photoGrade, ecologyState: finalState.ecologyState, spectacleState: finalState.spectacleState, towerRes, geyserRes, polaroidRes, gachaRes, renameArg: renameRes?.argUnlocked?.unlocks || null, equippedHat, tossed, tiltRes, jetRes, diveTriggered, sleepTriggered, valveRes, classicMoleCount: finalState.classicMoleCount, stylizedOutlineCount: finalState.stylizedOutlineCount, quirksState: finalState.quirksState, arrivedDuck, arrivalCount: finalState.graphState.arrivalCount },
         graphLoops: { score: axisLoops, max: 20, fishingRewards: [catch1?.reward?.kind, catch2?.reward?.kind, catch3?.reward?.kind], bestCatch: finalState.graphState.bestCatch, shells: finalState.graphState.shells, shopBought: Boolean(shopBuy?.ok), pomoCompleted: Boolean(pomoDone?.completed), harmonyUnlocked: harmonyRes?.harmony?.id || null, logbookPagesFound: finalState.logbookPagesFound, logbookDesignsSeen: finalState.logbookDesignsSeen, logbookHatsWorn: finalState.logbookHatsWorn, logbookStampsEarned: finalState.logbookStampsEarned, logbookBestLap: finalState.logbookBestLap, customDuckCount: finalState.customDuckCount, guitarStrums: finalState.graphState.guitarStrums, bookFlip: `${bookBefore.pages.join('/')}->${bookAfter.pages.join('/')}` },
         argAndZeigarnik: { score: axisArg, max: 15, termUnlocks: [termTune?.unlockedDuck, termDecode?.unlockedDuck], secretsUnlocked: finalState.secretsUnlocked, activeEdgeCount: finalState.graphState.activeEdgeCount, edgesFired: finalState.graphState.edgesFired },
         assetAndPerfHygiene: { score: axisHygiene, max: 15, forceWebGL: opts.forceWebGL, renderBackend: heroPerf.renderBackend, hybridCanvases: heroPerf.hybridCanvases, computeFrameCalls: heroPerf.computeFrameCalls, totalMb: manifest.totalMb, coreLoadMs: initial.coreLoadMs, loadMs: initial.loadMs, chunkTimings: initial.chunkTimings, heroDrawCalls: heroPerf.drawCalls, heroTriangles: heroPerf.triangles, frameStats, strictQaPassed: manifest.strictQaPassed, classicPreserved },
@@ -540,6 +562,10 @@ async function main() {
         followRenameHat: shotFollowDrama,
         cartoonCutinStare: shotCutinStare,
         companionDrawer: shotCompanionDrawer,
+        starlightAuroraLanterns: shotStarlightLanterns,
+        sakuraGeyserTower: shotSakuraGeyserTower,
+        polaroidStudio: shotPolaroidStudio,
+        gachaCapsule: shotGachaCapsule,
       },
       lookdev,
       errors: cdp.errors,

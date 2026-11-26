@@ -33,6 +33,15 @@ import {
   classifyThermalMicroclimate,
 } from './ecology.js';
 import { evaluateFieldPhoto } from './photo-grade.js';
+import {
+  PHOTO_FILTERS,
+  createDuckTowerController,
+  createLanternFestivalSim,
+  createGeyserSim,
+  rollGachaCapsule,
+} from './spectacle-sim.js';
+import { createSanctuarySpectacleVfx } from './spectacle-vfx.js';
+import { composePolaroidDataUrl } from './polaroid.js';
 
 import { sampleSanctuaryCircuit, CIRCUIT_LAP_SECONDS } from './circulation.js';
 import { createSanctuaryPhysics } from './physics.js';
@@ -175,6 +184,13 @@ const sentDown = new Set();
 const weatherSystem = createWeatherSystem({ store: storage });
 const sanctuaryPhysics = createSanctuaryPhysics({ seed: 4201, mode: 'circuit' });
 const sanctuaryEcology = createSanctuaryEcology({ seed: 1968 });
+const duckTower = createDuckTowerController();
+const lanternFestival = createLanternFestivalSim({ seed: 1968, count: 24 });
+const geyserSim = createGeyserSim();
+let gachaRollCount = 0;
+let activePhotoFilter = 'original';
+let lastPolaroidCardUrl = null;
+let lastCleanPhotoUrl = null;
 const quirksEngine = createQuirksEngine({ store: storage });
 let sanctuaryBook = null;
 let photoMode = false;
@@ -324,17 +340,23 @@ const scenePass = pass(scene, camera);
 const scenePassColor = scenePass.getTextureNode('output');
 const bloomPass = bloom(scenePassColor, 0.17, 0.46, 0.95);
 const uGradeNight = uniform(0.5);
-const uVignette = uniform(0.18);
+const uVignette = uniform(0.16);
+const uFilterTint = uniform(new THREE.Color(1.0, 1.0, 1.0));
+const uFilterSat = uniform(1.05);
+const uFilterContrast = uniform(1.0);
 renderPipeline.outputNode = Fn(() => {
   const combined = scenePassColor.add(bloomPass);
   const rgb = combined.rgb;
   const lum = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
   const hiTint = mix(vec3(1.03, 1.01, 0.96), vec3(0.95, 0.99, 1.05), uGradeNight);
   const shTint = mix(vec3(0.98, 1.01, 1.03), vec3(0.94, 0.98, 1.06), uGradeNight);
-  const graded = rgb.mul(mix(shTint, hiTint, smoothstep(0.18, 0.78, lum)));
+  const baseGraded = rgb.mul(mix(shTint, hiTint, smoothstep(0.18, 0.78, lum)));
+  const satLum = dot(baseGraded, vec3(0.2126, 0.7152, 0.0722));
+  const satCol = mix(vec3(satLum), baseGraded, uFilterSat);
+  const filmCol = satCol.sub(0.5).mul(uFilterContrast).add(0.5).max(vec3(0.0)).mul(uFilterTint);
   const dist = length(screenUV.sub(vec2(0.5, 0.5)));
   const vig = float(1.0).sub(smoothstep(0.48, 0.98, dist).mul(uVignette));
-  return vec4(graded.mul(vig), combined.a);
+  return vec4(filmCol.mul(vig), combined.a);
 })();
 let lastSceneDrawCalls = 0;
 let lastSceneTriangles = 0;
@@ -347,6 +369,7 @@ const gpuParticles = createGpuSanctuaryParticles(scene, 1536, 1968);
 
 const oceanBackdrop = createOceanBackdrop(scene);
 const dramaVfx = createDramaVfx(scene);
+const spectacleVfx = createSanctuarySpectacleVfx(scene, 1968);
 const bookDetailObjs = [];
 const BOOK_DESK_WORLD = b2t(-9.12, -5.10, 0.98);
 
@@ -424,7 +447,9 @@ function applyDaylight(hour, t = 0) {
   const dl = daylight(hour);
   const wx = weatherSystem.getState();
   lastNight = dl.night;
-  oceanBackdrop.update(t, dl, wx.overcast);
+  const ecoMin = sanctuaryEcology.getState().activeMineral;
+  const auroraBoost = (ecoMin === 'starlight' ? 0.95 : 0.0) + (lanternFestival.isActive() ? 0.65 : 0.0);
+  oceanBackdrop.update(t, dl, wx.overcast, auroraBoost);
 
   // Sync sky/water shader colors, directional sun/moon & weather raindrop ripples
   waterUniforms.uSkyColor.value.setRGB(dl.sky[0], dl.sky[1], dl.sky[2], THREE.LinearSRGBColorSpace);
@@ -434,7 +459,8 @@ function applyDaylight(hour, t = 0) {
   waterUniforms.uRain.value = wx.rain;
   setStylizedSunDir(dl.dir[0], Math.max(0.14, dl.dir[1]), dl.dir[2], dl.night);
   uGradeNight.value = dl.night;
-  uVignette.value = photoMode ? 0.14 : (focusMode === 'campfire' ? 0.30 : 0.18);
+  const fSpec = PHOTO_FILTERS.find((f) => f.id === activePhotoFilter) || PHOTO_FILTERS[0];
+  uVignette.value = focusMode === 'campfire' ? 0.30 : (photoMode ? fSpec.vignette * 0.85 : fSpec.vignette);
 
   if (focusMode !== 'campfire') {
     const nextEnvKey = dl.night < 0.28 ? 'day' : dl.night < 0.72 ? 'dusk' : 'night';
@@ -459,8 +485,9 @@ function applyDaylight(hour, t = 0) {
     );
     hemiLight.intensity = (0.36 + 0.40 * (1 - dl.night)) * sanctuaryBrightness;
 
-    warmConservatoryLight.intensity = 58 * lanternGain;
-    warmConservatoryEast.intensity = 34 * lanternGain;
+    const lanternBoost = lanternFestival.isActive() ? 24.0 : 0.0;
+    warmConservatoryLight.intensity = 58 * lanternGain + lanternBoost;
+    warmConservatoryEast.intensity = 34 * lanternGain + lanternBoost * 0.65;
     warmOnsenLight.intensity = 32 * (0.45 + 0.55 * lanternGain);
     emeraldPoolLight.intensity = 44 * (0.42 + 0.68 * dl.night) * sanctuaryBrightness;
     pierLanternLight.intensity = 19 * (0.38 + 0.85 * dl.night) * sanctuaryBrightness;
@@ -566,6 +593,15 @@ function applyTranslations() {
   setText('btn-min-hinoki', 'mineral.hinoki');
   setText('btn-min-sakura', 'mineral.sakura');
   setText('btn-min-starlight', 'mineral.starlight');
+  setText('lbl-cmp-spectacle', 'spectacle.label');
+  setText('btn-spec-lanterns', 'spectacle.lanterns');
+  setText('btn-spec-tower', 'spectacle.tower');
+  setText('btn-spec-geyser', 'spectacle.geyser');
+  setText('btn-spec-gacha', 'spectacle.gacha');
+  for (const f of PHOTO_FILTERS) setText(`btn-flt-${f.id}`, `filter.${f.id}`);
+  setText('btn-polaroid-save', 'polaroid.saveCard');
+  setText('btn-polaroid-clean', 'polaroid.saveClean');
+  setText('btn-polaroid-close', 'polaroid.close');
   syncValveUi();
   setText('btn-photo-snap', 'photo.snap');
   setText('btn-photo-exit', 'photo.exit');
@@ -2863,6 +2899,167 @@ function gradeCurrentPhoto() {
   });
 }
 
+const polaroidModalEl = document.getElementById('polaroid-modal');
+const polaroidImgEl = document.getElementById('polaroid-preview-img');
+
+function setPhotoFilter(filterId = 'original') {
+  const spec = PHOTO_FILTERS.find((f) => f.id === filterId) || PHOTO_FILTERS[0];
+  activePhotoFilter = spec.id;
+  uFilterTint.value.setRGB(spec.tint[0], spec.tint[1], spec.tint[2], THREE.LinearSRGBColorSpace);
+  uFilterSat.value = spec.saturation;
+  uFilterContrast.value = spec.contrast;
+  uVignette.value = focusMode === 'campfire' ? 0.30 : (photoMode ? spec.vignette * 0.85 : spec.vignette);
+  document.querySelectorAll('[data-photo-filter]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.photoFilter === spec.id);
+  });
+  return spec;
+}
+
+function closePolaroidModal() {
+  polaroidModalEl?.classList.add('hidden');
+}
+
+function launchLanternFestival() {
+  const t = clock ? clock.getElapsedTime() : 0;
+  const res = lanternFestival.launch(t);
+  ambientAudio.playCue('windchime');
+  sanctuaryGraph.recordEdge('lanterns->sky');
+  for (let i = 0; i < duckRoots.length; i += 3) {
+    const d = duckRoots[i];
+    if (d.obj.visible) {
+      d.hopT = Math.max(d.hopT, 0.72);
+      dramaVfx.emitEmote(d.obj.position.x, d.obj.position.y, d.obj.position.z, i % 2 === 0 ? 'star' : 'heart');
+    }
+  }
+  showToast(i18n.t('spectacle.lanternToast'), 3800);
+  document.getElementById('btn-spec-lanterns')?.classList.add('active');
+  return res;
+}
+
+function toggleDuckTower() {
+  if (duckTower.isActive()) {
+    const prev = duckTower.disband();
+    for (const id of prev) {
+      const d = findDuckById(id);
+      if (d) {
+        d.hopT = 1.05;
+        dramaVfx.emitBurst(d.obj.position.x, d.obj.position.y + 0.15, d.obj.position.z, 0x9efcf4, 8, 1.3);
+      }
+    }
+    document.getElementById('btn-spec-tower')?.classList.remove('active');
+    showWhisper(i18n.t('spectacle.towerDisband'), 3200);
+    return { active: false, stack: [] };
+  }
+  const poolDucks = duckRoots.filter((d) => d.obj.visible && d.physPose?.stage === 'upper_pool');
+  const chosen = poolDucks.slice(0, 3).map((d) => d.id);
+  const res = duckTower.formStack(chosen, 26.0);
+  if (!res.ok) return res;
+  const base = findDuckById(res.stack[0]);
+  if (base) {
+    dramaVfx.emitBurst(base.obj.position.x, base.obj.position.y + 0.35, base.obj.position.z, 0xffe468, 16, 1.8);
+    dramaVfx.emitEmote(base.obj.position.x, base.obj.position.y + 0.55, base.obj.position.z, 'star');
+    duckSqueak(base, 'voice');
+  }
+  ambientAudio.playCue('chime');
+  sanctuaryGraph.recordEdge('tower->pool');
+  document.getElementById('btn-spec-tower')?.classList.add('active');
+  showToast(i18n.t('spectacle.towerToast'), 3600);
+  return { active: true, stack: res.stack };
+}
+
+function triggerGeyser(x = 2.2, z = -1.6) {
+  const poolSnap = duckRoots
+    .filter((d) => d.obj.visible && d.physPose)
+    .map((d) => ({ id: d.id, x: d.physPose.x, z: d.physPose.z, stage: d.physPose.stage }));
+  const res = geyserSim.erupt(x, z, poolSnap, 3.0, 2.5);
+  spawnWaterRipple(x, -0.10, z, 2.5);
+  if (isWebGPUBackend) {
+    gpuWaveSim.queueImpulse(x, z, 1.4, 0.25);
+    gpuWaveSim.queueImpulse(x + 0.8, z, 0.9, 0.16);
+    gpuWaveSim.queueImpulse(x - 0.8, z, 0.9, 0.16);
+  }
+  sanctuaryPhysics.applyRadialWave(x, z, 3.8, 1.85);
+  dramaVfx.emitBurst(x, 0.55, z, 0xb8fff6, 22, 2.4);
+  ambientAudio.playCue('splash', { x, y: 0.2, z });
+  sanctuaryGraph.recordEdge('geyser->pool');
+  for (const id of res.launchedIds) {
+    const d = findDuckById(id);
+    if (d) {
+      d.hopT = 1.65;
+      dramaVfx.emitEmote(d.obj.position.x, d.obj.position.y + 0.25, d.obj.position.z, 'splash');
+      duckSqueak(d);
+    }
+  }
+  showWhisper(i18n.t('spectacle.geyserToast', { count: res.launchedIds.length }), 3800);
+  return res;
+}
+
+function dropGachaCapsule(instantPop = false) {
+  gachaRollCount += 1;
+  const present = duckRoots.map((d) => d.designId).filter(Boolean);
+  const roll = rollGachaCapsule({ seed: 1968, rollIndex: gachaRollCount, presentDesignIds: present });
+  const x = 1.6 + Math.sin(gachaRollCount * 1.9) * 1.8;
+  const z = -1.5 + Math.cos(gachaRollCount * 1.4) * 1.1;
+
+  const onPop = () => {
+    const entry = spawnGraphDesignDuck(roll.designId, { launchSplash: true, startU: 0.14 });
+    sanctuaryGraph.addShells(roll.bonusShells, 'gacha->shells');
+    spawnWaterRipple(x, -0.10, z, 2.4);
+    if (isWebGPUBackend) gpuWaveSim.queueImpulse(x, z, 1.25, 0.22);
+    dramaVfx.emitBurst(x, 0.45, z, new THREE.Color(roll.hexGlow).getHex(), 24, 2.3);
+    ambientAudio.playCue('windchime');
+    const duckName = entry?.name || i18n.t(`duck.${roll.designId}`);
+    triggerCartoonCutin(
+      i18n.t('spectacle.gachaCutin', { tier: roll.tier.toUpperCase() }),
+      i18n.t('spectacle.gachaSub', { name: duckName, shells: roll.bonusShells }),
+      i18n.t('spectacle.gachaStamp')
+    );
+    syncCompanionExtrasUi();
+    syncFishingUi();
+  };
+
+  spectacleVfx.triggerGachaCapsule({ x, y: -0.10, z, hexTop: roll.hexTop, onPop });
+  spawnWaterRipple(x, -0.10, z, 1.6);
+  ambientAudio.playCue('chime');
+  if (instantPop) onPop();
+  return { ...roll, x, z };
+}
+
+function capturePolaroidPreview(openModal = true) {
+  try {
+    if (!rendererReady) return null;
+    if (shouldUseComposer()) renderPipeline.render();
+    else renderer.render(scene, camera);
+    lastCleanPhotoUrl = canvas.toDataURL('image/png');
+    const grade = gradeCurrentPhoto();
+    if (duckTower.isActive() && !grade.tags.includes('duck_tower')) grade.tags.push('duck_tower');
+    if (lanternFestival.isActive() && !grade.tags.includes('sky_lanterns')) grade.tags.push('sky_lanterns');
+    const qst = quirksEngine.getState();
+    lastPolaroidCardUrl = composePolaroidDataUrl(canvas, {
+      stars: grade.stars,
+      score: grade.score,
+      framedCount: grade.framedCount,
+      tags: grade.tags,
+      tempC: qst.waterTempC,
+      filterLabel: i18n.t(`filter.${activePhotoFilter}`),
+      timeLabel: formatHourLabel(simHour).slice(2).trim(),
+      title: i18n.t('polaroid.title'),
+    });
+    sanctuaryGraph.addShells(grade.rewardShells, 'photo->shells');
+    syncCompanionExtrasUi();
+    syncFishingUi();
+    ambientAudio.playCue(grade.stars >= 3 ? 'windchime' : 'chime');
+    if (openModal && polaroidModalEl && polaroidImgEl && lastPolaroidCardUrl) {
+      polaroidImgEl.src = lastPolaroidCardUrl;
+      polaroidModalEl.classList.remove('hidden');
+    }
+    showToast(i18n.t(grade.gradeKey, { count: grade.framedCount, shells: grade.rewardShells }), 3600);
+    return { ...grade, hasPolaroid: Boolean(lastPolaroidCardUrl) };
+  } catch {
+    return null;
+  }
+}
+
 function setPhotoMode(forceOn) {
   const next = typeof forceOn === 'boolean' ? forceOn : !photoMode;
   if (next === photoMode) return photoMode;
@@ -2870,39 +3067,49 @@ function setPhotoMode(forceOn) {
   document.body.classList.toggle('photo-mode', photoMode);
   photoModeUI?.classList.toggle('hidden', !photoMode);
   document.getElementById('btn-cmp-photo')?.classList.toggle('active', photoMode);
-  uVignette.value = photoMode ? 0.14 : (focusMode === 'campfire' ? 0.30 : 0.18);
+  const fSpec = PHOTO_FILTERS.find((f) => f.id === activePhotoFilter) || PHOTO_FILTERS[0];
+  uVignette.value = focusMode === 'campfire' ? 0.30 : (photoMode ? fSpec.vignette * 0.85 : fSpec.vignette);
   if (photoMode) {
     companionDrawer?.classList.add('hidden');
     controls.enabled = true;
+  } else {
+    closePolaroidModal();
   }
   return photoMode;
 }
 
 function capturePostcardPng() {
-  try {
-    if (!rendererReady) return false;
-    if (shouldUseComposer()) renderPipeline.render();
-    else renderer.render(scene, camera);
-    const dataUrl = canvas.toDataURL('image/png');
-    const a = document.createElement('a');
-    a.href = dataUrl;
-    a.download = `rubber-duck-sanctuary-${Math.round(simHour * 10)}.png`;
-    a.click();
-    const grade = gradeCurrentPhoto();
-    sanctuaryGraph.addShells(grade.rewardShells, 'photo->shells');
-    syncCompanionExtrasUi();
-    syncFishingUi();
-    ambientAudio.playCue(grade.stars >= 3 ? 'windchime' : 'chime');
-    showToast(i18n.t(grade.gradeKey, { count: grade.framedCount, shells: grade.rewardShells }), 3600);
-    return grade;
-  } catch {
-    return false;
-  }
+  return capturePolaroidPreview(true);
 }
 
 document.getElementById('btn-cmp-photo')?.addEventListener('click', () => setPhotoMode());
 document.getElementById('btn-photo-exit')?.addEventListener('click', () => setPhotoMode(false));
 document.getElementById('btn-photo-snap')?.addEventListener('click', () => capturePostcardPng());
+document.querySelectorAll('[data-photo-filter]').forEach((btn) => {
+  btn.addEventListener('click', () => setPhotoFilter(btn.dataset.photoFilter));
+});
+document.getElementById('btn-polaroid-save')?.addEventListener('click', () => {
+  if (!lastPolaroidCardUrl) return;
+  const a = document.createElement('a');
+  a.href = lastPolaroidCardUrl;
+  a.download = `rubber-duck-polaroid-${Math.round(simHour * 10)}.png`;
+  a.click();
+});
+document.getElementById('btn-polaroid-clean')?.addEventListener('click', () => {
+  if (!lastCleanPhotoUrl) return;
+  const a = document.createElement('a');
+  a.href = lastCleanPhotoUrl;
+  a.download = `rubber-duck-sanctuary-${Math.round(simHour * 10)}.png`;
+  a.click();
+});
+document.getElementById('btn-polaroid-close')?.addEventListener('click', () => closePolaroidModal());
+document.getElementById('btn-spec-lanterns')?.addEventListener('click', () => launchLanternFestival());
+document.getElementById('btn-spec-tower')?.addEventListener('click', () => toggleDuckTower());
+document.getElementById('btn-spec-geyser')?.addEventListener('click', () => {
+  const t = clock ? clock.getElapsedTime() : 0;
+  triggerGeyser(2.0 + Math.sin(t * 1.4) * 2.0, -1.6 + Math.cos(t * 1.1) * 1.2);
+});
+document.getElementById('btn-spec-gacha')?.addEventListener('click', () => dropGachaCapsule(false));
 document.querySelectorAll('[data-weather-preset]').forEach((btn) => {
   btn.addEventListener('click', () => setWeatherMode(btn.dataset.weatherPreset, false));
 });
@@ -3693,6 +3900,17 @@ canvas.addEventListener('pointerup', (ev) => {
   else if (hit.role === 'fishing') enterFocusMode('fishing');
 });
 
+canvas.addEventListener('dblclick', (ev) => {
+  if (focusMode || !waterMeshes.length) return;
+  setPointerFromEvent(ev);
+  raycaster.setFromCamera(pointer, camera);
+  const wHits = raycaster.intersectObjects(waterMeshes.map((w) => w.mesh), false);
+  if (wHits.length) {
+    const pt = wHits[0].point;
+    triggerGeyser(pt.x, pt.z);
+  }
+});
+
 canvas.addEventListener('wheel', (ev) => {
   if (focusMode === 'campfire' && cfHandMode) {
     ev.preventDefault();
@@ -3716,6 +3934,7 @@ window.addEventListener('keydown', (e) => {
   }
   const k = e.key.toLowerCase();
   if (e.key === 'Escape') {
+    if (polaroidModalEl && !polaroidModalEl.classList.contains('hidden')) { closePolaroidModal(); return; }
     if (heldDuckDrag?.active) { cancelHeldDuckDrag(); return; }
     if (photoMode) { setPhotoMode(false); return; }
     if (ptActive) { togglePathTracer(false); return; }
@@ -3734,6 +3953,15 @@ window.addEventListener('keydown', (e) => {
     const cur = sanctuaryEcology.getState().activeMineral;
     const nextId = ids[(ids.indexOf(cur) + 1) % ids.length];
     infuseMineral(nextId);
+  } else if (k === 'l' && !focusMode) {
+    launchLanternFestival();
+  } else if (k === 't' && !focusMode) {
+    toggleDuckTower();
+  } else if (k === 'g' && !focusMode) {
+    const t = clock.getElapsedTime();
+    triggerGeyser(2.0 + Math.sin(t * 1.4) * 2.0, -1.6 + Math.cos(t * 1.1) * 1.2);
+  } else if (k === 'k' && !focusMode) {
+    dropGachaCapsule(false);
   } else if (e.key === ' ' && followedDuck && !focusMode) {
     e.preventDefault();
     tossDuck(followedDuck);
@@ -4120,6 +4348,9 @@ function animate(now) {
     }
 
     waterUniforms.uMineralStrength.value = ecoStep.mineralStrength;
+    if (waterUniforms.uBiolum) {
+      waterUniforms.uBiolum.value = ecoStep.activeMineral?.id === 'starlight' ? ecoStep.mineralStrength : 0.0;
+    }
     if (ecoStep.mineralStrength > 0.005) {
       waterUniforms.uMineralColor.value.setRGB(
         ecoStep.mineralTint[0],
@@ -4128,6 +4359,12 @@ function animate(now) {
         THREE.LinearSRGBColorSpace
       );
     }
+
+    const lanternStillOn = lanternFestival.step(dt, t);
+    if (!lanternStillOn) document.getElementById('btn-spec-lanterns')?.classList.remove('active');
+    geyserSim.step(dt);
+    const towerTick = duckTower.step(dt);
+    if (towerTick.expired) document.getElementById('btn-spec-tower')?.classList.remove('active');
 
     const physEvents = qTick.hitStopped
       ? []
@@ -4239,8 +4476,42 @@ function animate(now) {
     const activeHatch = duckPoses.getActiveHatch();
     const hatchDuck = activeHatch ? findDuckById(activeHatch.duckId) : null;
     hatchEgg.update(Boolean(hatchDuck && hatchDuck.obj.visible), hatchDuck?.obj.position || null, activeHatch?.progress || 0);
+
+    if (duckTower.isActive()) {
+      const baseDuck = findDuckById(duckTower.getBaseId());
+      if (baseDuck && baseDuck.obj.visible) {
+        const offsets = duckTower.sampleOffsets(t);
+        const bp = baseDuck.obj.position;
+        const byaw = baseDuck.obj.rotation.y;
+        for (let k = 0; k < offsets.length; k++) {
+          const off = offsets[k];
+          const rider = findDuckById(off.id);
+          if (!rider || !rider.obj.visible) continue;
+          rider.obj.position.set(bp.x + off.dx, bp.y + off.dy, bp.z + off.dz);
+          rider.obj.rotation.set(off.pitch, byaw + off.yawOffset, off.roll);
+          rider.obj.scale.set(
+            rider.baseScale.x * off.scale,
+            rider.baseScale.y * off.scale,
+            rider.baseScale.z * off.scale
+          );
+        }
+      }
+    }
+
     updateDuckHats(duckRoots, t);
   }
+  spectacleVfx.update(dt, t, {
+    camera,
+    steamDensity: lastEcoStep?.microclimate?.steamDensity ?? 0.68,
+    night: lastNight,
+    overcast: wxState.overcast,
+    mineralId: lastEcoStep?.activeMineral?.id || null,
+    mineralHex: lastEcoStep?.activeMineral?.hex || '#ffffff',
+    mineralStrength: lastEcoStep?.mineralStrength ?? 0,
+    lanterns: lanternFestival.getLanterns(),
+    geysers: geyserSim.getActive(),
+    hideOutdoor: focusMode === 'campfire' || focusMode === 'onsen' || focusMode === 'book',
+  });
   const fishNow = sanctuaryGraph.getState().fishing;
   dramaVfx.update(dt, t, {
     duckEntries: duckRoots,
@@ -4595,9 +4866,25 @@ window.__sanctuary = {
   setWeather: setWeatherMode,
   getWeather: () => weatherSystem.getState(),
   setPhotoMode,
+  setPhotoFilter,
+  capturePolaroidPreview,
+  closePolaroidModal,
   gradeCurrentPhoto,
   infuseMineral,
   triggerWaterSwirl,
+  launchLanternFestival,
+  toggleDuckTower,
+  triggerGeyser,
+  dropGachaCapsule,
+  stepLanternsForTest(seconds = 3.5) {
+    const steps = Math.max(1, Math.round(seconds * 30));
+    let t = clock ? clock.getElapsedTime() : 0;
+    for (let i = 0; i < steps; i++) {
+      t += 1 / 30;
+      lanternFestival.step(1 / 30, t);
+    }
+    return lanternFestival.getState();
+  },
   ecology: sanctuaryEcology,
   tossFollowedDuck: () => tossDuck(followedDuck),
   dropYuzu: dropYuzuInPool,
@@ -4691,6 +4978,13 @@ window.__sanctuary = {
     uniqueDesignCount: new Set(duckRoots.map((d) => d.designId).filter(Boolean)).size,
     physicsStats: sanctuaryPhysics.getStats(),
     ecologyState: sanctuaryEcology.getState(),
+    spectacleState: {
+      lanterns: lanternFestival.getState(),
+      duckTower: duckTower.getState(),
+      geyser: geyserSim.getState(),
+      photoFilter: activePhotoFilter,
+      gachaRolls: gachaRollCount,
+    },
     graphState: sanctuaryGraph.getState(),
     dramaState: dramaEngine.getState(),
     quirksState: quirksEngine.getState(),

@@ -72,6 +72,33 @@
     "swirl": "🌀 温泉に渦巻きを起こしました！",
     "fishingCrown": "👑 Sランク張力コンボ！ (+{shells}🐚)"
   },
+  "spectacle": {
+    "label": "スペシャル演出 (L·T·G·K)",
+    "lanterns": "🏮 天燈",
+    "tower": "🦆 3段タワー",
+    "geyser": "⛲ 間欠泉",
+    "gacha": "🥚 ガチャ",
+    "lanternToast": "🏮 24個のスカイランタンが夜空へと舞い上がります！",
+    "towerToast": "🦆 アヒル3段タワー完成！ゆらゆら揺れながら泳ぎます！",
+    "towerDisband": "💦 アヒルタワーがポチャンと崩れました！",
+    "geyserToast": "⛲ 温泉間欠泉が噴出！アヒル{count}羽が空へ飛び上がりました！",
+    "gachaCutin": "{tier} カプセル開封!!",
+    "gachaSub": "「{name}」がきらめきながらプールへ合流 (+{shells}🐚)",
+    "gachaStamp": "温泉ガチャ"
+  },
+  "filter": {
+    "original": "標準",
+    "ghibli": "ジブリ",
+    "fuji": "富士",
+    "neon": "ネオン",
+    "archive1968": "1968"
+  },
+  "polaroid": {
+    "saveCard": "💾 チェキ保存",
+    "saveClean": "🖼️ 元画像保存",
+    "close": "✕ 閉じる",
+    "title": "SUANBO HYDRO SANCTUARY"
+  },
   "whisper": {
     "yuzu": "🍊 香り高い柚子がプールに浮かびました — アヒルたちが寄ってきます。",
     "collision": "⚡ アヒル同士がぶつかり、静かな波紋が広がりました。",

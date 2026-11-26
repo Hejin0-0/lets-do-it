@@ -208,6 +208,7 @@ export function createSanctuaryWaterNodeMaterial({
   const uGpuWaveWeight = uniform(0.0);
   const uMineralColor = uniform(new THREE.Color(0.06, 0.34, 0.30));
   const uMineralStrength = uniform(0.0);
+  const uBiolum = uniform(0.0);
   const uWakes = uniformArray(wakesArr);
 
   const uniforms = {
@@ -221,6 +222,7 @@ export function createSanctuaryWaterNodeMaterial({
     uGpuWaveWeight,
     uMineralColor,
     uMineralStrength,
+    uBiolum,
     uWakes: { value: wakesArr },
   };
 
@@ -277,8 +279,9 @@ export function createSanctuaryWaterNodeMaterial({
       const gw0 = sampleGpuWave(p);
       const gwx = sampleGpuWave(p.add(vec2(cellStep, 0.0)));
       const gwz = sampleGpuWave(p.add(vec2(0.0, cellStep)));
-      grad.addAssign(vec2(gw0.sub(gwx), gw0.sub(gwz)).mul(4.5));
-      wakeFoam.addAssign(smoothstep(0.025, 0.14, abs(gw0)).mul(0.32));
+      grad.addAssign(vec2(gw0.sub(gwx), gw0.sub(gwz)).mul(5.2));
+      const crestEdge = smoothstep(0.032, 0.075, abs(gw0)).mul(float(1.0).sub(smoothstep(0.088, 0.145, abs(gw0))));
+      wakeFoam.addAssign(crestEdge.mul(0.28));
     }
 
     Loop(maxWakes, ({ i }) => {
@@ -314,15 +317,15 @@ export function createSanctuaryWaterNodeMaterial({
     const ndotv = max(dot(N, V), 0.0);
     const fres = float(0.026).add(float(0.974).mul(pow(clamp(float(1.0).sub(ndotv), 0.0, 1.0), 5.0)));
 
-    // Linear-space Monograph Onsen Emerald (#1F5C54 -> #5BB8AD) so ACES + sRGB output matches target hue & depth
+    // Rich translucent linear-space Jewel Emerald Onsen (#0b4f4a -> #1db8a8) with crisp depth contrast
     const isGrotto = smoothstep(-0.6, -1.5, wp.y);
-    const deepEmerald = mix(vec3(0.010, 0.088, 0.082), vec3(0.016, 0.116, 0.096), clamp(uBrightness.mul(0.72), 0.25, 1.0));
-    const shallowJade = mix(vec3(0.056, 0.340, 0.305), vec3(0.108, 0.478, 0.418), clamp(uBrightness.mul(0.85), 0.25, 1.0));
-    const depthBand = smoothstep(0.18, 0.24, ndotv).mul(0.5).add(smoothstep(0.54, 0.60, ndotv).mul(0.5));
+    const deepEmerald = mix(vec3(0.005, 0.058, 0.060), vec3(0.009, 0.088, 0.078), clamp(uBrightness.mul(0.76), 0.25, 1.0));
+    const shallowJade = mix(vec3(0.024, 0.235, 0.228), vec3(0.052, 0.345, 0.312), clamp(uBrightness.mul(0.86), 0.25, 1.0));
+    const depthBand = smoothstep(0.20, 0.28, ndotv).mul(0.48).add(smoothstep(0.56, 0.64, ndotv).mul(0.52));
     const baseWater = mix(
       deepEmerald,
       shallowJade,
-      float(0.32).add(depthBand.mul(0.36)).add(float(1.0).sub(uNight).mul(0.16)).add(isGrotto.mul(0.10))
+      float(0.22).add(depthBand.mul(0.42)).add(float(1.0).sub(uNight).mul(0.14)).add(isGrotto.mul(0.08))
     ).toVar();
 
     const tileUv = fract(p.add(vec2(N.x, N.z).mul(0.14)).mul(2.5));
@@ -330,21 +333,26 @@ export function createSanctuaryWaterNodeMaterial({
       .mul(smoothstep(0.03, 0.07, tileUv.y))
       .mul(smoothstep(0.03, 0.07, float(1.0).sub(tileUv.x)))
       .mul(smoothstep(0.03, 0.07, float(1.0).sub(tileUv.y)));
-    baseWater.mulAssign(mix(0.86, 1.04, grout));
+    baseWater.mulAssign(mix(0.84, 1.05, grout));
 
     const minMix = clamp(uMineralStrength, 0.0, 1.0);
+    const bio = clamp(uBiolum, 0.0, 1.0);
     If(minMix.greaterThan(0.01), () => {
       const fizz = vnoise2(p.mul(5.8).add(vec2(uTime.mul(0.55), uTime.mul(-0.42))));
-      const fizzBand = smoothstep(0.62, 0.90, fizz).mul(minMix).mul(0.12);
-      baseWater.assign(mix(baseWater, uMineralColor.mul(float(0.62).add(depthBand.mul(0.42))), minMix.mul(0.48)));
-      baseWater.addAssign(uMineralColor.mul(0.95).mul(fizzBand));
+      const fizzBand = smoothstep(0.68, 0.92, fizz).mul(minMix).mul(0.14);
+      const spaBody = mix(uMineralColor.mul(float(0.55).add(depthBand.mul(0.42))), vec3(0.006, 0.016, 0.085), bio.mul(0.88));
+      baseWater.assign(mix(baseWater, spaBody, minMix.mul(0.84)));
+      baseWater.addAssign(mix(uMineralColor, vec3(0.06, 0.65, 1.0), bio).mul(0.75).mul(fizzBand));
     });
 
-    const causticsRaw = causticFilament(p.mul(0.68).add(vec2(N.x, N.z).mul(0.16)), uTime);
-    const celCaustics = smoothstep(0.30, 0.42, causticsRaw).mul(0.58).add(smoothstep(0.66, 0.75, causticsRaw).mul(0.62));
-    const baseCausticTint = mix(vec3(0.54, 0.98, 0.92), vec3(0.30, 0.90, 0.86), uNight);
-    const causticTint = mix(baseCausticTint, uMineralColor.mul(1.25).add(vec3(0.06, 0.05, 0.05)), minMix.mul(0.52));
-    const causticLight = causticTint.mul(celCaustics).mul(float(0.31).add(float(1.0).sub(uNight).mul(0.24))).mul(clamp(uBrightness, 0.55, 1.4));
+    const causticsRaw = causticFilament(p.mul(0.72).add(vec2(N.x, N.z).mul(0.18)), uTime);
+    const celCaustics = smoothstep(0.32, 0.44, causticsRaw).mul(0.62).add(smoothstep(0.68, 0.77, causticsRaw).mul(0.68));
+    const baseCausticTint = mix(vec3(0.36, 0.94, 0.88), vec3(0.18, 0.86, 0.84), uNight);
+    const bioCausticTint = vec3(0.08, 0.96, 1.32);
+    const mineralCaustic = mix(uMineralColor.mul(1.65).add(vec3(0.08, 0.04, 0.06)), bioCausticTint, bio);
+    const causticTint = mix(baseCausticTint, mineralCaustic, minMix.mul(0.82));
+    const causticGain = float(0.30).add(float(1.0).sub(uNight).mul(0.22)).add(bio.mul(0.48));
+    const causticLight = causticTint.mul(celCaustics).mul(causticGain).mul(clamp(uBrightness, 0.55, 1.4));
 
     const warmBounce = vec3(0.0).toVar();
     const lamps = [vec3(2.8, 5.0, -2.5), vec3(9.4, 4.6, -2.2), vec3(-8.5, 2.8, 3.0)];
@@ -354,27 +362,36 @@ export function createSanctuaryWaterNodeMaterial({
       const lDir = toLamp.div(max(ld, 0.1));
       const hLamp = normalize(lDir.add(V));
       const sp = pow(max(dot(N, hLamp), 0.0), 76.0).div(float(1.0).add(ld.mul(ld).mul(0.032)));
-      const spCel = smoothstep(0.18, 0.28, sp).mul(0.75).add(sp.mul(0.45));
-      warmBounce.addAssign(vec3(1.18, 0.62, 0.16).mul(spCel).mul(float(0.42).add(uNight.mul(0.84))));
+      const spCel = smoothstep(0.18, 0.28, sp).mul(0.78).add(sp.mul(0.48));
+      warmBounce.addAssign(vec3(1.25, 0.66, 0.18).mul(spCel).mul(float(0.46).add(uNight.mul(0.92))));
     }
     warmBounce.addAssign(vec3(0.95, 0.40, 0.08).mul(smoothstep(1.5, -5.5, p.x)).mul(float(0.06).add(uNight.mul(0.09))));
 
     const specRaw = pow(max(dot(N, H), 0.0), 180.0);
-    const specSharp = smoothstep(0.28, 0.36, specRaw).mul(0.85).add(specRaw.mul(0.5)).mul(float(0.95).add(float(1.0).sub(uNight).mul(0.45)));
+    const specSharp = smoothstep(0.28, 0.36, specRaw).mul(0.88).add(specRaw.mul(0.55)).mul(float(0.95).add(float(1.0).sub(uNight).mul(0.45)));
     const specBroad = pow(max(dot(N, H), 0.0), 36.0).mul(0.12);
-    const specTint = mix(vec3(1.0, 0.94, 0.78), vec3(0.68, 0.86, 1.0), uNight);
+    const glintNoise = vnoise2(p.mul(11.5).add(vec2(uTime.mul(1.2), uTime.mul(-0.9))));
+    const starGlint = smoothstep(0.72, 0.92, glintNoise).mul(pow(max(dot(N, H), 0.0), 28.0)).mul(1.45);
+    const specTint = mix(vec3(1.0, 0.94, 0.78), vec3(0.68, 0.88, 1.0), uNight);
 
     const R = reflect(V.negate(), N);
-    const envRefl = mix(uHorizonColor.mul(0.92), uSkyColor.mul(0.90), smoothstep(0.0, 0.56, max(R.y, 0.0)));
+    const envRefl = mix(uHorizonColor.mul(0.78), uSkyColor.mul(0.84), smoothstep(0.0, 0.56, max(R.y, 0.0)));
 
-    const celWake = smoothstep(0.08, 0.18, wakeFoam).mul(0.55).add(clamp(wakeFoam, 0.0, 0.35));
+    const celWake = smoothstep(0.12, 0.25, wakeFoam).mul(0.34).add(clamp(wakeFoam, 0.0, 0.18));
+    const wakeCol = mix(mix(vec3(0.86, 0.98, 0.96), uMineralColor.mul(1.5).add(vec3(0.35, 0.30, 0.32)), minMix.mul(0.65)), vec3(0.16, 1.25, 1.55), bio);
 
     const bodyCol = baseWater.add(causticLight).add(warmBounce);
-    const color = mix(bodyCol, envRefl, clamp(fres.mul(1.15).add(0.05), 0.05, 0.52)).toVar();
-    color.addAssign(specTint.mul(specSharp.add(specBroad)));
-    color.addAssign(vec3(0.88, 0.98, 0.96).mul(clamp(celWake, 0.0, 0.68)));
+    const color = mix(bodyCol, envRefl, clamp(fres.mul(0.92).add(0.04), 0.04, 0.42)).toVar();
+    color.addAssign(specTint.mul(specSharp.add(specBroad).add(starGlint)));
+    color.addAssign(wakeCol.mul(clamp(celWake, 0.0, 0.48)));
+    If(bio.greaterThan(0.02), () => {
+      const starCell = vnoise2(p.mul(14.0).add(vec2(uTime.mul(0.3), uTime.mul(0.2))));
+      const bioSpark = smoothstep(0.76, 0.94, starCell).mul(bio).mul(1.15);
+      color.addAssign(vec3(0.22, 1.05, 1.42).mul(bioSpark));
+    });
 
-    const alpha = mix(0.52, 0.86, clamp(fres.mul(1.75).add(clamp(celWake, 0.0, 0.30)), 0.0, 1.0));
+    const baseAlpha = mix(0.66, 0.90, clamp(fres.mul(1.6).add(clamp(celWake, 0.0, 0.24)), 0.0, 1.0));
+    const alpha = mix(baseAlpha, float(0.92), clamp(minMix.mul(0.68).add(bio.mul(0.22)), 0.0, 0.92));
     return vec4(color, alpha);
   });
 
@@ -600,8 +617,9 @@ export function createSkyDomeNodeMaterial() {
   const uNight = uniform(0.4);
   const uOvercast = uniform(0.0);
   const uTime = uniform(0.0);
+  const uAuroraBoost = uniform(0.0);
 
-  const uniforms = { uSky, uHaze, uSunDir, uSunTint, uNight, uOvercast, uTime };
+  const uniforms = { uSky, uHaze, uSunDir, uSunTint, uNight, uOvercast, uTime, uAuroraBoost };
   const mat = new THREE.MeshBasicNodeMaterial({
     name: 'M_Sanctuary_SkyDome_TSL',
     side: THREE.BackSide,
@@ -612,36 +630,55 @@ export function createSkyDomeNodeMaterial() {
   mat.colorNode = Fn(() => {
     const dir = normalize(positionLocal);
     const elev = clamp(dir.y, 0.0, 1.0);
-    const horizonBand = pow(float(1.0).sub(elev), 2.65);
+    const horizonBand = pow(float(1.0).sub(elev), 2.55);
     const col = mix(uSky, uHaze, horizonBand).toVar();
 
     const sunDir = normalize(uSunDir);
     const sunDot = max(dot(dir, sunDir), 0.0);
-    const sunGlow = pow(sunDot, 12.0).mul(0.44).add(pow(sunDot, 190.0).mul(1.25));
+    const sunGlow = pow(sunDot, 10.0).mul(0.52).add(pow(sunDot, 180.0).mul(1.35));
+    const sunDisc = smoothstep(0.9978, 0.9992, sunDot).mul(2.1);
     const twilight = clamp(float(1.0).sub(abs(sunDir.y).mul(2.1)), 0.0, 1.0);
-    col.addAssign(uSunTint.mul(sunGlow).mul(float(0.48).add(twilight.mul(0.52))).mul(float(1.0).sub(uOvercast.mul(0.65))));
+    col.addAssign(uSunTint.mul(sunGlow.add(sunDisc)).mul(float(0.52).add(twilight.mul(0.52))).mul(float(1.0).sub(uOvercast.mul(0.68))));
 
     If(dir.y.greaterThan(0.02), () => {
-      const cloudUv = vec2(dir.x, dir.z).div(dir.y.add(0.24)).mul(1.45).add(vec2(uTime.mul(0.008), uTime.mul(-0.005)));
+      const cloudUv = vec2(dir.x, dir.z).div(dir.y.add(0.24)).mul(1.42).add(vec2(uTime.mul(0.008), uTime.mul(-0.005)));
       const c = cloudFbm(cloudUv);
-      const cov = mix(0.56, 0.34, uOvercast);
-      const cloudMask = smoothstep(cov, cov.add(0.28), c)
+      const cov = mix(0.54, 0.34, uOvercast);
+      const cloudMask = smoothstep(cov, cov.add(0.26), c)
         .mul(smoothstep(0.02, 0.22, dir.y))
         .mul(float(1.0).sub(smoothstep(0.65, 0.98, dir.y)));
-      const cloudDay = mix(uHaze.mul(1.25).add(0.18), uSunTint.mul(1.15), pow(sunDot, 4.0).mul(0.65));
+      const rimEdge = smoothstep(cov, cov.add(0.14), c).mul(float(1.0).sub(smoothstep(cov.add(0.14), cov.add(0.32), c)));
+      const cloudDay = mix(uHaze.mul(1.22).add(0.18), uSunTint.mul(1.25), pow(sunDot, 3.0).mul(0.72))
+        .add(uSunTint.mul(rimEdge).mul(float(0.45).add(twilight.mul(0.55))));
       const cloudNight = uHaze.mul(0.85).add(vec3(0.04, 0.07, 0.12));
       const cloudCol = mix(cloudDay, cloudNight, uNight);
-      col.assign(mix(col, cloudCol, cloudMask.mul(float(0.46).add(uOvercast.mul(0.32)))));
+      col.assign(mix(col, cloudCol, cloudMask.mul(float(0.50).add(uOvercast.mul(0.30)))));
+    });
+
+    const auroraAmt = smoothstep(0.34, 0.78, uNight).mul(float(0.58).add(uAuroraBoost.mul(0.75))).mul(float(1.0).sub(uOvercast.mul(0.75)));
+    If(auroraAmt.greaterThan(0.02).and(dir.y.greaterThan(0.06)), () => {
+      const aCoord = vec2(dir.x.mul(3.4).add(sin(dir.z.mul(2.6).add(uTime.mul(0.22))).mul(0.85)), dir.y.mul(2.4));
+      const waveA = sin(aCoord.x.mul(2.3).add(uTime.mul(0.42))).mul(0.5).add(0.5);
+      const waveB = sin(aCoord.x.mul(4.1).sub(uTime.mul(0.31)).add(dir.z.mul(2.2))).mul(0.5).add(0.5);
+      const curtain = pow(waveA.mul(waveB), 1.65)
+        .mul(smoothstep(0.07, 0.24, dir.y))
+        .mul(float(1.0).sub(smoothstep(0.46, 0.78, dir.y)));
+      const auroraCol = mix(vec3(0.08, 0.92, 0.68), vec3(0.58, 0.24, 0.98), smoothstep(0.18, 0.56, dir.y));
+      col.addAssign(auroraCol.mul(curtain).mul(auroraAmt).mul(0.72));
     });
 
     If(uNight.greaterThan(0.14).and(dir.y.greaterThan(0.05)).and(uOvercast.lessThan(0.75)), () => {
+      const mwDist = abs(dir.x.mul(0.65).add(dir.z.mul(0.35)).sub(dir.y.mul(0.42)));
+      const mwBand = exp(mwDist.mul(mwDist).mul(-12.0)).mul(smoothstep(0.08, 0.42, dir.y)).mul(smoothstep(0.30, 0.80, uNight));
+      col.addAssign(vec3(0.16, 0.24, 0.44).mul(mwBand).mul(0.45));
+
       const cell = floor(dir.mul(185.0));
       const h = hash31(cell);
-      If(h.greaterThan(0.991), () => {
-        const twinkle = float(0.62).add(sin(uTime.mul(float(1.8).add(fract(h.mul(91.7)).mul(3.2))).add(h.mul(60.0))).mul(0.38));
-        const mask = smoothstep(0.05, 0.30, dir.y).mul(smoothstep(0.14, 0.68, uNight)).mul(float(1.0).sub(uOvercast));
-        const starTint = mix(vec3(0.86, 0.92, 1.0), vec3(1.0, 0.92, 0.78), fract(h.mul(43.1)));
-        col.addAssign(starTint.mul(twinkle).mul(mask).mul(1.05));
+      If(h.greaterThan(0.989), () => {
+        const twinkle = float(0.58).add(sin(uTime.mul(float(1.8).add(fract(h.mul(91.7)).mul(3.2))).add(h.mul(60.0))).mul(0.42));
+        const mask = smoothstep(0.05, 0.28, dir.y).mul(smoothstep(0.14, 0.68, uNight)).mul(float(1.0).sub(uOvercast));
+        const starTint = mix(vec3(0.84, 0.92, 1.0), vec3(1.0, 0.90, 0.74), fract(h.mul(43.1)));
+        col.addAssign(starTint.mul(twinkle).mul(mask).mul(1.18));
       });
     });
 
@@ -671,8 +708,9 @@ export function createCoastalOceanNodeMaterial() {
   const uNight = uniform(0.4);
   const uOvercast = uniform(0.0);
   const uTime = uniform(0.0);
+  const uAuroraBoost = uniform(0.0);
 
-  const uniforms = { uSea, uShallow, uHaze, uSunDir, uSunTint, uNight, uOvercast, uTime };
+  const uniforms = { uSea, uShallow, uHaze, uSunDir, uSunTint, uNight, uOvercast, uTime, uAuroraBoost };
   const mat = new THREE.MeshBasicNodeMaterial({
     name: 'M_Sanctuary_CoastalOcean_TSL',
     fog: false,
@@ -721,9 +759,17 @@ export function createCoastalOceanNodeMaterial() {
 
     const L = normalize(uSunDir);
     const H = normalize(L.add(V));
-    const specTight = pow(max(dot(N, H), 0.0), 220.0).mul(1.9);
-    const specWide = pow(max(dot(N, H), 0.0), 34.0).mul(0.24);
-    waterCol.addAssign(uSunTint.mul(specTight.add(specWide)).mul(float(1.0).sub(uNight.mul(0.38))).mul(float(1.0).sub(uOvercast.mul(0.72))));
+    const specTight = pow(max(dot(N, H), 0.0), 210.0).mul(2.35);
+    const specWide = pow(max(dot(N, H), 0.0), 32.0).mul(0.32);
+    const glitterPath = smoothstep(0.58, 0.92, n2).mul(pow(max(dot(N, H), 0.0), 56.0)).mul(1.65);
+    waterCol.addAssign(uSunTint.mul(specTight.add(specWide).add(glitterPath)).mul(float(1.0).sub(uNight.mul(0.32))).mul(float(1.0).sub(uOvercast.mul(0.72))));
+
+    const seaAurora = smoothstep(0.38, 0.80, uNight).mul(float(0.32).add(uAuroraBoost.mul(0.55))).mul(float(1.0).sub(uOvercast.mul(0.75)));
+    If(seaAurora.greaterThan(0.02), () => {
+      const aWave = sin(xz.x.mul(0.08).add(uTime.mul(0.55))).mul(0.5).add(0.5);
+      const aTint = mix(vec3(0.06, 0.62, 0.48), vec3(0.36, 0.16, 0.68), aWave);
+      waterCol.addAssign(aTint.mul(fresnel).mul(seaAurora).mul(0.45));
+    });
 
     const foamNoise = vnoise2(xz.mul(1.85).add(vec2(uTime.mul(0.32), uTime.mul(-0.26)))).mul(0.60)
       .add(vnoise2(xz.mul(4.6).sub(vec2(uTime.mul(0.52), uTime.mul(0.44)))).mul(0.40));
