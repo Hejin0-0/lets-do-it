@@ -27,6 +27,7 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (id.includes('node_modules/three/examples/')) return 'three-addons';
+          if (id.includes('node_modules/three/build/three.webgpu') || id.includes('node_modules/three/build/three.tsl')) return 'three-webgpu';
           if (id.includes('node_modules/three/build/three.core')) return 'three-core';
           if (id.includes('node_modules/three/build/')) return 'three-webgl';
           if (id.includes('/src/sanctuary/watercolor/')) return 'watercolor';

@@ -907,7 +907,7 @@ export function createDiegeticBook3D({
     tabs = [],
   } = meshes;
 
-  const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy?.() || 4);
+  const maxAniso = Math.min(8, renderer.getMaxAnisotropy?.() || renderer.capabilities?.getMaxAnisotropy?.() || 4);
 
   function makeCanvasTex(w, h) {
     const canvas = document.createElement('canvas');

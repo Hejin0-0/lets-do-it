@@ -97,6 +97,7 @@ async function launchChromeCdp(url, userDataDir) {
       '--headless=new',
       '--no-sandbox',
       '--disable-gpu-sandbox',
+      '--enable-unsafe-webgpu',
       '--enable-webgl',
       '--ignore-gpu-blocklist',
       `--remote-debugging-port=${port}`,
@@ -508,7 +509,7 @@ async function main() {
         emergentDrama: { score: axisDrama, max: 20, collisions: physStats.collisionCount, handSlideDrop: Boolean(handSlideDrop?.launchedSlide), poolPals: finalState.dramaState?.palCount || 0, requestsCompleted: finalState.dramaState?.completedRequests?.length || 0, wavePushed, renameArg: renameRes?.argUnlocked?.unlocks || null, equippedHat, tossed, tiltRes, jetRes, diveTriggered, sleepTriggered, valveRes, classicMoleCount: finalState.classicMoleCount, stylizedOutlineCount: finalState.stylizedOutlineCount, quirksState: finalState.quirksState, arrivedDuck, arrivalCount: finalState.graphState.arrivalCount },
         graphLoops: { score: axisLoops, max: 20, fishingRewards: [catch1?.reward?.kind, catch2?.reward?.kind, catch3?.reward?.kind], bestCatch: finalState.graphState.bestCatch, shells: finalState.graphState.shells, shopBought: Boolean(shopBuy?.ok), pomoCompleted: Boolean(pomoDone?.completed), harmonyUnlocked: harmonyRes?.harmony?.id || null, logbookPagesFound: finalState.logbookPagesFound, logbookDesignsSeen: finalState.logbookDesignsSeen, logbookHatsWorn: finalState.logbookHatsWorn, logbookStampsEarned: finalState.logbookStampsEarned, logbookBestLap: finalState.logbookBestLap, customDuckCount: finalState.customDuckCount, guitarStrums: finalState.graphState.guitarStrums, bookFlip: `${bookBefore.pages.join('/')}->${bookAfter.pages.join('/')}` },
         argAndZeigarnik: { score: axisArg, max: 15, termUnlocks: [termTune?.unlockedDuck, termDecode?.unlockedDuck], secretsUnlocked: finalState.secretsUnlocked, activeEdgeCount: finalState.graphState.activeEdgeCount, edgesFired: finalState.graphState.edgesFired },
-        assetAndPerfHygiene: { score: axisHygiene, max: 15, totalMb: manifest.totalMb, coreLoadMs: initial.coreLoadMs, loadMs: initial.loadMs, heroDrawCalls: heroPerf.drawCalls, heroTriangles: heroPerf.triangles, frameStats, strictQaPassed: manifest.strictQaPassed, classicPreserved },
+        assetAndPerfHygiene: { score: axisHygiene, max: 15, renderBackend: heroPerf.renderBackend, hybridCanvases: heroPerf.hybridCanvases, computeFrameCalls: heroPerf.computeFrameCalls, totalMb: manifest.totalMb, coreLoadMs: initial.coreLoadMs, loadMs: initial.loadMs, heroDrawCalls: heroPerf.drawCalls, heroTriangles: heroPerf.triangles, frameStats, strictQaPassed: manifest.strictQaPassed, classicPreserved },
         companionStability: { score: axisCompanion, max: 10, hudCoverage, photoHudCoverage, rigCheck, ecoMode: finalState.ecoMode, pixelRatio: finalState.pixelRatio, langsVerified: ['en', 'ja', 'ko'], consoleErrors: cdp.errors.length },
       },
       screenshots: {
@@ -543,7 +544,7 @@ async function main() {
       console.log(`2. Emergent Duck Drama     : ${axisDrama} / 20 (collisions=${physStats.collisionCount}, arg=${renameRes?.argUnlocked?.unlocks}, hat=${equippedHat}, drop=${arrivedDuck})`);
       console.log(`3. Graph-Connected Loops   : ${axisLoops} / 20 (fishing=[${[catch1?.reward?.kind, catch2?.reward?.kind, catch3?.reward?.kind].join(',')}], seaPages=${finalState.logbookPagesFound}, guitar=${finalState.graphState.guitarStrums})`);
       console.log(`4. ARG & Zeigarnik Mystery : ${axisArg} / 15 (term=[${termTune?.unlockedDuck},${termDecode?.unlockedDuck}], edges=${finalState.graphState.activeEdgeCount})`);
-      console.log(`5. Asset & Draw Hygiene    : ${axisHygiene} / 15 (core=${initial.coreLoadMs}ms, full=${initial.loadMs}ms, heroDraws=${heroPerf.drawCalls}, tris=${heroPerf.triangles})`);
+      console.log(`5. Asset & Draw Hygiene    : ${axisHygiene} / 15 (backend=${heroPerf.renderBackend}, compute=${heroPerf.computeFrameCalls}, core=${initial.coreLoadMs}ms, full=${initial.loadMs}ms, heroDraws=${heroPerf.drawCalls}, tris=${heroPerf.triangles})`);
       console.log(`6. Companion & Stability   : ${axisCompanion} / 10 (hud=${(hudCoverage * 100).toFixed(2)}%, eco=${finalState.ecoMode}, errors=${cdp.errors.length})`);
       console.log(`---------------------------------------------------------`);
       console.log(`TOTAL AAA SCORE            : ${totalScore} / 100 (${report.passed ? 'PASS' : 'NEEDS ITERATION'})`);

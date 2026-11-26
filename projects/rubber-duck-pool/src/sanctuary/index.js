@@ -1,16 +1,19 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
+import { pass } from 'three/tsl';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
 
-import waterVert from './shaders/sanctuaryWater.vert.glsl?raw';
-import waterFrag from './shaders/sanctuaryWater.frag.glsl?raw';
-import fireVert from './shaders/proceduralFire.vert.glsl?raw';
-import fireFrag from './shaders/proceduralFire.frag.glsl?raw';
+import {
+  createEnvSkyNodeMaterial,
+  createSanctuaryWaterNodeMaterial,
+  createProceduralFireNodeMaterial,
+} from './tsl-shaders.js';
+import {
+  createGpuPoolWaveSim,
+  createGpuSanctuaryParticles,
+} from './webgpu-compute.js';
 
 import { sampleSanctuaryCircuit, CIRCUIT_LAP_SECONDS } from './circulation.js';
 import { createSanctuaryPhysics } from './physics.js';
@@ -238,41 +241,18 @@ const ENV_PRESETS = {
 };
 const envTexCache = {};
 
-function getSanctuaryEnv(renderer, key) {
+let rendererReady = false;
+let isWebGPUBackend = false;
+let twilightEnvTex = null;
+
+function getSanctuaryEnv(r, key) {
+  if (!rendererReady) return null;
   if (envTexCache[key]) return envTexCache[key];
   const spec = ENV_PRESETS[key] || ENV_PRESETS.dusk;
-  const pmrem = new THREE.PMREMGenerator(renderer);
+  const pmrem = new THREE.PMREMGenerator(r);
   const skyGeo = new THREE.SphereGeometry(20, 24, 16);
   const envScene = new THREE.Scene();
-  const skyMat = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    uniforms: {
-      uZenith: { value: new THREE.Color(...spec.zenith) },
-      uHorizon: { value: new THREE.Color(...spec.horizon) },
-      uGround: { value: new THREE.Color(...spec.ground) },
-      uWarmGain: { value: spec.warmGain },
-      uPoolGain: { value: spec.poolGain },
-    },
-    vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `
-      uniform vec3 uZenith;
-      uniform vec3 uHorizon;
-      uniform vec3 uGround;
-      uniform float uWarmGain;
-      uniform float uPoolGain;
-      varying vec3 vDir;
-      void main() {
-        float y = clamp(vDir.y, -1.0, 1.0);
-        vec3 col = y >= 0.0 ? mix(uHorizon, uZenith, pow(y, 0.55)) : mix(uHorizon * 0.48, uGround, pow(-y, 0.5));
-        float warmPatch = exp(-pow(length(vDir - normalize(vec3(0.35, 0.28, -0.35))), 2.0) * 9.0);
-        float warmPatch2 = exp(-pow(length(vDir - normalize(vec3(-0.60, 0.18, -0.25))), 2.0) * 11.0);
-        float poolGlow = exp(-pow(length(vDir - normalize(vec3(0.12, -0.35, -0.10))), 2.0) * 7.0);
-        col += vec3(1.15, 0.72, 0.30) * (warmPatch * 0.85 + warmPatch2 * 0.55) * uWarmGain;
-        col += vec3(0.08, 0.68, 0.60) * poolGlow * uPoolGain;
-        gl_FragColor = vec4(col, 1.0);
-      }
-    `,
-  });
+  const skyMat = createEnvSkyNodeMaterial(spec);
   envScene.add(new THREE.Mesh(skyGeo, skyMat));
   const rt = pmrem.fromScene(envScene, 0.04);
   skyGeo.dispose();
@@ -282,13 +262,10 @@ function getSanctuaryEnv(renderer, key) {
   return rt.texture;
 }
 
-// =========================================================================
-// RENDERER, SCENE & SELECTIVE CINEMATIC BLOOM POST-PROCESSING
-// =========================================================================
 const canvas = document.getElementById('gl') || document.getElementById('studio-canvas');
 const hoverTip = document.getElementById('hover-tip');
 
-const renderer = new THREE.WebGLRenderer({
+const renderer = new THREE.WebGPURenderer({
   canvas,
   antialias: true,
   powerPreference: 'high-performance',
@@ -308,39 +285,24 @@ scene.background = BG_DEFAULT;
 scene.fog = new THREE.FogExp2(0x16263d, 0.0);
 
 let activeEnvKey = 'dusk';
-const twilightEnvTex = getSanctuaryEnv(renderer, 'dusk');
-scene.environment = twilightEnvTex;
 scene.environmentIntensity = 0.76;
 
 const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.08, 900);
 camera.position.copy(CAMERA_PRESETS.hero.pos);
 
-const composerRt = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
-  type: THREE.HalfFloatType,
-  samples: 0,
-});
-const composer = new EffectComposer(renderer, composerRt);
-composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
-composer.setSize(window.innerWidth, window.innerHeight);
+const renderPipeline = new THREE.RenderPipeline(renderer);
+const scenePass = pass(scene, camera);
+const scenePassColor = scenePass.getTextureNode('output');
+const bloomPass = bloom(scenePassColor, 0.17, 0.46, 0.95);
+renderPipeline.outputNode = scenePassColor.add(bloomPass);
 let lastSceneDrawCalls = 0;
 let lastSceneTriangles = 0;
-const sceneRenderPass = new RenderPass(scene, camera);
-const origRenderPass = sceneRenderPass.render.bind(sceneRenderPass);
-sceneRenderPass.render = (r, wb, rb, dt, ma) => {
-  origRenderPass(r, wb, rb, dt, ma);
-  lastSceneDrawCalls = r.info.render.calls;
-  lastSceneTriangles = r.info.render.triangles;
-};
-composer.addPass(sceneRenderPass);
-const bloomPass = new UnrealBloomPass(
-  new THREE.Vector2(window.innerWidth, window.innerHeight),
-  0.17,  // restrained cinematic strength (lanterns & fire glow without blowing out paper/glass!)
-  0.46,  // crisp halo radius
-  0.95   // high HDR luminance threshold so watercolor easel & white flanges stay razor-crisp
-);
-composer.addPass(bloomPass);
-composer.addPass(new OutputPass());
+let lastComputeFrameCalls = 0;
+let totalComputeCalls = 0;
 let bloomEnabled = true;
+
+const gpuWaveSim = createGpuPoolWaveSim(64);
+const gpuParticles = createGpuSanctuaryParticles(scene, 1024, 1968);
 
 const oceanBackdrop = createOceanBackdrop(scene);
 const dramaVfx = createDramaVfx(scene);
@@ -432,9 +394,10 @@ function applyDaylight(hour, t = 0) {
 
   if (focusMode !== 'campfire') {
     const nextEnvKey = dl.night < 0.28 ? 'day' : dl.night < 0.72 ? 'dusk' : 'night';
-    if (!ptActive && activeEnvKey !== nextEnvKey) {
+    if (rendererReady && !ptActive && activeEnvKey !== nextEnvKey) {
       activeEnvKey = nextEnvKey;
-      scene.environment = getSanctuaryEnv(renderer, activeEnvKey);
+      const envTex = getSanctuaryEnv(renderer, activeEnvKey);
+      if (envTex) scene.environment = envTex;
     }
 
     const overcastDim = 1.0 - 0.26 * wx.overcast;
@@ -464,8 +427,7 @@ function applyDaylight(hour, t = 0) {
     scene.fog.color.setRGB(dl.haze[0], dl.haze[1], dl.haze[2], THREE.LinearSRGBColorSpace);
     scene.fog.density = wx.fogDensity;
 
-    // Restrained cinematic bloom (keeps watercolor canvas & glass flanges crisp while lanterns glow)
-    bloomPass.strength = THREE.MathUtils.lerp(0.12, 0.21, dl.night);
+    bloomPass.strength.value = THREE.MathUtils.lerp(0.12, 0.21, dl.night);
   }
 
   const timeBtn = document.getElementById('btn-cmp-time');
@@ -496,7 +458,6 @@ function setEcoMode(on) {
   ecoMode = Boolean(on);
   const pr = ecoMode ? 1.0 : Math.min(window.devicePixelRatio || 1, 1.35);
   renderer.setPixelRatio(pr);
-  composer.setPixelRatio(pr);
   const btn = document.getElementById('btn-cmp-eco');
   if (btn) {
     btn.classList.toggle('active', ecoMode);
@@ -727,6 +688,7 @@ let rippleCursor = 0;
 
 function spawnWaterRipple(x, y, z, scaleMax = 1.0) {
   addShaderWake(x, z, 1.2 + scaleMax * 0.9, Math.min(1.1, 0.55 + scaleMax * 0.35), 1.35);
+  gpuWaveSim.queueImpulse(x, z, 0.45 + scaleMax * 0.25, Math.min(0.18, 0.05 + scaleMax * 0.06));
   const r = ripplePool[rippleCursor % RIPPLE_MAX];
   rippleCursor++;
   r.active = true;
@@ -746,25 +708,7 @@ const CAMPFIRE_WORLD = b2t(-8.60, -14.20, -2.055);
 const FIRE_CORE_WORLD = new THREE.Vector3(CAMPFIRE_WORLD.x, CAMPFIRE_WORLD.y + 0.34, CAMPFIRE_WORLD.z);
 const cfYawRad = (38 * Math.PI) / 180;
 
-const fireUniforms = {
-  uTime:     { value: 0 },
-  uFireSize: { value: 1.0 },
-  uStoke:    { value: 0.0 },
-  uPop:      { value: 0.0 },
-  uGust:     { value: new THREE.Vector2(0, 0) },
-  uCamLocal: { value: new THREE.Vector3(0, 0, 2) },
-  uDetail:   { value: 0.0 },
-};
-const fireMat = new THREE.ShaderMaterial({
-  vertexShader: fireVert,
-  fragmentShader: fireFrag,
-  uniforms: fireUniforms,
-  transparent: true,
-  depthWrite: false,
-  depthTest: true,
-  blending: THREE.AdditiveBlending,
-  side: THREE.BackSide,
-});
+const { material: fireMat, uniforms: fireUniforms } = createProceduralFireNodeMaterial();
 const fireVolumeMesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), fireMat);
 fireVolumeMesh.name = 'Live_ProceduralFire_Volume';
 fireVolumeMesh.scale.set(1.04, 1.44, 1.04);
@@ -845,23 +789,12 @@ function addShaderWake(x, z, maxRadius = 1.65, strength = 0.85, dur = 1.25) {
   s.dur = dur;
 }
 
-const waterUniforms = {
-  uTime: { value: 0 },
-  uMoonDir: { value: moonDir.position.clone().normalize() },
-  uSkyColor: { value: new THREE.Color(0x163864) },
-  uHorizonColor: { value: new THREE.Color(0x224c72) },
-  uBrightness: { value: 1.0 },
-  uNight: { value: 0.5 },
-  uRain: { value: 0.0 },
-  uWakes: { value: Array.from({ length: MAX_WATER_WAKES }, () => new THREE.Vector4(0, 0, 0.5, 0)) },
-};
-const lygiaWaterMat = new THREE.ShaderMaterial({
-  vertexShader: waterVert,
-  fragmentShader: waterFrag,
-  uniforms: waterUniforms,
-  transparent: true,
-  depthWrite: false,
-  side: THREE.DoubleSide,
+const { material: lygiaWaterMat, uniforms: waterUniforms } = createSanctuaryWaterNodeMaterial({
+  moonDir: moonDir.position.clone().normalize(),
+  skyColor: new THREE.Color(0x163864),
+  horizonColor: new THREE.Color(0x224c72),
+  maxWakes: MAX_WATER_WAKES,
+  waveSim: gpuWaveSim,
 });
 
 // =========================================================================
@@ -2114,45 +2047,12 @@ function makePtTwilightEquirect() {
 
 async function togglePathTracer(forceState) {
   const next = typeof forceState === 'boolean' ? forceState : !ptActive;
-  if (next === ptActive || ptLoading) return;
   if (!next) {
     ptActive = false;
-    fireVolumeMesh.visible = true;
-    sparkMesh.visible = true;
-    waterMeshes.forEach((w) => { w.mesh.material = w.webglMat; });
-    scene.environment = twilightEnvTex;
-    ptStatusPill.classList.add('hidden');
+    ptStatusPill?.classList.add('hidden');
     return;
   }
-  ptLoading = true;
-  ptStatusPill.classList.remove('hidden');
-  ptSamplesEl.textContent = 'Path Tracer 초기화 중...';
-  try {
-    if (!pathTracer) {
-      const mod = await import('three-gpu-pathtracer');
-      pathTracer = new mod.WebGLPathTracer(renderer);
-      pathTracer.renderScale = 0.60;
-      pathTracer.bounces = 4;
-      pathTracer.filterGlossyFactor = 0.5;
-    }
-    fireVolumeMesh.visible = false;
-    sparkMesh.visible = false;
-    waterMeshes.forEach((w) => { w.mesh.material = ptWaterMat; });
-    scene.environment = makePtTwilightEquirect();
-    pathTracer.setScene(scene, camera);
-    pathTracer.reset();
-    ptSamples = 0;
-    ptActive = true;
-  } catch (err) {
-    console.error('PathTracer init failed:', err);
-    fireVolumeMesh.visible = true;
-    sparkMesh.visible = true;
-    waterMeshes.forEach((w) => { w.mesh.material = w.webglMat; });
-    scene.environment = twilightEnvTex;
-    ptStatusPill.classList.add('hidden');
-  } finally {
-    ptLoading = false;
-  }
+  showToast('WebGPU 실시간 하이브리드 렌더러가 활성화되어 있습니다.', 2600);
 }
 
 document.getElementById('btn-pt-exit')?.addEventListener('click', () => togglePathTracer(false));
@@ -2580,8 +2480,16 @@ function bindBookChunk(bookRoot) {
 
 async function bootChunkedSanctuary() {
   try {
-    // Stage 1 (Priority 1): Core terrain, conservatory, hydro loop, water & ducks -> Fast First Paint!
-    const coreRes = await loadGlbAsync('sanctuary/chunks/chunk_01_core.glb');
+    const [, coreRes] = await Promise.all([
+      renderer.init(),
+      loadGlbAsync('sanctuary/chunks/chunk_01_core.glb'),
+    ]);
+    rendererReady = true;
+    isWebGPUBackend = Boolean(renderer.backend?.isWebGPUBackend);
+    waterUniforms.uGpuWaveWeight.value = isWebGPUBackend ? 1.0 : 0.0;
+    twilightEnvTex = getSanctuaryEnv(renderer, 'dusk');
+    if (twilightEnvTex) scene.environment = twilightEnvTex;
+
     scene.add(coreRes.gltf.scene);
     bindSceneNodes(coreRes.gltf.scene);
     registerCoreDucks(coreRes.gltf.scene);
@@ -2593,7 +2501,6 @@ async function bootChunkedSanctuary() {
     applyDaylight(simHour, 0);
     if (chunkProgressEl) chunkProgressEl.textContent = 'Chunk 1/4 · Ready';
 
-    // Stage 2 (Parallel): Onsen interior, 3D Field-Log Book, Watercolor & Campfire stations
     const restSpecs = [
       { id: 'onsen', path: 'sanctuary/chunks/chunk_02_onsen.glb' },
       { id: 'book', path: 'sanctuary/chunks/chunk_03_book.glb' },
@@ -2612,14 +2519,17 @@ async function bootChunkedSanctuary() {
       })
     );
 
-    const prevIndoorVis = onsenIndoorObjs.map((o) => o.visible);
-    onsenIndoorObjs.forEach((o) => { o.visible = true; });
-    handSkewerGroup.visible = true;
-    renderer.shadowMap.autoUpdate = false;
-    renderer.shadowMap.needsUpdate = true;
-    renderer.compile(scene, camera);
-    handSkewerGroup.visible = false;
-    onsenIndoorObjs.forEach((o, i) => { o.visible = prevIndoorVis[i]; });
+    const flipLeafObj = scene.getObjectByName('Book_FlipLeaf');
+    const prevFlipVis = flipLeafObj ? flipLeafObj.visible : false;
+    if (flipLeafObj) flipLeafObj.visible = true;
+    moonDir.shadow.autoUpdate = false;
+    moonDir.shadow.needsUpdate = true;
+    if (typeof renderer.compileAsync === 'function') {
+      await renderer.compileAsync(scene, camera);
+    } else {
+      renderer.compile(scene, camera);
+    }
+    if (flipLeafObj) flipLeafObj.visible = prevFlipVis;
 
     if (chunkProgressEl) chunkProgressEl.classList.add('hidden');
     applyTranslations();
@@ -2788,8 +2698,8 @@ function setPhotoMode(forceOn) {
 
 function capturePostcardPng() {
   try {
-    // Render a fresh frame synchronously right before reading back canvas pixels
-    if (shouldUseComposer()) composer.render();
+    if (!rendererReady) return false;
+    if (shouldUseComposer()) renderPipeline.render();
     else renderer.render(scene, camera);
     const dataUrl = canvas.toDataURL('image/png');
     const a = document.createElement('a');
@@ -2945,7 +2855,7 @@ function enterFocusMode(mode, instant = false) {
     scene.background = BG_CAMPFIRE;
     scene.fog.color.copy(BG_CAMPFIRE);
     scene.fog.density = 0.115;
-    bloomPass.strength = 0.22;
+    bloomPass.strength.value = 0.22;
     oceanBackdrop.group.visible = false;
 
     cfHandMode = true;
@@ -3565,9 +3475,6 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
-  composer.setSize(window.innerWidth, window.innerHeight);
-  bloomPass.setSize(window.innerWidth, window.innerHeight);
-  if (ptActive && pathTracer) pathTracer.updateCamera();
 });
 
 window.addEventListener('keydown', (e) => {
@@ -3715,8 +3622,11 @@ function processPhysicsEvents(physEvents, liveVisuals = true) {
   }
 }
 
+let gpuWaveDuckCursor = 0;
+
 function animate(now) {
   requestAnimationFrame(animate);
+  if (!rendererReady) return;
   if (ecoMode && now - lastRenderNow < 32.5) return;
   const frameMs = lastRenderNow > 0 ? Math.min(200, now - lastRenderNow) : 16.7;
   lastRenderNow = now;
@@ -4167,13 +4077,35 @@ function animate(now) {
   camera.getWorldDirection(_camF);
   ambientAudio.listen(camera.position, _camF);
 
+  if (isWebGPUBackend) {
+    if (duckRoots.length > 0 && !ecoMode) {
+      for (let k = 0; k < 2; k++) {
+        const d = duckRoots[(gpuWaveDuckCursor++) % duckRoots.length];
+        if (d?.obj?.visible && d.physPose?.stage === 'upper_pool') {
+          gpuWaveSim.queueImpulse(d.obj.position.x, d.obj.position.z, 0.42, 0.022);
+        }
+      }
+    }
+    gpuWaveSim.stepOnGpu(renderer);
+    gpuParticles.stepOnGpu(
+      renderer,
+      dt,
+      t,
+      lastNight,
+      wxState.overcast,
+      focusMode !== 'campfire' && focusMode !== 'onsen' && focusMode !== 'book'
+    );
+    lastComputeFrameCalls = renderer.info.compute?.frameCalls ?? 0;
+    totalComputeCalls = renderer.info.compute?.calls ?? totalComputeCalls;
+  }
+
   if (shouldUseComposer()) {
-    composer.render();
+    renderPipeline.render();
   } else {
     renderer.render(scene, camera);
-    lastSceneDrawCalls = renderer.info.render.calls;
-    lastSceneTriangles = renderer.info.render.triangles;
   }
+  lastSceneDrawCalls = renderer.info.render.drawCalls ?? renderer.info.render.calls ?? 0;
+  lastSceneTriangles = renderer.info.render.triangles ?? 0;
 }
 requestAnimationFrame(animate);
 
@@ -4389,12 +4321,22 @@ window.__sanctuary = {
     lastCampfireEnterMs,
     fogDensity: scene.fog ? scene.fog.density : null,
     programsCount: renderer.info.programs ? renderer.info.programs.length : null,
+    renderBackend: isWebGPUBackend ? 'webgpu' : 'webgl2',
+    computeFrameCalls: lastComputeFrameCalls,
+    totalComputeCalls,
+    hybridCanvases: {
+      main3d: isWebGPUBackend ? 'webgpu' : 'webgl2',
+      watercolorAtelier: 'webgl2',
+      fieldLogBook: 'canvas2d',
+      gpuComputeWater: isWebGPUBackend,
+      gpuComputeParticles: isWebGPUBackend,
+    },
     staticSkewerVisible: staticCampfireSkewerObjs.some((o) => o.visible),
     ptActive,
     ptSamples,
     skewerList: [...skewerList],
-    drawCalls: lastSceneDrawCalls || renderer.info.render.calls,
-    triangles: lastSceneTriangles || renderer.info.render.triangles,
+    drawCalls: lastSceneDrawCalls || renderer.info.render.drawCalls || 0,
+    triangles: lastSceneTriangles || renderer.info.render.triangles || 0,
     duckCount: duckRoots.length,
     circuitDuckCount: duckRoots.filter((d) => d.kind === 'circuit').length,
     hatCount: duckRoots.filter((d) => Boolean(d.hatMesh)).length,
