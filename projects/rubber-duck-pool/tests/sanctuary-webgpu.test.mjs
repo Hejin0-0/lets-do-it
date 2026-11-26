@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
+import { context } from 'three/tsl';
 import {
   createEnvSkyNodeMaterial,
   createSanctuaryWaterNodeMaterial,
@@ -14,6 +15,75 @@ import {
   POOL_WAVE_BOUNDS,
 } from '../src/sanctuary/webgpu-compute.js';
 import { patchGouacheMaterial, stylizeSanctuaryRoot, setStylizedSunDir } from '../src/sanctuary/stylized-look.js';
+
+function createNodeShaderBuilderRenderer() {
+  return {
+    backend: {
+      isWebGPUBackend: true,
+      compatibilityMode: false,
+      getMaxAnisotropy: () => 1,
+      hasFeature: () => false,
+    },
+    coordinateSystem: THREE.WebGPUCoordinateSystem,
+    outputColorSpace: THREE.SRGBColorSpace,
+    toneMapping: THREE.ACESFilmicToneMapping,
+    toneMappingExposure: 1.0,
+    shadowMap: { enabled: false, type: THREE.PCFShadowMap },
+    lighting: { enabled: true },
+    debug: { diagnostics: false, checkShaderErrors: false },
+    contextNode: context(),
+    library: new THREE.StandardNodeLibrary(),
+    nodes: { getCacheKey: () => 0 },
+    isWebGPURenderer: true,
+    hasFeature: () => false,
+    getDrawingBufferSize: (target) => target.set(1280, 720),
+    getPixelRatio: () => 1,
+    getOutputRenderTarget: () => null,
+    getRenderTarget: () => null,
+    getMRT: () => null,
+    getSamples: () => 1,
+    getColorBufferType: () => THREE.HalfFloatType,
+  };
+}
+
+function buildMaterialWGSL(material) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), material);
+  const scene = new THREE.Scene();
+  scene.add(mesh);
+  const builder = new THREE.WGSLNodeBuilder(mesh, createNodeShaderBuilderRenderer());
+  builder.camera = new THREE.PerspectiveCamera();
+  builder.scene = scene;
+  builder.build();
+  return { vertex: builder.vertexShader, fragment: builder.fragmentShader };
+}
+
+function findShadowedLoopVars(wgsl) {
+  const shadowed = [];
+  const activeLoops = [];
+  let depth = 0;
+  const lines = String(wgsl || '').split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const match = line.match(/\bfor\s*\(\s*var\s+([A-Za-z_]\w*)\b/);
+    if (match) {
+      const name = match[1];
+      if (activeLoops.some((loop) => loop.name === name)) {
+        shadowed.push({ line: i + 1, name, code: line.trim() });
+      }
+      activeLoops.push({ name, depth });
+    }
+    for (let c = 0; c < line.length; c++) {
+      if (line[c] === '{') depth += 1;
+      else if (line[c] === '}') {
+        depth -= 1;
+        while (activeLoops.length && activeLoops[activeLoops.length - 1].depth >= depth) {
+          activeLoops.pop();
+        }
+      }
+    }
+  }
+  return shadowed;
+}
 
 test('all sanctuary TSL materials compile as NodeMaterials with expected uniform handles', () => {
   const envMat = createEnvSkyNodeMaterial({
@@ -47,6 +117,47 @@ test('all sanctuary TSL materials compile as NodeMaterials with expected uniform
   const ocean = createCoastalOceanNodeMaterial();
   assert.equal(sky.material.isNodeMaterial, true);
   assert.equal(ocean.material.isNodeMaterial, true);
+});
+
+test('all sanctuary TSL materials build valid WGSL shaders without nested loop variable shadowing', () => {
+  const waveSim = createGpuPoolWaveSim(64);
+  const gouache = patchGouacheMaterial(
+    new THREE.MeshStandardMaterial({ name: 'M_Stone_Test', color: 0x777777, roughness: 0.4 }),
+    { strength: 0.8, rim: 0.4, moss: 0.85, warmShadow: false }
+  );
+
+  const materials = [
+    ['envSky', createEnvSkyNodeMaterial({
+      zenith: [0.05, 0.1, 0.2],
+      horizon: [0.24, 0.25, 0.38],
+      ground: [0.06, 0.06, 0.08],
+      warmGain: 1.0,
+      poolGain: 0.5,
+    })],
+    ['water', createSanctuaryWaterNodeMaterial({
+      moonDir: new THREE.Vector3(0.4, 0.7, -0.5).normalize(),
+      skyColor: new THREE.Color(0x163864),
+      horizonColor: new THREE.Color(0x224c72),
+      maxWakes: 12,
+      waveSim,
+    }).material],
+    ['waterNoWave', createSanctuaryWaterNodeMaterial().material],
+    ['fire', createProceduralFireNodeMaterial().material],
+    ['skyDome', createSkyDomeNodeMaterial().material],
+    ['coastalOcean', createCoastalOceanNodeMaterial().material],
+    ['gouache', gouache],
+  ];
+
+  for (const [name, mat] of materials) {
+    const { vertex, fragment } = buildMaterialWGSL(mat);
+    assert.ok(typeof vertex === 'string' && vertex.includes('@vertex'), `${name} should emit a WGSL vertex shader`);
+    assert.ok(typeof fragment === 'string' && fragment.includes('@fragment'), `${name} should emit a WGSL fragment shader`);
+
+    const vertShadowed = findShadowedLoopVars(vertex);
+    const fragShadowed = findShadowedLoopVars(fragment);
+    assert.deepEqual(vertShadowed, [], `${name} vertex shader shadows nested loop variable(s)`);
+    assert.deepEqual(fragShadowed, [], `${name} fragment shader shadows nested loop variable(s)`);
+  }
 });
 
 test('WebGPU compute pool wave simulator maps world coords deterministically and builds compute kernels', () => {
