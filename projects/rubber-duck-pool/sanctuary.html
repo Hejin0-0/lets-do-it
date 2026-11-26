@@ -18,11 +18,8 @@
       <!-- Minimal 3D Hover Label (only shown when pointing at interactive station/props/ducks) -->
       <div id="hover-tip" class="hidden"></div>
 
-      <!-- Brief Non-Blocking Unlock / Release Toast -->
+      <!-- Brief Non-Blocking Unlock / Release Toast (focus modes only; idle events go to the 3D Housefront Noticeboard) -->
       <div id="sanctuary-toast" class="hidden" role="status" aria-live="polite"></div>
-
-      <!-- Subtle Diegetic Pool Whisper Strip (auto-fades when idle; 0% in Photo Mode) -->
-      <div id="sanctuary-whisper" class="hidden" aria-live="polite"></div>
 
       <!-- Intentionally Oversized Cartoon Cut-In Banner (screen-spanning juice; 0% in Photo Mode) -->
       <div id="cartoon-cutin" class="cartoon-cutin hidden" aria-hidden="true">
@@ -42,128 +39,174 @@
       <!-- Streaming Chunk Status Pill (auto-hides once all 4 GLB chunks finish) -->
       <div id="chunk-progress">Chunk 1/4</div>
 
-      <!-- Compact Cozy Companion Pill (< 2% screen footprint, expands on click) -->
-      <div id="companion-hud">
-        <div class="companion-pill">
-          <button id="btn-cmp-arrival" class="cmp-btn cmp-arrival" title="다음 미스터리 러버덕 도착 진행도">🐥 0%</button>
-          <button id="btn-cmp-fish" class="cmp-btn" title="해안 절벽 낚시터로 이동 (F)">🎣</button>
-          <button id="btn-cmp-time" class="cmp-btn" title="시간대 / 날씨 / 오디오 조절">🌅 18:12</button>
-          <button id="btn-cmp-audio" class="cmp-btn" title="4채널 앰비언트 믹서">🎵</button>
-          <button id="btn-cmp-photo" class="cmp-btn" title="엽서 포토 모드 (C)">📷</button>
-          <button id="btn-cmp-eco" class="cmp-btn" title="30fps 절전 모드">🍃</button>
-          <button id="btn-cmp-lang" class="cmp-btn" title="언어 전환 (KO/EN/JA)">KO</button>
-        </div>
+      <!-- Diegetic Second-Book Spread: Sanctuary Control Ledger (opens ONLY when clicking UI_Prop_ControlLedger beside the Field Guide) -->
+      <div id="ledger-book-ui" class="ledger-book-overlay hidden" role="dialog" aria-modal="true" aria-label="Sanctuary Control Ledger">
+        <div class="ledger-backdrop" id="ledger-backdrop"></div>
+        <div class="ledger-book-frame">
+          <div class="ledger-leather-cover">
+            <div class="ledger-ribbon-mark" aria-hidden="true"></div>
+            <div class="ledger-spread">
+              <section class="ledger-page ledger-page-left">
+                <header class="ledger-page-head">
+                  <div>
+                    <h2 id="lbl-cmp-title" class="ledger-title">성소 관리 수첩</h2>
+                    <p id="lbl-ledger-left" class="ledger-sub">I. 성소 환경 · 소리 · 시간</p>
+                  </div>
+                  <div class="cmp-title-actions">
+                    <button id="btn-cmp-yuzu" class="cmp-yuzu-btn" type="button" title="상부 풀에 향긋한 온천 유자 띄우기 (Y)">🍊 유자 띄우기</button>
+                    <button id="btn-aud-mute" class="cmp-btn cmp-mute-btn" type="button">🔊</button>
+                  </div>
+                </header>
 
-        <div id="companion-drawer" class="companion-drawer hidden">
-          <div class="cmp-drawer-title">
-            <span id="lbl-cmp-title">곁에 두는 성소</span>
-            <div class="cmp-title-actions">
-              <button id="btn-cmp-yuzu" class="cmp-yuzu-btn" title="상부 풀에 향긋한 온천 유자 띄우기 (Y)">🍊 유자 띄우기</button>
-              <button id="btn-aud-mute" class="cmp-btn cmp-mute-btn">🔊</button>
+                <div class="ledger-quick-bar">
+                  <button id="btn-cmp-arrival" class="cmp-preset-btn cmp-arrival" type="button" title="다음 미스터리 러버덕 도착 진행도">🐥 0%</button>
+                  <button id="btn-cmp-fish" class="cmp-preset-btn" type="button" title="해안 절벽 낚시터로 이동 (F)">🎣 낚시터</button>
+                  <button id="btn-cmp-photo" class="cmp-preset-btn" type="button" title="엽서 포토 모드 (C)">📷 포토</button>
+                  <button id="btn-cmp-eco" class="cmp-preset-btn" type="button" title="30fps 절전 모드">🍃 절전</button>
+                  <button id="btn-cmp-lang" class="cmp-preset-btn" type="button" title="언어 전환 (KO/EN/JA)">KO</button>
+                </div>
+
+                <div class="ledger-section">
+                  <label class="cmp-row">
+                    <span id="lbl-aud-water">물소리</span>
+                    <input id="sl-aud-water" type="range" min="0" max="1" step="0.02" value="0.42" />
+                    <em id="val-aud-water">42%</em>
+                  </label>
+                  <label class="cmp-row">
+                    <span id="lbl-aud-hearth">화롯불</span>
+                    <input id="sl-aud-hearth" type="range" min="0" max="1" step="0.02" value="0.34" />
+                    <em id="val-aud-hearth">34%</em>
+                  </label>
+                  <label class="cmp-row">
+                    <span id="lbl-aud-rain">빗소리</span>
+                    <input id="sl-aud-rain" type="range" min="0" max="1" step="0.02" value="0.22" />
+                    <em id="val-aud-rain">22%</em>
+                  </label>
+                  <label class="cmp-row">
+                    <span id="lbl-aud-radio">라디오</span>
+                    <input id="sl-aud-radio" type="range" min="0" max="1" step="0.02" value="0" />
+                    <em id="val-aud-radio">0%</em>
+                  </label>
+                </div>
+
+                <div class="cmp-divider"></div>
+
+                <div class="ledger-section">
+                  <label class="cmp-row">
+                    <span id="lbl-cmp-time">시간</span>
+                    <input id="sl-time-hour" type="range" min="0" max="24" step="0.1" value="18.2" />
+                    <em id="val-time-hour">18:12</em>
+                  </label>
+                  <div class="cmp-presets">
+                    <button class="cmp-preset-btn active" type="button" data-time-preset="auto" id="btn-time-auto">실제 시각</button>
+                    <button class="cmp-preset-btn" type="button" data-time-preset="day" id="btn-time-day">낮</button>
+                    <button class="cmp-preset-btn" type="button" data-time-preset="dusk" id="btn-time-dusk">해질녘</button>
+                    <button class="cmp-preset-btn" type="button" data-time-preset="night" id="btn-time-night">밤</button>
+                  </div>
+                </div>
+
+                <div class="ledger-section">
+                  <div class="cmp-drawer-sub" id="lbl-cmp-cameras">공식 시점 스크립트 (1–4)</div>
+                  <div class="cmp-presets">
+                    <button class="cmp-preset-btn" type="button" data-cam-script="water_pov" id="btn-cam-water">수면</button>
+                    <button class="cmp-preset-btn" type="button" data-cam-script="isometric" id="btn-cam-iso">디오라마</button>
+                    <button class="cmp-preset-btn" type="button" data-cam-script="study_pov" id="btn-cam-study">서재</button>
+                    <button class="cmp-preset-btn" type="button" data-cam-script="nocturnal" id="btn-cam-night">별빛</button>
+                  </div>
+                </div>
+
+                <div class="ledger-section">
+                  <div class="cmp-drawer-sub" id="lbl-cmp-weather">날씨</div>
+                  <div class="cmp-presets">
+                    <button class="cmp-preset-btn active" type="button" data-weather-preset="clear" id="btn-wx-clear">맑음</button>
+                    <button class="cmp-preset-btn" type="button" data-weather-preset="petals" id="btn-wx-petals">꽃잎</button>
+                    <button class="cmp-preset-btn" type="button" data-weather-preset="mist" id="btn-wx-mist">안개</button>
+                    <button class="cmp-preset-btn" type="button" data-weather-preset="rain" id="btn-wx-rain">빗방울</button>
+                  </div>
+                </div>
+
+                <footer class="ledger-folio">01 · SUANBO ARCHIVE</footer>
+              </section>
+
+              <div class="ledger-spine" aria-hidden="true"></div>
+
+              <section class="ledger-page ledger-page-right">
+                <header class="ledger-page-head">
+                  <div>
+                    <h2 id="lbl-ledger-right" class="ledger-title">II. 온천 연출 · 타이머 · 상점</h2>
+                    <p id="lbl-ledger-sub" class="ledger-sub">수안보 온천 환경 · 사운드 · 스페셜 연출</p>
+                  </div>
+                  <button id="btn-ledger-close" class="cmp-preset-btn ledger-close-btn" type="button">✕ 닫기</button>
+                </header>
+
+                <div class="ledger-section">
+                  <div class="cmp-drawer-sub" id="lbl-cmp-mineral">온천 입욕제 (B)</div>
+                  <div class="cmp-presets">
+                    <button class="cmp-preset-btn" type="button" data-mineral-id="yuzu" id="btn-min-yuzu">🍊 유자</button>
+                    <button class="cmp-preset-btn" type="button" data-mineral-id="hinoki" id="btn-min-hinoki">🌲 히노키</button>
+                    <button class="cmp-preset-btn" type="button" data-mineral-id="sakura" id="btn-min-sakura">🌸 벚꽃</button>
+                    <button class="cmp-preset-btn" type="button" data-mineral-id="starlight" id="btn-min-starlight">✨ 별빛</button>
+                  </div>
+                </div>
+
+                <div class="ledger-section">
+                  <div class="cmp-drawer-sub" id="lbl-cmp-spectacle">성소 스페셜 연출 (L·T·G·K)</div>
+                  <div class="cmp-presets">
+                    <button class="cmp-preset-btn" type="button" id="btn-spec-lanterns" title="스카이 랜턴 24등 띄우기 (L)">🏮 천등</button>
+                    <button class="cmp-preset-btn" type="button" id="btn-spec-tower" title="오리 3단 탑 쌓기 (T)">🦆 3단탑</button>
+                    <button class="cmp-preset-btn" type="button" id="btn-spec-geyser" title="온천 간헐천 분수 (G / 수면 더블클릭)">⛲ 간헐천</button>
+                    <button class="cmp-preset-btn" type="button" id="btn-spec-gacha" title="미스터리 오리 가챠 캡슐 (K)">🥚 가챠</button>
+                  </div>
+                </div>
+
+                <div class="cmp-divider"></div>
+
+                <div class="ledger-section">
+                  <div class="cmp-drawer-sub cmp-row-between">
+                    <span id="lbl-cmp-valve">황동 수온 밸브</span>
+                    <span class="valve-readout-wrap"><em id="val-cmp-zone" class="thermal-zone-tag">포근</em> <em id="val-cmp-temp" class="valve-readout">🌡 37.6°C</em></span>
+                  </div>
+                  <div class="cmp-valve-row">
+                    <button id="btn-valve-down" class="cmp-preset-btn" type="button" title="수동 감온 (-0.1°C)">−0.1°</button>
+                    <button id="btn-valve-up" class="cmp-preset-btn" type="button" title="수동 가열 (+0.2°C)">+0.2°</button>
+                  </div>
+                </div>
+
+                <div class="ledger-section">
+                  <div class="cmp-drawer-sub cmp-row-between">
+                    <span id="lbl-cmp-pomo">집중 타이머</span>
+                    <em id="val-pomo-clock" class="cmp-mono">25:00</em>
+                  </div>
+                  <div class="cmp-pomo-row">
+                    <button class="cmp-preset-btn" type="button" data-pomo-min="15">15m</button>
+                    <button class="cmp-preset-btn active" type="button" data-pomo-min="25">25m</button>
+                    <button class="cmp-preset-btn" type="button" data-pomo-min="50">50m</button>
+                    <button class="cmp-preset-btn cmp-pomo-go" type="button" id="btn-pomo-toggle">▶ 시작</button>
+                  </div>
+                </div>
+
+                <div class="cmp-divider"></div>
+
+                <div class="ledger-section">
+                  <div class="cmp-drawer-sub cmp-row-between">
+                    <span id="lbl-cmp-shop">바다 조개 상점</span>
+                    <em id="val-cmp-shells" class="cmp-shell-badge">🐚 10</em>
+                  </div>
+                  <div class="cmp-shop-grid" id="cmp-shop-grid"></div>
+                </div>
+
+                <div class="ledger-section">
+                  <div class="cmp-drawer-sub cmp-row-between">
+                    <span id="lbl-cmp-requests">오늘의 관찰 의뢰</span>
+                    <em id="val-cmp-req-count" class="cmp-mono">0/6</em>
+                  </div>
+                  <ul class="cmp-req-list" id="cmp-request-list"></ul>
+                </div>
+
+                <footer class="ledger-folio">02 · HYDRO-ONSEN LEDGER</footer>
+              </section>
             </div>
           </div>
-
-          <label class="cmp-row">
-            <span id="lbl-aud-water">물소리</span>
-            <input id="sl-aud-water" type="range" min="0" max="1" step="0.02" value="0.42" />
-            <em id="val-aud-water">42%</em>
-          </label>
-          <label class="cmp-row">
-            <span id="lbl-aud-hearth">화롯불</span>
-            <input id="sl-aud-hearth" type="range" min="0" max="1" step="0.02" value="0.34" />
-            <em id="val-aud-hearth">34%</em>
-          </label>
-          <label class="cmp-row">
-            <span id="lbl-aud-rain">빗소리</span>
-            <input id="sl-aud-rain" type="range" min="0" max="1" step="0.02" value="0.22" />
-            <em id="val-aud-rain">22%</em>
-          </label>
-          <label class="cmp-row">
-            <span id="lbl-aud-radio">라디오</span>
-            <input id="sl-aud-radio" type="range" min="0" max="1" step="0.02" value="0" />
-            <em id="val-aud-radio">0%</em>
-          </label>
-
-          <label class="cmp-row">
-            <span id="lbl-cmp-time">시간</span>
-            <input id="sl-time-hour" type="range" min="0" max="24" step="0.1" value="18.2" />
-            <em id="val-time-hour">18:12</em>
-          </label>
-
-          <div class="cmp-presets">
-            <button class="cmp-preset-btn active" data-time-preset="auto" id="btn-time-auto">실제</button>
-            <button class="cmp-preset-btn" data-time-preset="day" id="btn-time-day">낮</button>
-            <button class="cmp-preset-btn" data-time-preset="dusk" id="btn-time-dusk">해질녘</button>
-            <button class="cmp-preset-btn" data-time-preset="night" id="btn-time-night">밤</button>
-          </div>
-
-          <div class="cmp-drawer-sub" id="lbl-cmp-cameras">공식 시점 스크립트 (1–4)</div>
-          <div class="cmp-presets">
-            <button class="cmp-preset-btn" data-cam-script="water_pov" id="btn-cam-water">수면</button>
-            <button class="cmp-preset-btn" data-cam-script="isometric" id="btn-cam-iso">디오라마</button>
-            <button class="cmp-preset-btn" data-cam-script="study_pov" id="btn-cam-study">서재</button>
-            <button class="cmp-preset-btn" data-cam-script="nocturnal" id="btn-cam-night">별빛</button>
-          </div>
-
-          <div class="cmp-drawer-sub" id="lbl-cmp-weather">날씨</div>
-          <div class="cmp-presets">
-            <button class="cmp-preset-btn active" data-weather-preset="clear" id="btn-wx-clear">맑음</button>
-            <button class="cmp-preset-btn" data-weather-preset="petals" id="btn-wx-petals">꽃잎</button>
-            <button class="cmp-preset-btn" data-weather-preset="mist" id="btn-wx-mist">안개</button>
-            <button class="cmp-preset-btn" data-weather-preset="rain" id="btn-wx-rain">빗방울</button>
-          </div>
-
-          <div class="cmp-drawer-sub" id="lbl-cmp-mineral">온천 입욕제 (B)</div>
-          <div class="cmp-presets">
-            <button class="cmp-preset-btn" data-mineral-id="yuzu" id="btn-min-yuzu">🍊 유자</button>
-            <button class="cmp-preset-btn" data-mineral-id="hinoki" id="btn-min-hinoki">🌲 히노키</button>
-            <button class="cmp-preset-btn" data-mineral-id="sakura" id="btn-min-sakura">🌸 벚꽃</button>
-            <button class="cmp-preset-btn" data-mineral-id="starlight" id="btn-min-starlight">✨ 별빛</button>
-          </div>
-
-          <div class="cmp-drawer-sub" id="lbl-cmp-spectacle">성소 스페셜 연출 (L·T·G·K)</div>
-          <div class="cmp-presets">
-            <button class="cmp-preset-btn" id="btn-spec-lanterns" title="스카이 랜턴 24등 띄우기 (L)">🏮 천등</button>
-            <button class="cmp-preset-btn" id="btn-spec-tower" title="오리 3단 탑 쌓기 (T)">🦆 3단탑</button>
-            <button class="cmp-preset-btn" id="btn-spec-geyser" title="온천 간헐천 분수 (G / 수면 더블클릭)">⛲ 간헐천</button>
-            <button class="cmp-preset-btn" id="btn-spec-gacha" title="미스터리 오리 가챠 캡슐 (K)">🥚 가챠</button>
-          </div>
-
-          <div class="cmp-divider"></div>
-          <div class="cmp-drawer-sub cmp-row-between">
-            <span id="lbl-cmp-valve">황동 수온 밸브</span>
-            <span class="valve-readout-wrap"><em id="val-cmp-zone" class="thermal-zone-tag">포근</em> <em id="val-cmp-temp" class="valve-readout">🌡 37.6°C</em></span>
-          </div>
-          <div class="cmp-valve-row">
-            <button id="btn-valve-down" class="cmp-preset-btn" type="button" title="수동 감온 (-0.1°C)">−0.1°</button>
-            <button id="btn-valve-up" class="cmp-preset-btn" type="button" title="수동 가열 (+0.2°C)">+0.2°</button>
-          </div>
-
-          <div class="cmp-divider"></div>
-          <div class="cmp-drawer-sub cmp-row-between">
-            <span id="lbl-cmp-pomo">집중 타이머</span>
-            <em id="val-pomo-clock" class="cmp-mono">25:00</em>
-          </div>
-          <div class="cmp-pomo-row">
-            <button class="cmp-preset-btn" data-pomo-min="15">15m</button>
-            <button class="cmp-preset-btn active" data-pomo-min="25">25m</button>
-            <button class="cmp-preset-btn" data-pomo-min="50">50m</button>
-            <button class="cmp-preset-btn cmp-pomo-go" id="btn-pomo-toggle">▶ 시작</button>
-          </div>
-
-          <div class="cmp-divider"></div>
-          <div class="cmp-drawer-sub cmp-row-between">
-            <span id="lbl-cmp-shop">바다 조개 상점</span>
-            <em id="val-cmp-shells" class="cmp-shell-badge">🐚 10</em>
-          </div>
-          <div class="cmp-shop-grid" id="cmp-shop-grid"></div>
-
-          <div class="cmp-divider"></div>
-          <div class="cmp-drawer-sub cmp-row-between">
-            <span id="lbl-cmp-requests">오늘의 관찰 의뢰</span>
-            <em id="val-cmp-req-count" class="cmp-mono">0/6</em>
-          </div>
-          <ul class="cmp-req-list" id="cmp-request-list"></ul>
         </div>
       </div>
 
@@ -196,6 +239,8 @@
       <div id="focus-exit-bar" class="hidden">
         <button id="btn-exit-focus" class="focus-back-btn">← 돌아가기 (ESC)</button>
         <button id="btn-book-stamp" class="focus-back-btn book-stamp-btn hidden" type="button">🔴 도장 꾹꾹이</button>
+        <button id="btn-board-peel" class="focus-back-btn hidden" type="button">🗒️ 선택 메모 떼기</button>
+        <button id="btn-board-clear" class="focus-back-btn hidden" type="button">🧹 포스트잇 비우기</button>
       </div>
 
       <!-- Ride-Along Follow-Duck Bar (Rename + ARG Callsign + 3D Hat Dress-Up + Trait Badge!) -->

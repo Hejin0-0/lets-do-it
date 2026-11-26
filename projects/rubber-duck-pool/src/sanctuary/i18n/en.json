@@ -190,6 +190,8 @@
     "atelier": "🎨 Watercolor Atelier · Click to paint",
     "library": "🏯 Onsen Library · Click to step inside",
     "book": "📖 Rubber Duck Field Guide · Click to look closer",
+    "ledger": "📘 Sanctuary Control Ledger · Click to open",
+    "noticeboard": "📌 Housefront Guestbook Board · Click to read Post-its",
     "radio": "📻 Vintage Radio · Click to toggle the onsen sounds",
     "campfire": "🔥 Irori Hearth · Click to roast",
     "skewerStand": "🍢 Skewer Stand · Click to pick up a fresh bamboo skewer",
@@ -400,5 +402,26 @@
     "poseHatch": "🥚 A spotted egg cracked open — a new duck hatched into the bath!",
     "poseDive": "🤿 Tail up! The duck plunged head-first beneath the emerald water!",
     "poseSleep": "💤 Drifting into a peaceful 0.4Hz thermal bath nap..."
+  },
+  "ledger": {
+    "title": "Sanctuary Control Ledger",
+    "subtitle": "Suanbo Onsen Environment · Audio · Spectacles",
+    "leftHeading": "I. Environment · Audio · Time",
+    "rightHeading": "II. Bath Spectacles · Timer · Shop",
+    "close": "Close Ledger (ESC)",
+    "fishShortcut": "🎣 Pier",
+    "photoShortcut": "📷 Photo",
+    "ecoShortcut": "🍃 Eco"
+  },
+  "noticeboard": {
+    "header": "SUANBO GUESTBOOK BOARD",
+    "empty": "No Post-it notes pinned yet.\nEvents will stick here as ducks play!",
+    "doneStamp": "DONE ✓",
+    "newBadge": "NEW",
+    "count": "{count} notes",
+    "clearBtn": "🧹 Clear Board",
+    "peelBtn": "🗒️ Peel Note",
+    "welcome1": "♨️ Suanbo Sanctuary Open · 37.6°C · Ducks drifting calmly",
+    "welcome2": "📘 Left turquoise book: Controls Ledger · Right book: Duck Field Guide"
   }
 }

@@ -34,6 +34,7 @@ const SKIP_STYLIZE_PATTERNS = [
   'book_flip',
   'book_postit',
   'book_tab',
+  'noticeboard_canvas',
   'watercolor_canvas',
   'water',
   'glass',
@@ -54,11 +55,8 @@ const SKIP_STYLIZE_PATTERNS = [
 
 const HERO_OUTLINE_NODES = [
   'L05_Pool_Toys_Inflatables_Lanterns',
-  'L04_Copper_Aqueduct_Slide',
   'L05_Terracotta_Pots_Trunks',
   'L05_Sanctuary_Vignette_Props',
-  'L03_Onsen_Hinoki_Carpentry',
-  'L03_Onsen_Kawara_Roof',
   'UI_Station_WatercolorAtelier',
   'L06_Coastal_Pier_Deck',
   'L06_Coastal_Pier_Lantern',
@@ -210,7 +208,10 @@ function copyStandardPropsToNode(src, dst) {
   dst.envMapIntensity = src.envMapIntensity ?? 1.0;
 }
 
-export function patchGouacheMaterial(mat, { strength = 0.72, rim = 0.36, specPop = 0.0, moss = 0.0, warmShadow = false } = {}) {
+export function patchGouacheMaterial(
+  mat,
+  { strength = 0.72, rim = 0.36, specPop = 0.0, moss = 0.0, warmShadow = false, cyclesExterior = false, wetPuddle = false } = {}
+) {
   if (!mat || !mat.isMeshStandardMaterial) return null;
   if (mat.userData?.gouacheStylized && mat.isNodeMaterial) return mat;
   if (stylizedMatCache.has(mat)) return stylizedMatCache.get(mat);
@@ -220,12 +221,19 @@ export function patchGouacheMaterial(mat, { strength = 0.72, rim = 0.36, specPop
     copyStandardPropsToNode(mat, nodeMat);
   }
 
-  // Monograph Ch. 08 Lookdev Spheres: Soft Vinyl 0.55, Painted Hinoki Wood 0.78, Mossy Stone 0.88
-  if (typeof nodeMat.roughness === 'number') {
-    nodeMat.roughness = Math.max(nodeMat.roughness, specPop > 0 ? 0.55 : moss > 0 ? 0.86 : 0.68);
-  }
-  if (typeof nodeMat.metalness === 'number' && nodeMat.metalness < 0.75) {
-    nodeMat.metalness = nodeMat.metalness * 0.30;
+  if (cyclesExterior) {
+    if (nodeMat.aoMap) {
+      nodeMat.aoMapIntensity = Math.max(nodeMat.aoMapIntensity ?? 1.0, 1.28);
+    }
+    nodeMat.envMapIntensity = Math.max(nodeMat.envMapIntensity ?? 1.0, wetPuddle ? 1.18 : 1.05);
+  } else {
+    // Monograph Ch. 08 Lookdev Spheres: Soft Vinyl 0.55, Painted Hinoki Wood 0.78, Mossy Stone 0.88
+    if (typeof nodeMat.roughness === 'number') {
+      nodeMat.roughness = Math.max(nodeMat.roughness, specPop > 0 ? 0.55 : moss > 0 ? 0.86 : 0.68);
+    }
+    if (typeof nodeMat.metalness === 'number' && nodeMat.metalness < 0.75) {
+      nodeMat.metalness = nodeMat.metalness * 0.30;
+    }
   }
 
   const uRim = uniform(rim);
@@ -233,10 +241,25 @@ export function patchGouacheMaterial(mat, { strength = 0.72, rim = 0.36, specPop
   const uBounce = uniform(warmShadow ? new THREE.Color(0x52311d) : new THREE.Color(0x213a4d));
   const uRimTint = uniform(new THREE.Color(1.16, 0.94, 0.68));
 
+  const evalWetMask = wetPuddle
+    ? Fn(() => {
+        const p = positionWorld;
+        const upMask = smoothstep(0.75, 0.94, normalize(normalWorldGeometry).y);
+        const w1 = sin(p.x.mul(0.46).add(cos(p.z.mul(0.39)).mul(1.8)))
+          .mul(cos(p.z.mul(0.42).sub(sin(p.x.mul(0.33)).mul(1.6))));
+        const w2 = sin(p.x.mul(1.15).sub(p.z.mul(0.95)).add(1.4)).mul(0.32);
+        return upMask.mul(smoothstep(0.18, 0.62, w1.mul(0.55).add(0.45).add(w2)));
+      })
+    : null;
+
   // materialColor in Three.js TSL already composes material.color * material.map; avoid sampling map twice.
   nodeMat.colorNode = Fn(() => {
     const base = nodeMat.vertexColors ? materialColor.rgb.mul(vertexColor().rgb) : materialColor.rgb;
     const alb = base.toVar();
+    if (evalWetMask) {
+      const wet = evalWetMask();
+      alb.assign(mix(alb, alb.mul(vec3(0.56, 0.54, 0.53)), wet));
+    }
     if (moss > 0.01) {
       const gUp = smoothstep(0.64, 0.88, normalize(normalWorldGeometry).y);
       const gPatch = float(0.5).add(
@@ -249,28 +272,43 @@ export function patchGouacheMaterial(mat, { strength = 0.72, rim = 0.36, specPop
       alb.assign(mix(alb, gMossCol, gMossMask));
     }
     const lum = dot(alb, vec3(0.299, 0.587, 0.114));
-    return mix(vec3(lum), alb, 1.15);
+    return mix(vec3(lum), alb, cyclesExterior ? 1.08 : 1.15);
   })();
+
+  if (evalWetMask) {
+    const baseR = typeof nodeMat.roughness === 'number' ? nodeMat.roughness : 0.72;
+    nodeMat.roughnessNode = Fn(() => {
+      const wet = evalWetMask();
+      const dryR = nodeMat.roughnessMap ? texture(nodeMat.roughnessMap).g.mul(baseR) : float(baseR);
+      return mix(dryR.clamp(0.42, 0.92), float(0.095), wet);
+    })();
+  }
 
   nodeMat.emissiveNode = Fn(() => {
     const baseE = materialEmissive;
     const nDotV = saturate(dot(normalize(normalView), normalize(positionViewDirection)));
-    const rimF = pow(float(1.0).sub(nDotV), 2.8);
+    const rimF = pow(float(1.0).sub(nDotV), cyclesExterior ? 3.4 : 2.8);
     const nDotL = dot(normalize(normalWorldGeometry), normalize(uStylizedSunDir));
     const sunBand = smoothstep(-0.12, 0.14, nDotL).mul(0.55).add(smoothstep(0.42, 0.68, nDotL).mul(0.45));
     const shadowMask = float(1.0).sub(smoothstep(-0.22, 0.25, nDotL));
+    const sunScale = cyclesExterior ? 0.028 : 0.065;
+    const floorScale = cyclesExterior ? 0.030 : 0.095;
+    const bounceScale = cyclesExterior ? 0.018 : 0.045;
     const sunLift = materialColor.rgb
       .mul(mix(vec3(1.12, 1.04, 0.88), vec3(0.76, 0.88, 1.12), uStylizedNight))
       .mul(sunBand)
-      .mul(float(0.065).mul(strength))
+      .mul(float(sunScale).mul(strength))
       .mul(float(1.0).sub(uStylizedNight.mul(0.45)));
-    const rimCol = materialColor.rgb.mul(uRimTint).mul(rimF).mul(uRim).mul(0.28);
-    const ambientFloor = materialColor.rgb.mul(float(0.095).mul(strength)).add(uBounce.mul(float(0.045).add(shadowMask.mul(0.032))).mul(strength));
+    const rimCol = materialColor.rgb.mul(uRimTint).mul(rimF).mul(uRim).mul(cyclesExterior ? 0.20 : 0.28);
+    const ambientFloor = materialColor.rgb
+      .mul(float(floorScale).mul(strength))
+      .add(uBounce.mul(float(bounceScale).add(shadowMask.mul(cyclesExterior ? 0.014 : 0.032))).mul(strength));
     return baseE.add(sunLift).add(rimCol).add(ambientFloor);
   })();
 
   nodeMat.userData.gouacheStylized = true;
-  nodeMat.userData.gouacheParams = { strength, rim, specPop, moss, warmShadow };
+  nodeMat.userData.cyclesExterior = Boolean(cyclesExterior);
+  nodeMat.userData.gouacheParams = { strength, rim, specPop, moss, warmShadow, cyclesExterior, wetPuddle };
   nodeMat.needsUpdate = true;
   stylizedMatCache.set(mat, nodeMat);
   return nodeMat;
@@ -318,14 +356,29 @@ export function stylizeSanctuaryRoot(root, { attachOutlines = true } = {}) {
       if (shouldSkipStylize(obj.name, m)) continue;
       const mn = (m.name || '').toLowerCase();
       const isToy = mn.includes('vinyl') || isDuckMesh || mn.includes('terracotta');
+      const isBrick = mn.includes('brick');
       const isStone = mn.includes('basalt') || mn.includes('stone_coping') || mn.includes('stone');
-      const isWood = mn.includes('hinoki') || mn.includes('wood') || mn.includes('tatami') || mn.includes('bark') || mn.includes('brick');
+      const isWood = mn.includes('hinoki') || mn.includes('keyaki') || mn.includes('wood') || mn.includes('tatami') || mn.includes('bark') || isBrick;
+      const isCyclesArch =
+        !isToy &&
+        (Boolean(m.aoMap) ||
+          isBrick ||
+          mn.includes('kawara') ||
+          mn.includes('verdigris') ||
+          mn.includes('copper') ||
+          mn.includes('basalt') ||
+          mn.includes('stone_coping') ||
+          mn.includes('hinoki') ||
+          mn.includes('keyaki') ||
+          mn.includes('book_leather'));
       const nm = patchGouacheMaterial(m, {
-        strength: isDuckMesh ? 0.86 : isToy ? 0.80 : 0.66,
-        rim: isDuckMesh ? 0.56 : isToy ? 0.44 : 0.24,
+        strength: isDuckMesh ? 0.86 : isToy ? 0.80 : isCyclesArch ? 0.42 : 0.66,
+        rim: isDuckMesh ? 0.56 : isToy ? 0.44 : isCyclesArch ? 0.18 : 0.24,
         specPop: isDuckMesh || mn.includes('vinyl') ? 0.52 : 0.0,
-        moss: isStone ? 0.68 : 0.0,
+        moss: isStone ? (isCyclesArch ? 0.42 : 0.68) : 0.0,
         warmShadow: isWood || isDuckMesh,
+        cyclesExterior: isCyclesArch,
+        wetPuddle: isBrick,
       });
       if (nm) {
         nextMats[i] = nm;

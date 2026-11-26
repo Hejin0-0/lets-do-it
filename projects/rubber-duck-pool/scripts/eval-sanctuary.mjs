@@ -387,15 +387,23 @@ async function main() {
     const customReleased = await cdp.evalJs('Boolean(window.__sanctuary.releaseCustomWatercolorDuck())');
     await new Promise((r) => setTimeout(r, 250));
 
-    // 9. Companion UX: Sea-Glass Shell Shop + Focus Pomodoro + Expanded Drawer Showcase + Eco 30fps + 4-Ch Audio + 3-Lang i18n
+    // 9. Diegetic Control Ledger Book (Second Book): Sea-Glass Shell Shop + Focus Pomodoro + Two-Page Ledger Spread + Eco 30fps + 4-Ch Audio + 3-Lang i18n
     await cdp.evalJs('window.__sanctuary.stopFollowDuck(true, true)');
     const shopBuy = await cdp.evalJs('window.__sanctuary.buyShellItem("pack_yuzu")');
     await cdp.evalJs('window.__sanctuary.startFocusTimer(25)');
     const pomoDone = await cdp.evalJs('window.__sanctuary.completeFocusSession()');
-    await cdp.evalJs('window.__sanctuary.openCompanionDrawer(true)');
-    await new Promise((r) => setTimeout(r, 260));
-    const shotCompanionDrawer = await cdp.screenshot(path.join(opts.outDir, 'eval_10_companion_drawer.png'));
-    await cdp.evalJs('window.__sanctuary.openCompanionDrawer(false)');
+    await cdp.evalJs('window.__sanctuary.openControlLedger(true, true)');
+    await new Promise((r) => setTimeout(r, 280));
+    const ledgerFocusMode = await cdp.evalJs('window.__sanctuary.getState().focusMode');
+    const shotCompanionDrawer = await cdp.screenshot(path.join(opts.outDir, 'eval_10_ledger_book.png'));
+    await cdp.evalJs('window.__sanctuary.openControlLedger(false, true)');
+
+    // 9b. Housefront Wooden Guestbook Noticeboard Close-Up (live Post-it event sticky notes!)
+    await cdp.evalJs('window.__sanctuary.openNoticeboard(true)');
+    await new Promise((r) => setTimeout(r, 320));
+    const boardFocusMode = await cdp.evalJs('window.__sanctuary.getState().focusMode');
+    const shotNoticeboardPostits = await cdp.screenshot(path.join(opts.outDir, 'eval_18_noticeboard_postits.png'));
+    await cdp.evalJs('window.__sanctuary.exitFocusMode(true)');
 
     await cdp.evalJs('window.__sanctuary.setEcoMode(true)');
     await cdp.evalJs('window.__sanctuary.setAudioChannel("rain", 0.45)');
@@ -524,8 +532,10 @@ async function main() {
       (heroPerf.drawCalls <= 720 ? 4 : heroPerf.drawCalls <= 820 ? 2 : 0) +
       (classicPreserved ? 2 : 0);
 
+    const noticeboardNotes = finalState.noticeboardState?.notes?.length || 0;
+    const cyclesExteriorBakedCount = finalState.cyclesExteriorBakedCount || 0;
     const axisCompanion =
-      (hudCoverage > 0 && hudCoverage < 0.03 && rigCheck?.moved && rigCheck?.muteToggled && rigCheck?.weatherUnchanged ? 3 : 0) +
+      (hudCoverage === 0 && ledgerFocusMode === 'ledger' && boardFocusMode === 'board' && noticeboardNotes >= 4 && rigCheck?.moved && rigCheck?.muteToggled && rigCheck?.weatherUnchanged ? 3 : 0) +
       (finalState.ecoMode === true && finalState.pixelRatio === 1 ? 2 : 0) +
       (finalState.audio.channels.rain >= 0.4 && bookBefore.lang === 'en' && bookJaLang === 'ja' && finalState.lang === 'ko' ? 3 : 0) +
       (cdp.errors.length === 0 ? 2 : 0);
@@ -541,8 +551,8 @@ async function main() {
         emergentDrama: { score: axisDrama, max: 20, collisions: physStats.collisionCount, handSlideDrop: Boolean(handSlideDrop?.launchedSlide), poolPals: finalState.dramaState?.palCount || 0, requestsCompleted: finalState.dramaState?.completedRequests?.length || 0, wavePushed, swirlRes, mineralRes, photoGrade, ecologyState: finalState.ecologyState, spectacleState: finalState.spectacleState, towerRes, geyserRes, polaroidRes, gachaRes, renameArg: renameRes?.argUnlocked?.unlocks || null, equippedHat, tossed, tiltRes, jetRes, diveTriggered, sleepTriggered, valveRes, classicMoleCount: finalState.classicMoleCount, stylizedOutlineCount: finalState.stylizedOutlineCount, quirksState: finalState.quirksState, arrivedDuck, arrivalCount: finalState.graphState.arrivalCount },
         graphLoops: { score: axisLoops, max: 20, fishingRewards: [catch1?.reward?.kind, catch2?.reward?.kind, catch3?.reward?.kind], bestCatch: finalState.graphState.bestCatch, shells: finalState.graphState.shells, shopBought: Boolean(shopBuy?.ok), pomoCompleted: Boolean(pomoDone?.completed), harmonyUnlocked: harmonyRes?.harmony?.id || null, logbookPagesFound: finalState.logbookPagesFound, logbookDesignsSeen: finalState.logbookDesignsSeen, logbookHatsWorn: finalState.logbookHatsWorn, logbookStampsEarned: finalState.logbookStampsEarned, logbookBestLap: finalState.logbookBestLap, customDuckCount: finalState.customDuckCount, guitarStrums: finalState.graphState.guitarStrums, bookFlip: `${bookBefore.pages.join('/')}->${bookAfter.pages.join('/')}` },
         argAndZeigarnik: { score: axisArg, max: 15, termUnlocks: [termTune?.unlockedDuck, termDecode?.unlockedDuck], secretsUnlocked: finalState.secretsUnlocked, activeEdgeCount: finalState.graphState.activeEdgeCount, edgesFired: finalState.graphState.edgesFired },
-        assetAndPerfHygiene: { score: axisHygiene, max: 15, forceWebGL: opts.forceWebGL, renderBackend: heroPerf.renderBackend, hybridCanvases: heroPerf.hybridCanvases, computeFrameCalls: heroPerf.computeFrameCalls, totalMb: manifest.totalMb, coreLoadMs: initial.coreLoadMs, loadMs: initial.loadMs, chunkTimings: initial.chunkTimings, heroDrawCalls: heroPerf.drawCalls, heroTriangles: heroPerf.triangles, frameStats, strictQaPassed: manifest.strictQaPassed, classicPreserved },
-        companionStability: { score: axisCompanion, max: 10, hudCoverage, photoHudCoverage, rigCheck, ecoMode: finalState.ecoMode, pixelRatio: finalState.pixelRatio, langsVerified: ['en', 'ja', 'ko'], consoleErrors: cdp.errors.length },
+        assetAndPerfHygiene: { score: axisHygiene, max: 15, forceWebGL: opts.forceWebGL, renderBackend: heroPerf.renderBackend, hybridCanvases: heroPerf.hybridCanvases, computeFrameCalls: heroPerf.computeFrameCalls, cyclesExteriorBakedCount, totalMb: manifest.totalMb, coreLoadMs: initial.coreLoadMs, loadMs: initial.loadMs, chunkTimings: initial.chunkTimings, heroDrawCalls: heroPerf.drawCalls, heroTriangles: heroPerf.triangles, frameStats, strictQaPassed: manifest.strictQaPassed, classicPreserved },
+        companionStability: { score: axisCompanion, max: 10, hudCoverage, photoHudCoverage, ledgerFocusMode, boardFocusMode, noticeboardNotes, rigCheck, ecoMode: finalState.ecoMode, pixelRatio: finalState.pixelRatio, langsVerified: ['en', 'ja', 'ko'], consoleErrors: cdp.errors.length },
       },
       screenshots: {
         heroDusk: shotHeroDusk,
@@ -561,7 +571,8 @@ async function main() {
         fishingPier: shotFishing,
         followRenameHat: shotFollowDrama,
         cartoonCutinStare: shotCutinStare,
-        companionDrawer: shotCompanionDrawer,
+        ledgerBook: shotCompanionDrawer,
+        noticeboardPostits: shotNoticeboardPostits,
         starlightAuroraLanterns: shotStarlightLanterns,
         sakuraGeyserTower: shotSakuraGeyserTower,
         polaroidStudio: shotPolaroidStudio,

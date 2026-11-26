@@ -129,8 +129,11 @@ def prepare_scene_for_web_gltf(tex_cfg=None):
     # 3. Cleanly rewire Cycles-only AAA materials to glTF 2.0-native PBR texture links
     simplify_aaa_materials_for_gltf()
 
-    # 3b. Strip heavy MeshPhysicalMaterial extensions on non-hero/matte materials
-    keep_coat = ("Duck", "Vinyl", "Copper", "Urushi", "Porcelain", "Tokoname", "Brass", "Water")
+    # Preserve specular clearcoat on Cycles exterior & glossy hero materials
+    keep_coat = (
+        "Duck", "Vinyl", "Copper", "Urushi", "Porcelain", "Tokoname", "Brass", "Water",
+        "Kawara", "Brick", "Verdigris", "Ledger", "Turq",
+    )
     for mat in bpy.data.materials:
         if not mat.use_nodes:
             continue

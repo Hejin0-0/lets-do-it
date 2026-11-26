@@ -76,6 +76,7 @@ import { createLogbook } from '../pool/logbook.js';
 import { daylight } from '../pool/daylight.js';
 import { DESIGNS } from '../pool/ducks.js';
 import { createDiegeticBook3D } from './book.js';
+import { createNoticeboardLog, createDiegeticNoticeboard3D } from './noticeboard.js';
 import {
   createSanctuaryLoop,
   classifyRoastTier,
@@ -107,6 +108,16 @@ const CAMERA_PRESETS = {
     pos: b2t(-8.92, -6.48, 1.54),
     target: b2t(-9.18, -5.05, 0.98),
     fov: 37,
+  },
+  ledger_book: {
+    pos: b2t(-9.34, -6.44, 1.56),
+    target: b2t(-9.62, -5.12, 0.96),
+    fov: 38,
+  },
+  noticeboard: {
+    pos: b2t(-10.80, -5.80, 1.24),
+    target: b2t(-11.18, -4.25, 1.12),
+    fov: 38,
   },
   atelier_canvas: {
     pos: b2t(2.60, -6.72, 1.54),
@@ -255,22 +266,72 @@ const UNEXPECTED_SHOWCASE_IDS = ['14-terrarium', '15-citrus', '16-cloud', '18-ra
 
 const toastEl = document.getElementById('sanctuary-toast');
 let toastTimer = null;
-function showToast(msg, durationMs = 3200) {
-  if (!toastEl) return;
+const noticeboardLog = createNoticeboardLog({
+  maxNotes: 12,
+  seed: 1968,
+  store: storage,
+  initialNotes: [
+    { text: i18n.t('noticeboard.welcome1'), category: 'ecology', status: 'active', timeLabel: '18:00', dedupeKey: 'welcome_open' },
+    { text: i18n.t('noticeboard.welcome2'), category: 'system', status: 'active', timeLabel: '18:00', dedupeKey: 'welcome_books' },
+  ],
+});
+let noticeboard3d = null;
+let noticeboardCanvasMesh = null;
+let noticeboardRoot = null;
+let cyclesExteriorBakedCount = 0;
+
+function inferBoardCategory(msg) {
+  const s = String(msg || '');
+  if (s.includes('♥') || s.includes('단짝') || s.includes('Pal') || s.includes('親友')) return 'bond';
+  if (s.includes('🏆') || s.includes('우승') || s.includes('Winner') || s.includes('優勝')) return 'race';
+  if (s.includes('⭐') || s.includes('의뢰') || s.includes('Request') || s.includes('依頼') || s.includes('해금') || s.includes('🔓') || s.includes('🔥')) return 'award';
+  if (s.includes('✨') || s.includes('도착') || s.includes('손님') || s.includes('visitor') || s.includes('来客')) return 'arrival';
+  if (s.includes('🏮') || s.includes('🦆') || s.includes('⛲') || s.includes('🥚') || s.includes('🎸')) return 'spectacle';
+  if (s.includes('♨️') || s.includes('🍊') || s.includes('🦪') || s.includes('🌀') || s.includes('🐟') || s.includes('📸')) return 'ecology';
+  return 'pool';
+}
+
+function pinBoardEvent(msg, { category = null, status = null, dedupeKey = null } = {}) {
+  const clean = String(msg || '').trim();
+  if (!clean) return null;
+  const cat = category || inferBoardCategory(clean);
+  const doneHint = status || (cat === 'award' || cat === 'race' || clean.includes('완료') || clean.includes('달성') || clean.includes('done') || clean.includes('完了') ? 'done' : 'active');
+  const note = noticeboardLog.pin({
+    text: clean,
+    category: cat,
+    status: doneHint,
+    timeLabel: formatHourLabel(simHour).slice(2).trim(),
+    dedupeKey,
+  });
+  if (note && noticeboardCanvasMesh && focusMode !== 'campfire') {
+    const pos = new THREE.Vector3();
+    noticeboardCanvasMesh.getWorldPosition(pos);
+    dramaVfx.emitBurst(pos.x, pos.y + 0.12, pos.z + 0.14, 0xffe88c, 5, 0.75);
+  }
+  return note;
+}
+
+function showToast(msg, durationMs = 3200, boardOpts = null) {
+  if (boardOpts !== false) {
+    pinBoardEvent(msg, boardOpts || {});
+  }
+  if (!toastEl || photoMode || (!focusMode && !followedDuck)) return;
   toastEl.textContent = msg;
   toastEl.classList.remove('hidden');
   if (toastTimer) clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toastEl.classList.add('hidden'), durationMs);
 }
 
-const whisperEl = document.getElementById('sanctuary-whisper');
-let whisperTimer = null;
-function showWhisper(msg, durationMs = 5200) {
-  if (!whisperEl || photoMode || focusMode || followedDuck) return;
-  whisperEl.textContent = msg;
-  whisperEl.classList.remove('hidden');
-  if (whisperTimer) clearTimeout(whisperTimer);
-  whisperTimer = setTimeout(() => whisperEl.classList.add('hidden'), durationMs);
+function showWhisper(msg, _durationMs = 5200, boardOpts = null) {
+  const s = String(msg || '');
+  const dedupeKey = boardOpts?.dedupeKey || (
+    s.includes('부딪혀') || s.includes('bumped') || s.includes('ぶつかり')
+      ? 'pool_collision'
+      : s.includes('소용돌이') || s.includes('vortex') || s.includes('渦巻き')
+        ? 'pool_swirl'
+        : null
+  );
+  pinBoardEvent(msg, { ...(boardOpts || {}), dedupeKey });
 }
 
 // =========================================================================
@@ -616,7 +677,16 @@ function applyTranslations() {
   setText('btn-cf-fresh', 'focus.campfire.newSkewer');
   setText('btn-wc-ref', 'focus.atelier.sketch');
   setText('btn-wc-release-duck', 'focus.atelier.release');
-  setText('lbl-cmp-title', 'companion.title');
+  setText('lbl-cmp-title', 'ledger.title');
+  setText('lbl-ledger-left', 'ledger.leftHeading');
+  setText('lbl-ledger-right', 'ledger.rightHeading');
+  setText('lbl-ledger-sub', 'ledger.subtitle');
+  setText('btn-ledger-close', 'ledger.close');
+  setText('btn-cmp-fish', 'ledger.fishShortcut');
+  setText('btn-cmp-photo', 'ledger.photoShortcut');
+  setText('btn-cmp-eco', 'ledger.ecoShortcut');
+  setText('btn-board-peel', 'noticeboard.peelBtn');
+  setText('btn-board-clear', 'noticeboard.clearBtn');
   setText('lbl-aud-water', 'companion.water');
   setText('lbl-aud-hearth', 'companion.hearth');
   setText('lbl-aud-rain', 'companion.rain');
@@ -638,6 +708,8 @@ function applyTranslations() {
   // Refresh localized hover tooltips on interactive scene targets
   const roleKey = {
     book: 'hover.book',
+    ledger: 'hover.ledger',
+    board: 'hover.noticeboard',
     onsen: 'hover.library',
     atelier: 'hover.atelier',
     campfire: 'hover.campfire',
@@ -671,6 +743,7 @@ function applyTranslations() {
   syncAudioUi();
   syncWcModeBtn();
   sanctuaryBook?.setLanguage(lang);
+  noticeboard3d?.redraw();
 }
 
 function getSecretContext() {
@@ -1860,7 +1933,6 @@ function startFollowDuck(entry) {
   if (focusMode) exitFocusMode(true);
   followedDuck = entry;
   camTween = null;
-  whisperEl?.classList.add('hidden');
   sanctuaryLoop.recordRide();
   petDuck(entry);
   if (followDuckUI) followDuckUI.classList.remove('hidden');
@@ -2237,6 +2309,9 @@ function bindSceneNodes(root) {
       const matsList = Array.isArray(obj.material) ? obj.material : [obj.material];
       for (const m of matsList) {
         if (!m) continue;
+        if (m.aoMap) {
+          cyclesExteriorBakedCount += 1;
+        }
         if ('transmission' in m && m.transmission > 0) {
           m.transmission = 0;
           m.transparent = true;
@@ -2294,7 +2369,42 @@ function bindSceneNodes(root) {
       staticCampfireSkewerObjs.push(obj);
     }
 
-    if (
+    if (obj.name === 'UI_Prop_ControlLedger') {
+      const entry = { obj, role: 'ledger', label: i18n.t('hover.ledger') };
+      interactiveTargets.push(entry);
+      onsenInteractiveTargets.push(entry);
+      obj.updateWorldMatrix(true, false);
+      const lb = new THREE.Box3().setFromObject(obj);
+      if (!lb.isEmpty()) {
+        const lc = lb.getCenter(new THREE.Vector3());
+        CAMERA_PRESETS.ledger_book.target.copy(lc);
+        CAMERA_PRESETS.ledger_book.pos.set(lc.x + 0.36, lc.y + 0.68, lc.z + 1.24);
+      }
+    } else if (obj.name === 'UI_Station_Noticeboard' || obj.name === 'Noticeboard_Canvas') {
+      interactiveTargets.push({ obj, role: 'board', label: i18n.t('hover.noticeboard') });
+      if (obj.name === 'UI_Station_Noticeboard') noticeboardRoot = obj;
+      if (obj.name === 'Noticeboard_Canvas') {
+        noticeboardCanvasMesh = obj;
+        noticeboard3d = createDiegeticNoticeboard3D({
+          canvasMesh: obj,
+          boardRoot: noticeboardRoot,
+          log: noticeboardLog,
+          getStrings: () => ({
+            header: i18n.t('noticeboard.header'),
+            empty: i18n.t('noticeboard.empty'),
+            doneStamp: i18n.t('noticeboard.doneStamp'),
+            newBadge: i18n.t('noticeboard.newBadge'),
+            countFmt: (n) => i18n.t('noticeboard.count', { count: n }),
+          }),
+        });
+        const rig = noticeboard3d.getCloseUpCameraRig();
+        if (rig) {
+          CAMERA_PRESETS.noticeboard.pos.copy(rig.camPos);
+          CAMERA_PRESETS.noticeboard.target.copy(rig.camTarget);
+          CAMERA_PRESETS.noticeboard.fov = rig.fov;
+        }
+      }
+    } else if (
       obj.name === 'UI_Prop_CollectionBook' ||
       obj.name === 'L03_Book_Reading_Desk' ||
       obj.name === 'Book_Page_Left' ||
@@ -2364,7 +2474,14 @@ function bindSceneNodes(root) {
       interactiveTargets.push({ obj, role: 'campfire', label: i18n.t('hover.campfire') });
     }
   });
-  interactiveTargets.sort((a, b) => (a.role === 'book' ? -1 : b.role === 'book' ? 1 : 0));
+  const rolePriority = (t) => {
+    if (t.role === 'ledger') return 0;
+    if (t.role === 'board') return 1;
+    if (t.role === 'book' && t.obj.name !== 'L03_Book_Reading_Desk') return 2;
+    if (t.role === 'book') return 3;
+    return 4;
+  };
+  interactiveTargets.sort((a, b) => rolePriority(a) - rolePriority(b));
   const styleSummary = stylizeSanctuaryRoot(root);
   stylizedOutlineCount += styleSummary.outlineCount;
 }
@@ -2684,20 +2801,36 @@ async function bootChunkedSanctuary() {
 bootChunkedSanctuary();
 
 // =========================================================================
-// COMPANION PILL (4-CH AUDIO MIXER, 24H DAYLIGHT, ECO 30FPS, 3-LANG I18N)
+// DIEGETIC CONTROL LEDGER BOOK (4-CH MIXER, 24H DAYLIGHT, SPECTACLES, SHOP)
 // =========================================================================
-const companionDrawer = document.getElementById('companion-drawer');
-function toggleCompanionDrawer(forceOpen) {
-  if (!companionDrawer) return false;
-  const open = typeof forceOpen === 'boolean' ? forceOpen : companionDrawer.classList.contains('hidden');
-  companionDrawer.classList.toggle('hidden', !open);
-  if (open) {
-    ambientAudio.ensure();
-    syncAudioUi();
-    syncCompanionExtrasUi();
+const ledgerBookUI = document.getElementById('ledger-book-ui');
+function openControlLedger(forceOpen, instant = false) {
+  const wantOpen = typeof forceOpen === 'boolean' ? forceOpen : focusMode !== 'ledger';
+  if (wantOpen) {
+    enterFocusMode('ledger', instant);
+    return true;
   }
-  return open;
+  if (focusMode === 'ledger') {
+    exitFocusMode(instant);
+  } else {
+    ledgerBookUI?.classList.add('hidden');
+  }
+  return false;
 }
+document.getElementById('btn-ledger-close')?.addEventListener('click', () => exitFocusMode());
+document.getElementById('ledger-backdrop')?.addEventListener('click', () => exitFocusMode());
+document.getElementById('btn-board-peel')?.addEventListener('click', () => {
+  const sel = noticeboard3d?.getSelectedNoteId() || noticeboardLog.getState().notes[0]?.id;
+  if (sel) {
+    noticeboardLog.removeNote(sel);
+    noticeboard3d?.setSelectedNoteId(null);
+    ambientAudio.playCue('page');
+  }
+});
+document.getElementById('btn-board-clear')?.addEventListener('click', () => {
+  noticeboardLog.clearNotes();
+  ambientAudio.playCue('page');
+});
 document.querySelectorAll('[data-pomo-min]').forEach((btn) => {
   btn.addEventListener('click', () => {
     selectedPomoMinutes = Number(btn.dataset.pomoMin) || 25;
@@ -3070,7 +3203,7 @@ function setPhotoMode(forceOn) {
   const fSpec = PHOTO_FILTERS.find((f) => f.id === activePhotoFilter) || PHOTO_FILTERS[0];
   uVignette.value = focusMode === 'campfire' ? 0.30 : (photoMode ? fSpec.vignette * 0.85 : fSpec.vignette);
   if (photoMode) {
-    companionDrawer?.classList.add('hidden');
+    ledgerBookUI?.classList.add('hidden');
     controls.enabled = true;
   } else {
     closePolaroidModal();
@@ -3082,7 +3215,10 @@ function capturePostcardPng() {
   return capturePolaroidPreview(true);
 }
 
-document.getElementById('btn-cmp-photo')?.addEventListener('click', () => setPhotoMode());
+document.getElementById('btn-cmp-photo')?.addEventListener('click', () => {
+  if (focusMode === 'ledger') exitFocusMode(true);
+  setPhotoMode(true);
+});
 document.getElementById('btn-photo-exit')?.addEventListener('click', () => setPhotoMode(false));
 document.getElementById('btn-photo-snap')?.addEventListener('click', () => capturePostcardPng());
 document.querySelectorAll('[data-photo-filter]').forEach((btn) => {
@@ -3119,8 +3255,6 @@ document.querySelectorAll('[data-mineral-id]').forEach((btn) => {
 syncWeatherUi();
 syncMineralUi();
 
-document.getElementById('btn-cmp-time')?.addEventListener('click', () => toggleCompanionDrawer());
-document.getElementById('btn-cmp-audio')?.addEventListener('click', () => toggleCompanionDrawer());
 document.getElementById('btn-cmp-eco')?.addEventListener('click', () => setEcoMode(!ecoMode));
 document.getElementById('btn-cmp-lang')?.addEventListener('click', () => {
   const cur = SUPPORTED_LANGS.indexOf(i18n.getLang());
@@ -3211,7 +3345,7 @@ const cameraRig = createSanctuaryCameraRig({
 });
 
 function enterFocusMode(mode, instant = false) {
-  if (!['atelier', 'campfire', 'onsen', 'book', 'fishing'].includes(mode)) return;
+  if (!['atelier', 'campfire', 'onsen', 'book', 'ledger', 'board', 'fishing'].includes(mode)) return;
   const enterT0 = performance.now();
   cameraRig.clear();
   cancelHeldDuckDrag();
@@ -3221,13 +3355,16 @@ function enterFocusMode(mode, instant = false) {
   if (focusMode === 'fishing' && mode !== 'fishing') sanctuaryGraph.cancelFishing();
 
   focusMode = mode;
-  focusExitBar.classList.remove('hidden');
+  focusExitBar.classList.toggle('hidden', mode === 'ledger');
   campfireFocusUI.classList.add('hidden');
   atelierFocusUI.classList.add('hidden');
   onsenFocusUI.classList.add('hidden');
   fishingFocusUI?.classList.add('hidden');
   onsenTerminalUI?.classList.add('hidden');
-  whisperEl?.classList.add('hidden');
+  ledgerBookUI?.classList.add('hidden');
+  document.getElementById('btn-book-stamp')?.classList.add('hidden');
+  document.getElementById('btn-board-peel')?.classList.add('hidden');
+  document.getElementById('btn-board-clear')?.classList.add('hidden');
   cutinEl?.classList.add('hidden');
   toastEl?.classList.add('hidden');
   wcCursorEl?.classList.add('hidden');
@@ -3285,6 +3422,28 @@ function enterFocusMode(mode, instant = false) {
       bookOverheadSpot.intensity = 3.8;
       bookDeskLampLight.intensity = 1.9 * sanctuaryBrightness;
     }
+  } else if (mode === 'ledger') {
+    ambientAudio.ensure();
+    syncAudioUi();
+    syncCompanionExtrasUi();
+    syncWeatherUi();
+    syncMineralUi();
+    syncValveUi();
+    ledgerBookUI?.classList.remove('hidden');
+    ambientAudio.playCue('page');
+    controls.enabled = false;
+    goPreset('ledger_book', instant);
+    if (instant) {
+      bookOverheadSpot.intensity = 3.8;
+      bookDeskLampLight.intensity = 1.9 * sanctuaryBrightness;
+    }
+  } else if (mode === 'board') {
+    noticeboardLog.markAllRead();
+    noticeboard3d?.redraw();
+    document.getElementById('btn-board-peel')?.classList.remove('hidden');
+    document.getElementById('btn-board-clear')?.classList.remove('hidden');
+    controls.enabled = false;
+    goPreset('noticeboard', instant);
   } else if (mode === 'fishing') {
     fishingFocusUI?.classList.remove('hidden');
     syncFishingUi();
@@ -3327,13 +3486,16 @@ function exitFocusMode(instant = false) {
   onsenFocusUI.classList.add('hidden');
   fishingFocusUI?.classList.add('hidden');
   onsenTerminalUI?.classList.add('hidden');
-  whisperEl?.classList.add('hidden');
+  ledgerBookUI?.classList.add('hidden');
+  document.getElementById('btn-board-peel')?.classList.add('hidden');
+  document.getElementById('btn-board-clear')?.classList.add('hidden');
+  noticeboard3d?.setSelectedNoteId(null);
   cutinEl?.classList.add('hidden');
   toastEl?.classList.add('hidden');
   wcCursorEl?.classList.add('hidden');
   if (prev === 'fishing') sanctuaryGraph.cancelFishing();
   if (prev === 'campfire') restoreFromCampfireMood();
-  if (prev === 'book' && instant) {
+  if ((prev === 'book' || prev === 'ledger') && instant) {
     bookOverheadSpot.intensity = 0.0;
     bookDeskLampLight.intensity = 4.4 * sanctuaryBrightness;
   }
@@ -3603,6 +3765,33 @@ canvas.addEventListener('pointermove', (ev) => {
     }
   }
 
+  if (focusMode === 'ledger') {
+    hoverTip.classList.add('hidden');
+    canvas.style.cursor = 'default';
+    return;
+  }
+
+  if (focusMode === 'board') {
+    if (noticeboardCanvasMesh && noticeboard3d) {
+      setPointerFromEvent(ev);
+      raycaster.setFromCamera(pointer, camera);
+      const nbHits = raycaster.intersectObject(noticeboardCanvasMesh, false);
+      const uv = nbHits.length && nbHits[0].uv ? nbHits[0].uv : null;
+      const note = uv ? noticeboard3d.hitTestUv(uv.x, uv.y) : null;
+      if (note) {
+        canvas.style.cursor = 'pointer';
+        hoverTip.textContent = note.text;
+        hoverTip.style.left = `${ev.clientX}px`;
+        hoverTip.style.top = `${ev.clientY}px`;
+        hoverTip.classList.remove('hidden');
+      } else {
+        canvas.style.cursor = 'default';
+        hoverTip.classList.add('hidden');
+      }
+    }
+    return;
+  }
+
   if (focusMode === 'book') {
     if (sanctuaryBook) {
       setPointerFromEvent(ev);
@@ -3834,10 +4023,31 @@ canvas.addEventListener('pointerup', (ev) => {
       raycaster.setFromCamera(pointer, camera);
       const handled = sanctuaryBook.handleClick(raycaster, { shiftKey: ev.shiftKey });
       if (!handled) {
-        const onDesk = pickTarget(ev, interactiveTargets)?.target?.role === 'book';
-        if (!onDesk) exitFocusMode();
+        const deskHit = pickTarget(ev, interactiveTargets)?.target;
+        if (deskHit?.role === 'ledger') enterFocusMode('ledger');
+        else if (deskHit?.role !== 'book') exitFocusMode();
       }
     }
+    return;
+  }
+
+  if (focusMode === 'board') {
+    hoverTip.classList.add('hidden');
+    if (noticeboardCanvasMesh && noticeboard3d) {
+      setPointerFromEvent(ev);
+      raycaster.setFromCamera(pointer, camera);
+      const nbHits = raycaster.intersectObject(noticeboardCanvasMesh, false);
+      if (nbHits.length && nbHits[0].uv) {
+        const note = noticeboard3d.handleUvClick(nbHits[0].uv.x, nbHits[0].uv.y);
+        if (note) {
+          ambientAudio.playCue('page');
+          showToast(note.text, 4200, false);
+        }
+        return;
+      }
+    }
+    const boardHit = pickTarget(ev, interactiveTargets)?.target;
+    if (boardHit?.role !== 'board') exitFocusMode();
     return;
   }
 
@@ -3845,6 +4055,7 @@ canvas.addEventListener('pointerup', (ev) => {
     const hit = pickTarget(ev, onsenInteractiveTargets)?.target;
     if (!hit) return;
     if (hit.role === 'book') enterFocusMode('book');
+    else if (hit.role === 'ledger') enterFocusMode('ledger');
     else if (hit.role === 'ctl_bright') {
       const steps = [0.75, 1.0, 1.25, 1.5];
       const next = steps.find((s) => s > sanctuaryBrightness + 0.05) ?? steps[0];
@@ -3897,6 +4108,8 @@ canvas.addEventListener('pointerup', (ev) => {
   else if (hit.role === 'campfire') enterFocusMode('campfire');
   else if (hit.role === 'onsen') enterFocusMode('onsen');
   else if (hit.role === 'book') enterFocusMode('book');
+  else if (hit.role === 'ledger') enterFocusMode('ledger');
+  else if (hit.role === 'board') enterFocusMode('board');
   else if (hit.role === 'fishing') enterFocusMode('fishing');
 });
 
@@ -3967,13 +4180,18 @@ window.addEventListener('keydown', (e) => {
     tossDuck(followedDuck);
   } else if (k === 'f' && !focusMode) {
     enterFocusMode('fishing');
+  } else if ((k === 'h' || e.key === 'Tab') && !focusMode) {
+    e.preventDefault();
+    enterFocusMode('ledger');
+  } else if (k === 'n' && !focusMode) {
+    enterFocusMode('board');
   } else if (focusMode === 'fishing' && e.key === ' ') {
     e.preventDefault();
     handleFishingAction(false);
   } else if (k >= '1' && k <= '4' && !focusMode) {
     const script = MONOGRAPH_CAMERA_SCRIPTS[Number(k) - 1];
     if (script) applyCameraScript(script.id, false);
-  } else if (k === 'p' && focusMode !== 'campfire' && focusMode !== 'atelier' && focusMode !== 'book') {
+  } else if (k === 'p' && !['campfire', 'atelier', 'book', 'ledger', 'board'].includes(focusMode)) {
     togglePathTracer();
   } else if (focusMode === 'campfire') {
     if (k >= '1' && k <= '6') strumCampfireGuitar(Number(k) - 1);
@@ -4196,7 +4414,7 @@ function animate(now) {
     onsenIndoorObjs[i].visible = insideOnsen;
   }
 
-  const nearBook = focusMode === 'book' || camera.position.distanceToSquared(BOOK_DESK_WORLD) < 90;
+  const nearBook = focusMode === 'book' || focusMode === 'ledger' || camera.position.distanceToSquared(BOOK_DESK_WORLD) < 90;
   for (let i = 0; i < bookDetailObjs.length; i++) {
     bookDetailObjs[i].visible = nearBook;
   }
@@ -4387,7 +4605,7 @@ function animate(now) {
         dramaVfx.emitEmote(sleeping.obj.position.x, sleeping.obj.position.y, sleeping.obj.position.z, 'sleep');
       }
     }
-    sunbeams.update(t, simHour, wxState.overcast, focusMode === 'campfire' || focusMode === 'onsen' || focusMode === 'book');
+    sunbeams.update(t, simHour, wxState.overcast, focusMode === 'campfire' || focusMode === 'onsen' || focusMode === 'book' || focusMode === 'ledger');
     if (activeCameraScript === 'water_pov' && waterPovBasePos && !focusMode && !followedDuck && !camTween) {
       if (camera.position.distanceTo(waterPovBasePos) < 0.25) {
         const bob = sampleWaterPovCameraBob(t);
@@ -4510,7 +4728,7 @@ function animate(now) {
     mineralStrength: lastEcoStep?.mineralStrength ?? 0,
     lanterns: lanternFestival.getLanterns(),
     geysers: geyserSim.getActive(),
-    hideOutdoor: focusMode === 'campfire' || focusMode === 'onsen' || focusMode === 'book',
+    hideOutdoor: focusMode === 'campfire' || focusMode === 'onsen' || focusMode === 'book' || focusMode === 'ledger',
   });
   const fishNow = sanctuaryGraph.getState().fishing;
   dramaVfx.update(dt, t, {
@@ -4673,12 +4891,13 @@ function animate(now) {
   }
 
   if (sanctuaryBook) sanctuaryBook.update(dt);
+  if (noticeboard3d) noticeboard3d.update(dt);
 
   // Smooth Layer 4 cool investigator spotlight (#CBE8F5) crossfade when reading the 3D book
-  const spotTarget = focusMode === 'book' ? 3.8 : 0.0;
+  const spotTarget = (focusMode === 'book' || focusMode === 'ledger') ? 3.8 : 0.0;
   bookOverheadSpot.intensity += (spotTarget - bookOverheadSpot.intensity) * (1 - Math.exp(-dt * 7));
   if (focusMode !== 'campfire') {
-    const deskTarget = (focusMode === 'book' ? 1.9 : 4.4) * sanctuaryBrightness;
+    const deskTarget = (focusMode === 'book' || focusMode === 'ledger' ? 1.9 : 4.4) * sanctuaryBrightness;
     bookDeskLampLight.intensity += (deskTarget - bookDeskLampLight.intensity) * (1 - Math.exp(-dt * 6));
     const atelierTarget = (focusMode === 'atelier' ? 11.5 : 3.4) * sanctuaryBrightness;
     atelierLampLight.intensity += (atelierTarget - atelierLampLight.intensity) * (1 - Math.exp(-dt * 6));
@@ -4703,7 +4922,7 @@ function animate(now) {
       t,
       lastNight,
       wxState.overcast,
-      focusMode !== 'campfire' && focusMode !== 'onsen' && focusMode !== 'book',
+      focusMode !== 'campfire' && focusMode !== 'onsen' && focusMode !== 'book' && focusMode !== 'ledger',
       {
         tempSteam: lastEcoStep?.microclimate?.steamDensity ?? 0.68,
         mineralColor: lastEcoStep?.mineralTint ?? null,
@@ -4857,7 +5076,7 @@ window.__sanctuary = {
     const vw = window.innerWidth || 1280;
     const vh = window.innerHeight || 720;
     let covered = 0;
-    for (const el of document.querySelectorAll('#companion-hud .companion-pill, #focus-exit-bar:not(.hidden), #follow-duck-ui:not(.hidden)')) {
+    for (const el of document.querySelectorAll('#ledger-book-ui:not(.hidden) .ledger-book-frame, #focus-exit-bar:not(.hidden), #follow-duck-ui:not(.hidden)')) {
       const r = el.getBoundingClientRect();
       if (r.width > 0 && r.height > 0) covered += r.width * r.height;
     }
@@ -4934,7 +5153,11 @@ window.__sanctuary = {
     handlePomodoroComplete(res);
     return res;
   },
-  openCompanionDrawer: (open) => toggleCompanionDrawer(open),
+  openCompanionDrawer: (open) => openControlLedger(open, true),
+  openControlLedger,
+  openNoticeboard: (instant = false) => enterFocusMode('board', instant),
+  noticeboard: noticeboardLog,
+  pinNoticeboardEvent: pinBoardEvent,
   openTerminal: openOnsenTerminal,
   runTerminal: runTerminalAndShow,
   strumGuitar: strumCampfireGuitar,
@@ -4963,9 +5186,12 @@ window.__sanctuary = {
       main3d: isWebGPUBackend ? 'webgpu' : 'webgl2',
       watercolorAtelier: 'webgl2',
       fieldLogBook: 'canvas2d',
+      noticeboard3d: 'canvas2d',
       gpuComputeWater: isWebGPUBackend,
       gpuComputeParticles: isWebGPUBackend,
     },
+    cyclesExteriorBakedCount,
+    noticeboardState: noticeboardLog.getState(),
     staticSkewerVisible: staticCampfireSkewerObjs.some((o) => o.visible),
     ptActive,
     ptSamples,

@@ -140,6 +140,7 @@ def build_pbr_materials(tex_paths):
         "book_flip_front":         make_pbr_mat("M_Book_Flip_Front",      (0.84, 0.80, 0.72, 1.0), tex_dict={"normal": tex_paths["book_open_spread_aged"]["normal"]}, uv_tile=(1.0, 1.0), roughness=0.88, normal_str=0.42),
         "book_flip_back":          make_pbr_mat("M_Book_Flip_Back",       (0.84, 0.80, 0.72, 1.0), tex_dict={"normal": tex_paths["book_open_spread_aged"]["normal"]}, uv_tile=(1.0, 1.0), roughness=0.88, normal_str=0.42),
         "book_postit":             make_pbr_mat("M_Book_PostIt",          (0.92, 0.90, 0.72, 1.0), tex_dict={"normal": tex_paths["book_loose_leaf"]["normal"]},       uv_tile=(1.0, 1.0), roughness=0.90, normal_str=0.28),
+        "noticeboard_canvas":      make_pbr_mat("M_Noticeboard_Canvas",   (0.76, 0.62, 0.44, 1.0), roughness=0.86),
         "book_tape":               make_pbr_mat("M_Book_Tape",            (0.86, 0.86, 0.78, 1.0), roughness=0.58),
         "book_tab_0":              make_pbr_mat("M_Book_Tab_0",           (0.24, 0.50, 0.46, 1.0), roughness=0.76),
         "book_tab_1":              make_pbr_mat("M_Book_Tab_1",           (0.76, 0.64, 0.44, 1.0), roughness=0.78),
