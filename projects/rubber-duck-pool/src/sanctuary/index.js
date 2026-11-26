@@ -283,8 +283,8 @@ function inferBoardCategory(msg) {
   const s = String(msg || '');
   if (s.includes('♥') || s.includes('단짝') || s.includes('Pal') || s.includes('親友')) return 'bond';
   if (s.includes('🏆') || s.includes('우승') || s.includes('Winner') || s.includes('優勝')) return 'race';
-  if (s.includes('⭐') || s.includes('의뢰') || s.includes('Request') || s.includes('依頼') || s.includes('해금') || s.includes('🔓') || s.includes('🔥') || s.includes('⏱️')) return 'award';
-  if (s.includes('✨') || s.includes('도착') || s.includes('손님') || s.includes('visitor') || s.includes('来客')) return 'arrival';
+  if (s.includes('⭐') || s.includes('의뢰') || s.includes('Request') || s.includes('依頼') || s.includes('해금') || s.includes('🔓') || s.includes('🔥')) return 'award';
+  if (s.includes('✨') || s.includes('⏱️') || s.includes('도착') || s.includes('손님') || s.includes('visitor') || s.includes('来客')) return 'arrival';
   if (s.includes('🏮') || s.includes('🦆') || s.includes('⛲') || s.includes('🥚') || s.includes('🎸')) return 'spectacle';
   if (s.includes('♨️') || s.includes('🍊') || s.includes('🦪') || s.includes('🌀') || s.includes('🐟') || s.includes('📸')) return 'ecology';
   return 'pool';

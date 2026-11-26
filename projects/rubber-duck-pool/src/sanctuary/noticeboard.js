@@ -122,21 +122,25 @@ export function createNoticeboardLog({ maxNotes = 12, seed = 1968, store = null,
       return existing;
     }
 
-    if (notes.length >= maxNotes && category !== 'award' && notes.every((n) => n.category === 'award')) {
-      return null;
-    }
-
     const created = makeNote({ text: clean, category, status, timeLabel, dedupeKey: effectiveKey, read: false });
     notes.unshift(created);
     while (notes.length > maxNotes) {
-      let evictIdx = -1;
-      for (let i = notes.length - 1; i >= 0; i--) {
-        if (notes[i].category !== 'award') {
+      const counts = new Map();
+      let maxCount = 0;
+      for (const n of notes) {
+        const next = (counts.get(n.category) || 0) + 1;
+        counts.set(n.category, next);
+        if (next > maxCount) maxCount = next;
+      }
+      // Evict the oldest card from a most-represented category so no single category crowds out the others.
+      let evictIdx = notes.length - 1;
+      for (let i = notes.length - 1; i >= 1; i--) {
+        if (counts.get(notes[i].category) === maxCount) {
           evictIdx = i;
           break;
         }
       }
-      notes.splice(evictIdx >= 0 ? evictIdx : notes.length - 1, 1);
+      notes.splice(evictIdx, 1);
     }
     notify();
     return created;

@@ -2,10 +2,45 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = path.resolve(__dirname, '..');
+
+function extractIndexFunction(fnName) {
+  const src = fs.readFileSync(path.join(PROJECT_ROOT, 'src', 'sanctuary', 'index.js'), 'utf8');
+  const start = src.indexOf(`function ${fnName}(`);
+  assert.notEqual(start, -1, `src/sanctuary/index.js must define ${fnName}`);
+  const openBrace = src.indexOf('{', start);
+  let depth = 0;
+  let quote = null;
+  let end = -1;
+  for (let i = openBrace; i < src.length; i++) {
+    const ch = src[i];
+    if (quote) {
+      if (ch === '\\') {
+        i += 1;
+      } else if (ch === quote) {
+        quote = null;
+      }
+      continue;
+    }
+    if (ch === '\'' || ch === '"' || ch === '`') {
+      quote = ch;
+    } else if (ch === '{') {
+      depth += 1;
+    } else if (ch === '}') {
+      depth -= 1;
+      if (depth === 0) {
+        end = i + 1;
+        break;
+      }
+    }
+  }
+  assert.notEqual(end, -1, `${fnName} body must have balanced braces`);
+  return src.slice(start, end);
+}
 
 test('createNoticeboardLog deterministically pins, deduplicates, caps, marks read, and removes Post-it event notes', async () => {
   const { createNoticeboardLog, hitTestNoticeboardUv } = await import('../src/sanctuary/noticeboard.js');
@@ -126,6 +161,68 @@ test('noticeboard keeps unlock award notes when repeated slide race notes arrive
   );
   const raceNotes = state.notes.filter((n) => n.category === 'race');
   assert.ok(raceNotes.length <= 2, `race notes should not flood the board, got ${raceNotes.length}`);
+});
+
+test('noticeboard keeps every category represented without dropping notes or losing unlocks under floods', async () => {
+  const { createNoticeboardLog } = await import('../src/sanctuary/noticeboard.js');
+
+  // 1) A board filled with 12 awards must still accept new bond, arrival, and ecology notes.
+  const fullAwardLog = createNoticeboardLog({ maxNotes: 12, seed: 1968 });
+  const awardIds = [];
+  for (let i = 1; i <= 12; i++) {
+    const n = fullAwardLog.pin({
+      text: `⭐ Request done #${i} (+10🐚)`,
+      category: 'award',
+      status: 'done',
+      timeLabel: `18:${String(i).padStart(2, '0')}`,
+    });
+    awardIds.push(n.id);
+  }
+  const bondPinned = fullAwardLog.pin({ text: '♥ Pool Pals: Duck A & Duck B', category: 'bond', timeLabel: '18:13' });
+  const arrivalPinned = fullAwardLog.pin({ text: '✨ New visitor: Classic Duck', category: 'arrival', timeLabel: '18:14' });
+  const ecologyPinned = fullAwardLog.pin({ text: '♨️ Yuzu bath infused', category: 'ecology', timeLabel: '18:15' });
+
+  assert.ok(bondPinned, 'bond note must not be dropped when board is full of awards');
+  assert.ok(arrivalPinned, 'arrival note must not be dropped when board is full of awards');
+  assert.ok(ecologyPinned, 'ecology note must not be dropped when board is full of awards');
+
+  const fullState = fullAwardLog.getState();
+  assert.equal(fullState.notes.length, 12);
+  assert.ok(fullState.notes.some((n) => n.id === bondPinned.id), 'bond note must remain on board');
+  assert.ok(fullState.notes.some((n) => n.id === arrivalPinned.id), 'arrival note must remain on board');
+  assert.ok(fullState.notes.some((n) => n.id === ecologyPinned.id), 'ecology note must remain on board');
+  assert.equal(fullState.notes.filter((n) => n.category === 'award').length, 9, 'oldest awards trim down to make room for other categories');
+  assert.ok(!fullState.notes.some((n) => n.id === awardIds[0]), 'oldest award should be evicted first');
+  assert.ok(fullState.notes.some((n) => n.id === awardIds[11]), 'newest award should remain');
+
+  // 2) Under a flood of ecology/pool notes, an earlier unlock award, bond, and arrival keep their places.
+  const mixedLog = createNoticeboardLog({ maxNotes: 12, seed: 1968 });
+  const unlockNote = mixedLog.pin({
+    text: '🔓 Secret found! "Midnight Radio Roast" · Golden Duck joined.',
+    category: 'award',
+    status: 'done',
+    timeLabel: '18:01',
+  });
+  const bondNote = mixedLog.pin({ text: '♥ Pool Pals: Mochi & Yuzu', category: 'bond', timeLabel: '18:02' });
+  const arrivalNote = mixedLog.pin({ text: '⏱️ Focus session done! +10🐚 & "Classic Duck" arrived!', category: 'arrival', status: 'done', timeLabel: '18:03' });
+  for (let i = 1; i <= 15; i++) {
+    mixedLog.pin({ text: `♨️ Ecology ripple #${i}`, category: 'ecology', timeLabel: `18:${String(10 + i).padStart(2, '0')}` });
+  }
+
+  const mixedState = mixedLog.getState();
+  assert.equal(mixedState.notes.length, 12);
+  assert.ok(mixedState.notes.some((n) => n.id === unlockNote.id), 'unlock award must survive an ecology flood');
+  assert.ok(mixedState.notes.some((n) => n.id === bondNote.id), 'bond note must survive an ecology flood');
+  assert.ok(mixedState.notes.some((n) => n.id === arrivalNote.id), 'arrival note must survive an ecology flood');
+  assert.equal(mixedState.notes.filter((n) => n.category === 'ecology').length, 9);
+
+  // 3) Focus timer completion notes classify as arrival rather than award so they do not crowd awards.
+  const ctx = {};
+  vm.runInNewContext(`${extractIndexFunction('inferBoardCategory')}\nthis.inferBoardCategory = inferBoardCategory;`, ctx);
+  assert.equal(ctx.inferBoardCategory('⏱️ Focus session done! +10🐚 & "Classic Duck" arrived!'), 'arrival');
+  assert.equal(ctx.inferBoardCategory('⏱️ 집중 완료! +10🐚 & 새 손님 「오리」 도착!'), 'arrival');
+  assert.equal(ctx.inferBoardCategory('⏱️ 集中完了! +10🐚 & 新客「アヒル」が到着!'), 'arrival');
+  assert.equal(ctx.inferBoardCategory('🔓 Secret found! "Midnight Radio Roast"'), 'award');
 });
 
 test('overview toasts display timer completion notifications in default view and hide in photo mode', async () => {
