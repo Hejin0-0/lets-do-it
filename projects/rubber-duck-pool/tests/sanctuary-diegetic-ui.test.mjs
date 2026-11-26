@@ -225,8 +225,7 @@ test('noticeboard keeps every category represented without dropping notes or los
   assert.equal(ctx.inferBoardCategory('🔓 Secret found! "Midnight Radio Roast"'), 'award');
 });
 
-test('overview toasts display timer completion notifications in default view and hide in photo mode', async () => {
-  const { createToastPresenter } = await import('../src/sanctuary/noticeboard.js');
+test('overview toasts display timer completion notifications in default view and hide in photo mode', () => {
   const classes = new Set(['hidden']);
   const toastEl = {
     textContent: '',
@@ -239,34 +238,41 @@ test('overview toasts display timer completion notifications in default view and
   let scheduled = null;
   let cleared = 0;
   const pinned = [];
-  const toast = createToastPresenter({
-    element: toastEl,
-    onPin: (msg, opts) => pinned.push({ msg, opts }),
-    setTimer: (fn, ms) => {
-      scheduled = { fn, ms };
-      return scheduled;
-    },
-    clearTimer: () => {
-      cleared += 1;
-    },
-  });
-
-  const shown = toast.show('⏱️ Focus session done! +10🐚 & "Classic Duck" arrived!', 4600, {
+  const ctx = {
+    toastEl,
+    toastTimer: null,
     photoMode: false,
     focusMode: null,
     followedDuck: null,
-  });
-  assert.equal(shown, true, 'toast must display in default overview (focusMode=null, followedDuck=null)');
-  assert.equal(toastEl.classList.contains('hidden'), false);
+    pinBoardEvent: (msg, opts) => pinned.push({ msg, opts }),
+    setTimeout: (fn, ms) => {
+      scheduled = { fn, ms };
+      return scheduled;
+    },
+    clearTimeout: () => {
+      cleared += 1;
+    },
+  };
+  vm.runInNewContext(`${extractIndexFunction('showToast')}\nthis.showToast = showToast;`, ctx);
+
+  ctx.showToast('⏱️ Focus session done! +10🐚 & "Classic Duck" arrived!', 4600);
+  assert.equal(toastEl.classList.contains('hidden'), false, 'toast must display in default overview (focusMode=null, followedDuck=null)');
   assert.match(toastEl.textContent, /Focus session done/);
   assert.equal(pinned.length, 1);
   assert.equal(scheduled.ms, 4600);
 
+  ctx.showToast('🔓 Secret found! "Midnight Radio Roast"', 4200, false);
+  assert.equal(cleared, 1, 'replacing an active toast clears its prior timer');
+  assert.equal(pinned.length, 1, 'boardOpts=false displays toast without re-pinning');
+  assert.equal(toastEl.classList.contains('hidden'), false);
+
   scheduled.fn();
   assert.equal(toastEl.classList.contains('hidden'), true, 'toast should hide after its duration elapses');
 
-  const hiddenInPhoto = toast.show('📸 Sanctuary postcard saved!', 3200, { photoMode: true });
-  assert.equal(hiddenInPhoto, false, 'toast must stay hidden during zero-HUD photo mode');
-  assert.equal(toastEl.classList.contains('hidden'), true);
-  assert.equal(cleared, 0);
+  ctx.photoMode = true;
+  ctx.focusMode = 'campfire';
+  ctx.followedDuck = { id: 'duck-1' };
+  ctx.showToast('📸 Sanctuary postcard saved!', 3200);
+  assert.equal(toastEl.classList.contains('hidden'), true, 'toast must stay hidden during zero-HUD photo mode');
+  assert.equal(pinned.length, 2, 'photo mode still pins the event to the noticeboard');
 });

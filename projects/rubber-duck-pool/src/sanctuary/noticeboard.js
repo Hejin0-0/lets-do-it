@@ -190,27 +190,6 @@ export function createNoticeboardLog({ maxNotes = 12, seed = 1968, store = null,
   return { pin, markAllRead, removeNote, clearNotes, getState, onChange };
 }
 
-export function createToastPresenter({ element, onPin = null, setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
-  let timer = null;
-
-  function show(msg, durationMs = 3200, { photoMode = false, boardOpts = null } = {}) {
-    if (boardOpts !== false && onPin) {
-      onPin(msg, boardOpts || {});
-    }
-    if (!element || photoMode) return false;
-    element.textContent = msg;
-    element.classList.remove('hidden');
-    if (timer) clearTimer(timer);
-    timer = setTimer(() => {
-      element.classList.add('hidden');
-      timer = null;
-    }, durationMs);
-    return true;
-  }
-
-  return { show };
-}
-
 function getSlotRect(idx) {
   const { cols, rows, marginX, headerH, marginBottom, gapX, gapY, width, height } = BOARD_GRID;
   const col = idx % cols;

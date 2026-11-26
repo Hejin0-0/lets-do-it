@@ -76,7 +76,7 @@ import { createLogbook } from '../pool/logbook.js';
 import { daylight } from '../pool/daylight.js';
 import { DESIGNS } from '../pool/ducks.js';
 import { createDiegeticBook3D } from './book.js';
-import { createNoticeboardLog, createDiegeticNoticeboard3D, createToastPresenter } from './noticeboard.js';
+import { createNoticeboardLog, createDiegeticNoticeboard3D } from './noticeboard.js';
 import {
   createSanctuaryLoop,
   classifyRoastTier,
@@ -265,6 +265,7 @@ const WEARABLE_HAT_IDS = ['party', 'tophat', 'crown', 'shades', 'bowtie', 'flowe
 const UNEXPECTED_SHOWCASE_IDS = ['14-terrarium', '15-citrus', '16-cloud', '18-ramen', '20-radio', '21-magnet', '22-snow-globe', '23-mosaic'];
 
 const toastEl = document.getElementById('sanctuary-toast');
+let toastTimer = null;
 const noticeboardLog = createNoticeboardLog({
   maxNotes: 12,
   seed: 1968,
@@ -310,13 +311,15 @@ function pinBoardEvent(msg, { category = null, status = null, dedupeKey = null }
   return note;
 }
 
-const toastPresenter = createToastPresenter({
-  element: toastEl,
-  onPin: (msg, opts) => pinBoardEvent(msg, opts),
-});
-
 function showToast(msg, durationMs = 3200, boardOpts = null) {
-  toastPresenter.show(msg, durationMs, { photoMode, boardOpts });
+  if (boardOpts !== false) {
+    pinBoardEvent(msg, boardOpts || {});
+  }
+  if (!toastEl || photoMode) return;
+  toastEl.textContent = msg;
+  toastEl.classList.remove('hidden');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.add('hidden'), durationMs);
 }
 
 function showWhisper(msg, _durationMs = 5200, boardOpts = null) {
