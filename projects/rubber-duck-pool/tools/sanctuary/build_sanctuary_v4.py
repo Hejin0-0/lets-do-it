@@ -44,6 +44,7 @@ from l04_hydro_loop import build_layer_04
 from l05_toys_flora_ducks import build_layer_05
 from aaa_stations_textures import generate_station_textures
 from l06_atelier_and_campfire import build_layer_06, setup_station_lighting, ATELIER_ORIGIN, ATELIER_YAW_DEG, CAMPFIRE_ORIGIN
+from add_coastal_pier import build_coastal_pier
 
 
 def setup_blender():
@@ -227,6 +228,7 @@ def main():
     _, slide_pts, tube_pts = build_layer_04(mats, upper_pool_poly, grotto_intake_poly)
     _, duck_templates = build_layer_05(mats, slide_pts, tube_pts)
     build_layer_06(mats, st_tex, tex_paths, wc_canvas_path, duck_templates=duck_templates)
+    build_coastal_pier(save=False)
 
     twilight_lights = setup_twilight_lighting()
     setup_aaa_compositor(bpy.context.scene, enable=True)

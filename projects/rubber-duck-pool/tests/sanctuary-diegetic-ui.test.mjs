@@ -75,3 +75,26 @@ test('lookdev_config.json routes UI_Prop_ControlLedger into strict book chunk an
   assert.ok(onsenChunk.excludeNames.includes('UI_Prop_ControlLedger'), 'onsen chunk must exclude UI_Prop_ControlLedger');
   assert.ok(Array.isArray(cfg.cyclesExteriorBakeTargets) && cfg.cyclesExteriorBakeTargets.length >= 4, 'lookdev_config must declare Blender 5.3 Cycles exterior bake targets');
 });
+
+test('chunk_04_stations.glb includes the clickable coastal pier deck, lantern, and fishing props meshes', () => {
+  const glbPath = path.join(PROJECT_ROOT, 'public', 'sanctuary', 'chunks', 'chunk_04_stations.glb');
+  const buf = fs.readFileSync(glbPath);
+  assert.equal(buf.toString('ascii', 0, 4), 'glTF', 'stations chunk must be a valid binary glTF');
+  const jsonLen = buf.readUInt32LE(12);
+  const gltf = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8'));
+  const nodesByName = new Map((gltf.nodes || []).map((n) => [n.name, n]));
+
+  for (const name of ['L06_Coastal_Pier_Deck', 'L06_Coastal_Pier_Lantern', 'L06_Coastal_Pier_Props']) {
+    const node = nodesByName.get(name);
+    assert.ok(node, `chunk_04_stations.glb must contain ${name}`);
+    assert.equal(typeof node.mesh, 'number', `${name} must reference a mesh`);
+    const mesh = gltf.meshes?.[node.mesh];
+    assert.ok(mesh && Array.isArray(mesh.primitives) && mesh.primitives.length > 0, `${name} mesh must have primitives`);
+  }
+
+  const manifest = JSON.parse(fs.readFileSync(path.join(PROJECT_ROOT, 'public', 'sanctuary', 'chunks', 'manifest.json'), 'utf8'));
+  const stations = manifest.chunks.find((c) => c.id === 'stations');
+  assert.ok(stations && stations.withinBudget, 'stations chunk must stay within its manifest size budget');
+  assert.equal(stations.bytes, buf.length, 'manifest stations byte size must match chunk_04_stations.glb');
+  assert.equal(stations.objectCount, gltf.nodes.length, 'manifest stations objectCount must match GLB node count');
+});
