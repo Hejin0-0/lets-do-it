@@ -44,7 +44,33 @@
     "openTitle": "ポストカード撮影モード (C)",
     "snap": "📸 葉書を保存",
     "exit": "✕ 終了 (C/ESC)",
-    "saved": "📸 サンクチュアリのポストカードを保存しました！"
+    "saved": "📸 サンクチュアリのポストカードを保存しました！",
+    "grade1": "📸 ★☆☆ 現地スケッチ · アヒル{count}羽 (+{shells}🐚)",
+    "grade2": "📸 ★★☆ 温泉ポストカード · アヒル{count}羽 (+{shells}🐚)",
+    "grade3": "📸 ★★★ 名作の一枚!! · アヒル{count}羽 (+{shells}🐚)"
+  },
+  "mineral": {
+    "label": "温泉入浴剤 (B)",
+    "yuzu": "🍊 柚子",
+    "hinoki": "🌲 檜",
+    "sakura": "🌸 桜",
+    "starlight": "✨ 星屑",
+    "infused": "♨️ {name}の入浴剤が温泉に溶け込みます！(45秒)"
+  },
+  "thermal": {
+    "cool": "爽快",
+    "cozy": "ぬくもり",
+    "resonance": "同調",
+    "steaming": "湯気"
+  },
+  "ecology": {
+    "raceWinner": "🏆 銅スライダー競争優勝！ {name} ({time}秒 · +{shells}🐚)",
+    "bowlingStrike": "🎳 アヒルボウリング・ストライク!! {pins}羽連鎖 (+{shells}🐚)",
+    "bowlingStamp": "ストライク",
+    "skim": "🌊 水切り {count}段バウンス！",
+    "pearlFound": "🦪 潜水中に真珠を発見！ {name} (+{shells}🐚)",
+    "swirl": "🌀 温泉に渦巻きを起こしました！",
+    "fishingCrown": "👑 Sランク張力コンボ！ (+{shells}🐚)"
   },
   "whisper": {
     "yuzu": "🍊 香り高い柚子がプールに浮かびました — アヒルたちが寄ってきます。",

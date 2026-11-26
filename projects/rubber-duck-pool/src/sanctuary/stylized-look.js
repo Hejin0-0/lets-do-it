@@ -71,6 +71,13 @@ let sharedCheekMat = null;
 let sharedMoleGeo = null;
 let sharedMoleMat = null;
 const stylizedMatCache = new WeakMap();
+const uStylizedSunDir = uniform(new THREE.Vector3(0.45, 0.72, -0.52).normalize());
+const uStylizedNight = uniform(0.5);
+
+export function setStylizedSunDir(x, y, z, night = null) {
+  uStylizedSunDir.value.set(x, y, z).normalize();
+  if (Number.isFinite(night)) uStylizedNight.value = Math.max(0, Math.min(1, night));
+}
 
 function createOutlineNodeMaterial(hex, thickness, { shakeable = false, opacity = 1.0 } = {}) {
   const uColor = uniform(new THREE.Color(hex));
@@ -249,9 +256,17 @@ export function patchGouacheMaterial(mat, { strength = 0.72, rim = 0.36, specPop
     const baseE = materialEmissive;
     const nDotV = saturate(dot(normalize(normalView), normalize(positionViewDirection)));
     const rimF = pow(float(1.0).sub(nDotV), 2.8);
+    const nDotL = dot(normalize(normalWorldGeometry), normalize(uStylizedSunDir));
+    const sunBand = smoothstep(-0.12, 0.14, nDotL).mul(0.55).add(smoothstep(0.42, 0.68, nDotL).mul(0.45));
+    const shadowMask = float(1.0).sub(smoothstep(-0.22, 0.25, nDotL));
+    const sunLift = materialColor.rgb
+      .mul(mix(vec3(1.12, 1.04, 0.88), vec3(0.76, 0.88, 1.12), uStylizedNight))
+      .mul(sunBand)
+      .mul(float(0.065).mul(strength))
+      .mul(float(1.0).sub(uStylizedNight.mul(0.45)));
     const rimCol = materialColor.rgb.mul(uRimTint).mul(rimF).mul(uRim).mul(0.28);
-    const ambientFloor = materialColor.rgb.mul(float(0.11).mul(strength)).add(uBounce.mul(float(0.05).mul(strength)));
-    return baseE.add(rimCol).add(ambientFloor);
+    const ambientFloor = materialColor.rgb.mul(float(0.095).mul(strength)).add(uBounce.mul(float(0.045).add(shadowMask.mul(0.032))).mul(strength));
+    return baseE.add(sunLift).add(rimCol).add(ambientFloor);
   })();
 
   nodeMat.userData.gouacheStylized = true;

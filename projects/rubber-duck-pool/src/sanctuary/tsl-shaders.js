@@ -206,6 +206,8 @@ export function createSanctuaryWaterNodeMaterial({
   const uNight = uniform(0.5);
   const uRain = uniform(0.0);
   const uGpuWaveWeight = uniform(0.0);
+  const uMineralColor = uniform(new THREE.Color(0.06, 0.34, 0.30));
+  const uMineralStrength = uniform(0.0);
   const uWakes = uniformArray(wakesArr);
 
   const uniforms = {
@@ -217,6 +219,8 @@ export function createSanctuaryWaterNodeMaterial({
     uNight,
     uRain,
     uGpuWaveWeight,
+    uMineralColor,
+    uMineralStrength,
     uWakes: { value: wakesArr },
   };
 
@@ -226,14 +230,6 @@ export function createSanctuaryWaterNodeMaterial({
     depthWrite: false,
     side: THREE.DoubleSide,
   });
-
-  mat.positionNode = Fn(() => {
-    const wp = positionWorld;
-    const w1 = sin(wp.x.mul(1.65).add(uTime.mul(1.35)).add(wp.z.mul(1.15))).mul(0.011);
-    const w2 = cos(wp.x.mul(3.10).sub(uTime.mul(1.85)).sub(wp.z.mul(2.40))).mul(0.006);
-    const w3 = sin(wp.x.mul(0.8).sub(wp.z.mul(1.2)).mul(4.6).add(uTime.mul(2.15))).mul(0.0035);
-    return positionLocal.add(vec3(0.0, w1.add(w2).add(w3), 0.0));
-  })();
 
   const sampleGpuWave = waveSim
     ? Fn(([xz]) => {
@@ -255,6 +251,15 @@ export function createSanctuaryWaterNodeMaterial({
         return out;
       })
     : null;
+
+  mat.positionNode = Fn(() => {
+    const wp = positionWorld;
+    const w1 = sin(wp.x.mul(1.65).add(uTime.mul(1.35)).add(wp.z.mul(1.15))).mul(0.011);
+    const w2 = cos(wp.x.mul(3.10).sub(uTime.mul(1.85)).sub(wp.z.mul(2.40))).mul(0.006);
+    const w3 = sin(wp.x.mul(0.8).sub(wp.z.mul(1.2)).mul(4.6).add(uTime.mul(2.15))).mul(0.0035);
+    const gpuDisp = sampleGpuWave ? sampleGpuWave(vec2(wp.x, wp.z)).mul(0.11) : float(0.0);
+    return positionLocal.add(vec3(0.0, w1.add(w2).add(w3).add(gpuDisp), 0.0));
+  })();
 
   const evalWater = Fn(() => {
     const wp = positionWorld;
@@ -327,10 +332,19 @@ export function createSanctuaryWaterNodeMaterial({
       .mul(smoothstep(0.03, 0.07, float(1.0).sub(tileUv.y)));
     baseWater.mulAssign(mix(0.86, 1.04, grout));
 
-    const causticsRaw = causticFilament(p.mul(0.66).add(vec2(N.x, N.z).mul(0.16)), uTime);
-    const celCaustics = smoothstep(0.32, 0.44, causticsRaw).mul(0.55).add(smoothstep(0.68, 0.76, causticsRaw).mul(0.55));
-    const causticTint = mix(vec3(0.50, 0.96, 0.90), vec3(0.28, 0.88, 0.84), uNight);
-    const causticLight = causticTint.mul(celCaustics).mul(float(0.28).add(float(1.0).sub(uNight).mul(0.22))).mul(clamp(uBrightness, 0.55, 1.4));
+    const minMix = clamp(uMineralStrength, 0.0, 1.0);
+    If(minMix.greaterThan(0.01), () => {
+      const fizz = vnoise2(p.mul(5.8).add(vec2(uTime.mul(0.55), uTime.mul(-0.42))));
+      const fizzBand = smoothstep(0.62, 0.90, fizz).mul(minMix).mul(0.12);
+      baseWater.assign(mix(baseWater, uMineralColor.mul(float(0.62).add(depthBand.mul(0.42))), minMix.mul(0.48)));
+      baseWater.addAssign(uMineralColor.mul(0.95).mul(fizzBand));
+    });
+
+    const causticsRaw = causticFilament(p.mul(0.68).add(vec2(N.x, N.z).mul(0.16)), uTime);
+    const celCaustics = smoothstep(0.30, 0.42, causticsRaw).mul(0.58).add(smoothstep(0.66, 0.75, causticsRaw).mul(0.62));
+    const baseCausticTint = mix(vec3(0.54, 0.98, 0.92), vec3(0.30, 0.90, 0.86), uNight);
+    const causticTint = mix(baseCausticTint, uMineralColor.mul(1.25).add(vec3(0.06, 0.05, 0.05)), minMix.mul(0.52));
+    const causticLight = causticTint.mul(celCaustics).mul(float(0.31).add(float(1.0).sub(uNight).mul(0.24))).mul(clamp(uBrightness, 0.55, 1.4));
 
     const warmBounce = vec3(0.0).toVar();
     const lamps = [vec3(2.8, 5.0, -2.5), vec3(9.4, 4.6, -2.2), vec3(-8.5, 2.8, 3.0)];

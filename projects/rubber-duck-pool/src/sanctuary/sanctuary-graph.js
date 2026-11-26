@@ -323,16 +323,18 @@ export function createSanctuaryGraph({ store = null, seed = 8842 } = {}) {
   const recentChords = [];
 
   const fishing = {
-    phase: 'idle', // 'idle' | 'waiting' | 'biting' | 'reeling'
+    phase: 'idle',
     elapsed: 0,
     waitDuration: 3.4,
     biteWindow: 6.5,
     bobberSeed: 0,
     activeBait: 'basic',
+    mineralBoost: 0,
     hookedSpecies: null,
     reelProgress: 0,
     reelTension: 0.25,
     reelTugPhase: 0,
+    sweetHits: 0,
   };
 
   const pomodoro = {
@@ -491,15 +493,15 @@ export function createSanctuaryGraph({ store = null, seed = 8842 } = {}) {
   }
 
   // ---- 4. WEBFISHING-Grade 4-Bait Tactile Reeling + 12-Species Fishing Loop ----
-  function rollHookedSpecies(baitId) {
+  function rollHookedSpecies(baitId, mineralBoost = 0) {
     const bait = FISHING_BAITS.find((b) => b.id === baitId) || FISHING_BAITS[0];
-    const r = Math.min(0.999, rng() + bait.rarityBoost * 0.52);
+    const r = Math.min(0.999, rng() + bait.rarityBoost * 0.52 + Math.max(0, mineralBoost) * 0.35);
     const tier = r > 0.90 ? 'mythic' : r > 0.68 ? 'rare' : r > 0.36 ? 'uncommon' : 'common';
     const pool = COASTAL_SPECIES.filter((s) => s.rarity === tier);
     return pool[Math.floor(rng() * pool.length)] || COASTAL_SPECIES[0];
   }
 
-  function castLine(baitOverride = null) {
+  function castLine(baitOverride = null, { mineralBoost = 0 } = {}) {
     if (fishing.phase !== 'idle') return { ok: false, phase: fishing.phase };
     const wantBait = baitOverride || state.selectedBait;
     const spec = FISHING_BAITS.find((b) => b.id === wantBait) || FISHING_BAITS[0];
@@ -512,6 +514,7 @@ export function createSanctuaryGraph({ store = null, seed = 8842 } = {}) {
       if (state.baits[spec.id] <= 0 && state.selectedBait === spec.id) state.selectedBait = 'basic';
     }
     fishing.activeBait = usedBait;
+    fishing.mineralBoost = Math.max(0, Number(mineralBoost) || 0);
     fishing.phase = 'waiting';
     fishing.elapsed = 0;
     fishing.waitDuration = (usedBait === 'basic' ? 2.6 : 1.9) + rng() * 2.0;
@@ -520,6 +523,7 @@ export function createSanctuaryGraph({ store = null, seed = 8842 } = {}) {
     fishing.reelProgress = 0;
     fishing.reelTension = 0.25;
     fishing.reelTugPhase = 0;
+    fishing.sweetHits = 0;
     state.fishingCasts += 1;
     save();
     return { ok: true, phase: fishing.phase, bait: usedBait, waitDuration: fishing.waitDuration };
@@ -528,9 +532,11 @@ export function createSanctuaryGraph({ store = null, seed = 8842 } = {}) {
   function cancelFishing() {
     fishing.phase = 'idle';
     fishing.elapsed = 0;
+    fishing.mineralBoost = 0;
     fishing.hookedSpecies = null;
     fishing.reelProgress = 0;
     fishing.reelTension = 0.2;
+    fishing.sweetHits = 0;
   }
 
   function stepFishing(dt) {
@@ -539,7 +545,7 @@ export function createSanctuaryGraph({ store = null, seed = 8842 } = {}) {
     if (fishing.phase === 'waiting' && fishing.elapsed >= fishing.waitDuration) {
       fishing.phase = 'biting';
       fishing.elapsed = 0;
-      fishing.hookedSpecies = rollHookedSpecies(fishing.activeBait);
+      fishing.hookedSpecies = rollHookedSpecies(fishing.activeBait, fishing.mineralBoost);
       fishing.reelProgress = 0.14;
       fishing.reelTension = 0.45;
       return { phase: 'biting', event: 'bite', species: fishing.hookedSpecies };
@@ -565,11 +571,15 @@ export function createSanctuaryGraph({ store = null, seed = 8842 } = {}) {
 
   function finalizeCatch({ logbook = null, lang = 'ko', simTime = null } = {}) {
     const baitUsed = fishing.activeBait || 'basic';
-    const sp = fishing.hookedSpecies || rollHookedSpecies(baitUsed);
+    const sweetHits = fishing.sweetHits;
+    const isCrown = sweetHits >= 2;
+    const bonusShells = isCrown ? 4 : 0;
+    const sp = fishing.hookedSpecies || rollHookedSpecies(baitUsed, fishing.mineralBoost);
     cancelFishing();
     state.fishingCatches += 1;
 
-    const cm = +(sp.minCm + rng() * (sp.maxCm - sp.minCm)).toFixed(1);
+    const rawCm = sp.minCm + rng() * (sp.maxCm - sp.minCm);
+    const cm = +(rawCm * (isCrown ? 1.18 : 1.0)).toFixed(1);
     const kg = +(Math.pow(cm / 32, 2.35) * 0.65).toFixed(2);
     const prevRec = state.caughtSpecies[sp.id];
     const isNewSpecies = !prevRec;
@@ -581,7 +591,8 @@ export function createSanctuaryGraph({ store = null, seed = 8842 } = {}) {
     if (!state.bestCatch || cm > state.bestCatch.cm) {
       state.bestCatch = { speciesId: sp.id, cm, kg, rarity: sp.rarity };
     }
-    addShells(sp.shells, 'fishing->shells');
+    const totalShells = sp.shells + bonusShells;
+    addShells(totalShells, 'fishing->shells');
     recordEdge('fishing->records');
 
     const catchInfo = {
@@ -590,7 +601,9 @@ export function createSanctuaryGraph({ store = null, seed = 8842 } = {}) {
       rarity: sp.rarity,
       cm,
       kg,
-      shells: sp.shells,
+      shells: totalShells,
+      bonusShells,
+      isCrown,
       colorHex: sp.colorHex,
       isNewSpecies,
       isNewRecord,
@@ -659,17 +672,21 @@ export function createSanctuaryGraph({ store = null, seed = 8842 } = {}) {
       return finalizeCatch({ logbook, lang, simTime });
     }
     if (fishing.phase === 'biting') {
+      const sweetSpot = fishing.reelTension >= 0.32 && fishing.reelTension <= 0.76;
+      if (sweetSpot) fishing.sweetHits += 1;
       fishing.phase = 'reeling';
       fishing.reelProgress = Math.min(1, fishing.reelProgress + pump);
-      fishing.reelTension = 0.72;
+      fishing.reelTension = 0.60;
       if (fishing.reelProgress >= 1) return finalizeCatch({ logbook, lang, simTime });
-      return { caught: false, phase: 'reeling', progress: +fishing.reelProgress.toFixed(3), tension: fishing.reelTension, reward: null };
+      return { caught: false, phase: 'reeling', sweetSpot, progress: +fishing.reelProgress.toFixed(3), tension: fishing.reelTension, reward: null };
     }
     if (fishing.phase === 'reeling') {
-      fishing.reelProgress = Math.min(1, fishing.reelProgress + pump);
+      const sweetSpot = fishing.reelTension >= 0.32 && fishing.reelTension <= 0.76;
+      if (sweetSpot) fishing.sweetHits += 1;
+      fishing.reelProgress = Math.min(1, fishing.reelProgress + pump * (sweetSpot ? 1.08 : 0.85));
       fishing.reelTension = Math.min(0.96, fishing.reelTension + 0.14);
       if (fishing.reelProgress >= 1) return finalizeCatch({ logbook, lang, simTime });
-      return { caught: false, phase: 'reeling', progress: +fishing.reelProgress.toFixed(3), tension: fishing.reelTension, reward: null };
+      return { caught: false, phase: 'reeling', sweetSpot, progress: +fishing.reelProgress.toFixed(3), tension: fishing.reelTension, reward: null };
     }
     const prev = fishing.phase;
     cancelFishing();
@@ -1010,6 +1027,8 @@ export function createSanctuaryGraph({ store = null, seed = 8842 } = {}) {
         activeBait: fishing.activeBait,
         reelProgress: +fishing.reelProgress.toFixed(3),
         reelTension: +fishing.reelTension.toFixed(3),
+        sweetHits: fishing.sweetHits,
+        inSweetSpot: fishing.reelTension >= 0.32 && fishing.reelTension <= 0.76,
         hookedRarity: fishing.hookedSpecies?.rarity || null,
       },
       guitarStrums: state.guitarStrums,

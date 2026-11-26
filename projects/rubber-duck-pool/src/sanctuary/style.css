@@ -1169,6 +1169,12 @@ body.photo-mode #chunk-progress {
   border: 1px solid rgba(154, 246, 232, 0.45);
   overflow: hidden;
   flex-shrink: 0;
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+
+.fish-reel-wrap.sweet-spot {
+  border-color: #ffe27a;
+  box-shadow: 0 0 12px rgba(255, 218, 96, 0.68);
 }
 
 .fish-reel-fill {
@@ -1177,6 +1183,12 @@ body.photo-mode #chunk-progress {
   border-radius: 99px;
   background: linear-gradient(90deg, #32d6bd 0%, #ffe066 100%);
   transition: width 0.08s linear;
+}
+
+.valve-readout-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 
 .fish-shell {
@@ -1525,6 +1537,11 @@ body.photo-mode #chunk-progress {
   border: 2px solid #3a2618;
 }
 
+.fish-reel-wrap.sweet-spot {
+  border-color: #c87b0a;
+  box-shadow: 0 0 10px rgba(246, 185, 40, 0.72);
+}
+
 .fish-action-btn {
   background: #2f9c8c;
   color: #fffef8;
@@ -1568,6 +1585,18 @@ body.photo-mode #chunk-progress {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+}
+
+.thermal-zone-tag {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 8px;
+  background: #d2f2e8;
+  border: 1.5px solid #3a2618;
+  color: #16594f;
+  white-space: nowrap;
 }
 
 .valve-readout {

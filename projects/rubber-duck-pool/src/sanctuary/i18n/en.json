@@ -44,7 +44,33 @@
     "openTitle": "Postcard Photo Mode (C)",
     "snap": "📸 Save Postcard",
     "exit": "✕ Exit (C/ESC)",
-    "saved": "📸 Sanctuary postcard saved!"
+    "saved": "📸 Sanctuary postcard saved!",
+    "grade1": "📸 ★☆☆ Field Sketch · {count} ducks (+{shells}🐚)",
+    "grade2": "📸 ★★☆ Onsen Postcard · {count} ducks (+{shells}🐚)",
+    "grade3": "📸 ★★★ Masterpiece Shot!! · {count} ducks (+{shells}🐚)"
+  },
+  "mineral": {
+    "label": "Bath Minerals (B)",
+    "yuzu": "🍊 Yuzu",
+    "hinoki": "🌲 Hinoki",
+    "sakura": "🌸 Sakura",
+    "starlight": "✨ Starlight",
+    "infused": "♨️ {name} bath mineral infused into the hot spring! (45s)"
+  },
+  "thermal": {
+    "cool": "Crisp",
+    "cozy": "Cozy",
+    "resonance": "38.4°C",
+    "steaming": "Steamy"
+  },
+  "ecology": {
+    "raceWinner": "🏆 Copper Slide Race Winner: {name} ({time}s · +{shells}🐚)",
+    "bowlingStrike": "🎳 DUCK BOWLING STRIKE!! {pins}-duck chain (+{shells}🐚)",
+    "bowlingStamp": "POOL STRIKE",
+    "skim": "🌊 Water-skim {count}x bounce!",
+    "pearlFound": "🦪 {name} surfaced with a hot-spring pearl! (+{shells}🐚)",
+    "swirl": "🌀 Stirred a swirling thermal vortex in the pool!",
+    "fishingCrown": "👑 S-Rank Tension Combo! (+{shells}🐚)"
   },
   "whisper": {
     "yuzu": "🍊 A fragrant Yuzu splashed into the thermal pool — ducks are gathering!",

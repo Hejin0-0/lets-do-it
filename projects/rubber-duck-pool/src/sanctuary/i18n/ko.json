@@ -44,7 +44,33 @@
     "openTitle": "엽서 포토 모드 (C)",
     "snap": "📸 엽서 저장",
     "exit": "✕ 나가기 (C/ESC)",
-    "saved": "📸 성소 엽서가 저장되었습니다!"
+    "saved": "📸 성소 엽서가 저장되었습니다!",
+    "grade1": "📸 ★☆☆ 현장 스케치 · 오리 {count}마리 (+{shells}🐚)",
+    "grade2": "📸 ★★☆ 수안보 화보 · 오리 {count}마리 (+{shells}🐚)",
+    "grade3": "📸 ★★★ 거장의 엽서!! · 오리 {count}마리 (+{shells}🐚)"
+  },
+  "mineral": {
+    "label": "온천 입욕제 (B)",
+    "yuzu": "🍊 유자",
+    "hinoki": "🌲 히노키",
+    "sakura": "🌸 벚꽃",
+    "starlight": "✨ 별빛",
+    "infused": "♨️ {name} 입욕제가 온천수에 퍼집니다! (45초)"
+  },
+  "thermal": {
+    "cool": "시원",
+    "cozy": "포근",
+    "resonance": "공명",
+    "steaming": "열기"
+  },
+  "ecology": {
+    "raceWinner": "🏆 구리 슬라이드 레이스 우승! {name} ({time}초 · +{shells}🐚)",
+    "bowlingStrike": "🎳 러버덕 볼링 스트라이크!! {pins}마리 연쇄 충돌 (+{shells}🐚)",
+    "bowlingStamp": "수안보 스트라이크",
+    "skim": "🌊 물수제비 {count}단 바운스!",
+    "pearlFound": "🦪 잠수 중 진주 발견! {name} (+{shells}🐚)",
+    "swirl": "🌀 온천수에 소용돌이 물결을 일으켰습니다!",
+    "fishingCrown": "👑 S-랭크 장력 콤보! (+{shells}🐚)"
   },
   "whisper": {
     "yuzu": "🍊 향긋한 온천 유자가 풀에 떨어졌습니다 — 오리들이 모여듭니다.",

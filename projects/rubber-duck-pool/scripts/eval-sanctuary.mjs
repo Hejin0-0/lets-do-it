@@ -40,6 +40,7 @@ function parseArgs(argv) {
     outDir: path.join(PROJECT_ROOT, '.verify', 'eval'),
     jsonOnly: false,
     dryRun: false,
+    forceWebGL: false,
     help: false,
   };
   for (let i = 0; i < argv.length; i++) {
@@ -47,6 +48,7 @@ function parseArgs(argv) {
     if (a === '--help' || a === '-h') opts.help = true;
     else if (a === '--json') opts.jsonOnly = true;
     else if (a === '--dry-run') opts.dryRun = true;
+    else if (a === '--force-webgl') opts.forceWebGL = true;
     else if (a === '--out-dir' && argv[i + 1]) opts.outDir = path.resolve(argv[++i]);
   }
   return opts;
@@ -198,7 +200,7 @@ async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.help) {
     console.log(
-      'Usage: node scripts/eval-sanctuary.mjs [--out-dir DIR] [--json] [--dry-run]\n' +
+      'Usage: node scripts/eval-sanctuary.mjs [--out-dir DIR] [--force-webgl] [--json] [--dry-run]\n' +
       'Evaluates Rubber Duck Pool Hydro Sanctuary on a 100-point 6-axis AAA Loop+Graph rubric.'
     );
     return;
@@ -219,7 +221,8 @@ async function main() {
   let cdp = null;
 
   try {
-    cdp = await launchChromeCdp(`${baseUrl}/sanctuary.html`, tmpProfile);
+    const query = opts.forceWebGL ? '?forceWebGL=1' : '';
+    cdp = await launchChromeCdp(`${baseUrl}/sanctuary.html${query}`, tmpProfile);
 
     let initial;
     try {
@@ -298,8 +301,15 @@ async function main() {
     await cdp.evalJs('window.__sanctuary.setPhotoMode(true)');
     await new Promise((r) => setTimeout(r, 200));
     const photoHudCoverage = await cdp.evalJs('window.__sanctuary.getHudCoverage()');
+    const photoGrade = await cdp.evalJs('window.__sanctuary.gradeCurrentPhoto()');
     const shotPhotoMode = await cdp.screenshot(path.join(opts.outDir, 'eval_08_photo_mode.png'));
     await cdp.evalJs('window.__sanctuary.setPhotoMode(false)');
+
+    // 2d. Bath Mineral Infusion (Sakura Spa Aura + GPU Sparkles) + Swirling Vortex Toybox
+    const mineralRes = await cdp.evalJs('window.__sanctuary.infuseMineral("sakura")');
+    const swirlRes = await cdp.evalJs('window.__sanctuary.triggerWaterSwirl(2.2, -1.6, 2.4)');
+    await new Promise((r) => setTimeout(r, 320));
+    const shotMineralSakura = await cdp.screenshot(path.join(opts.outDir, 'eval_13_mineral_sakura.png'));
 
     // 3. Physics Collisions + Tactile Hand-Grab Slide Drop + Pool Pals Bonding + Radial Wave + Interactive Yuzu Toy + Passive Arrival
     const handSlideDrop = await cdp.evalJs('window.__sanctuary.grabAndDropDuck(null, -0.84, 2.95, 0, 0)');
@@ -506,10 +516,10 @@ async function main() {
       passed: totalScore >= 92 && cdp.errors.length === 0,
       axes: {
         visualAtmosphere: { score: axisVisual, max: 20, passedViews, totalLookdevViews, camScriptsCheck, daylightDelta, duskLuma, dayLuma, dayEnvKey, nightEnvKey, bloomActive: heroPerf.bloomActive },
-        emergentDrama: { score: axisDrama, max: 20, collisions: physStats.collisionCount, handSlideDrop: Boolean(handSlideDrop?.launchedSlide), poolPals: finalState.dramaState?.palCount || 0, requestsCompleted: finalState.dramaState?.completedRequests?.length || 0, wavePushed, renameArg: renameRes?.argUnlocked?.unlocks || null, equippedHat, tossed, tiltRes, jetRes, diveTriggered, sleepTriggered, valveRes, classicMoleCount: finalState.classicMoleCount, stylizedOutlineCount: finalState.stylizedOutlineCount, quirksState: finalState.quirksState, arrivedDuck, arrivalCount: finalState.graphState.arrivalCount },
+        emergentDrama: { score: axisDrama, max: 20, collisions: physStats.collisionCount, handSlideDrop: Boolean(handSlideDrop?.launchedSlide), poolPals: finalState.dramaState?.palCount || 0, requestsCompleted: finalState.dramaState?.completedRequests?.length || 0, wavePushed, swirlRes, mineralRes, photoGrade, ecologyState: finalState.ecologyState, renameArg: renameRes?.argUnlocked?.unlocks || null, equippedHat, tossed, tiltRes, jetRes, diveTriggered, sleepTriggered, valveRes, classicMoleCount: finalState.classicMoleCount, stylizedOutlineCount: finalState.stylizedOutlineCount, quirksState: finalState.quirksState, arrivedDuck, arrivalCount: finalState.graphState.arrivalCount },
         graphLoops: { score: axisLoops, max: 20, fishingRewards: [catch1?.reward?.kind, catch2?.reward?.kind, catch3?.reward?.kind], bestCatch: finalState.graphState.bestCatch, shells: finalState.graphState.shells, shopBought: Boolean(shopBuy?.ok), pomoCompleted: Boolean(pomoDone?.completed), harmonyUnlocked: harmonyRes?.harmony?.id || null, logbookPagesFound: finalState.logbookPagesFound, logbookDesignsSeen: finalState.logbookDesignsSeen, logbookHatsWorn: finalState.logbookHatsWorn, logbookStampsEarned: finalState.logbookStampsEarned, logbookBestLap: finalState.logbookBestLap, customDuckCount: finalState.customDuckCount, guitarStrums: finalState.graphState.guitarStrums, bookFlip: `${bookBefore.pages.join('/')}->${bookAfter.pages.join('/')}` },
         argAndZeigarnik: { score: axisArg, max: 15, termUnlocks: [termTune?.unlockedDuck, termDecode?.unlockedDuck], secretsUnlocked: finalState.secretsUnlocked, activeEdgeCount: finalState.graphState.activeEdgeCount, edgesFired: finalState.graphState.edgesFired },
-        assetAndPerfHygiene: { score: axisHygiene, max: 15, renderBackend: heroPerf.renderBackend, hybridCanvases: heroPerf.hybridCanvases, computeFrameCalls: heroPerf.computeFrameCalls, totalMb: manifest.totalMb, coreLoadMs: initial.coreLoadMs, loadMs: initial.loadMs, heroDrawCalls: heroPerf.drawCalls, heroTriangles: heroPerf.triangles, frameStats, strictQaPassed: manifest.strictQaPassed, classicPreserved },
+        assetAndPerfHygiene: { score: axisHygiene, max: 15, forceWebGL: opts.forceWebGL, renderBackend: heroPerf.renderBackend, hybridCanvases: heroPerf.hybridCanvases, computeFrameCalls: heroPerf.computeFrameCalls, totalMb: manifest.totalMb, coreLoadMs: initial.coreLoadMs, loadMs: initial.loadMs, chunkTimings: initial.chunkTimings, heroDrawCalls: heroPerf.drawCalls, heroTriangles: heroPerf.triangles, frameStats, strictQaPassed: manifest.strictQaPassed, classicPreserved },
         companionStability: { score: axisCompanion, max: 10, hudCoverage, photoHudCoverage, rigCheck, ecoMode: finalState.ecoMode, pixelRatio: finalState.pixelRatio, langsVerified: ['en', 'ja', 'ko'], consoleErrors: cdp.errors.length },
       },
       screenshots: {
@@ -520,6 +530,7 @@ async function main() {
         heroRain: shotHeroRain,
         heroPetals: shotHeroPetals,
         photoMode: shotPhotoMode,
+        mineralSakura: shotMineralSakura,
         bookEn: shotBookEn,
         bookSeaPlate: shotBookSea,
         onsen: shotOnsen,

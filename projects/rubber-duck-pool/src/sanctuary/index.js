@@ -1,5 +1,18 @@
 import * as THREE from 'three/webgpu';
-import { pass } from 'three/tsl';
+import {
+  pass,
+  Fn,
+  uniform,
+  float,
+  vec2,
+  vec3,
+  vec4,
+  screenUV,
+  length,
+  smoothstep,
+  mix,
+  dot,
+} from 'three/tsl';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
@@ -14,6 +27,12 @@ import {
   createGpuPoolWaveSim,
   createGpuSanctuaryParticles,
 } from './webgpu-compute.js';
+import {
+  createSanctuaryEcology,
+  BATH_MINERALS,
+  classifyThermalMicroclimate,
+} from './ecology.js';
+import { evaluateFieldPhoto } from './photo-grade.js';
 
 import { sampleSanctuaryCircuit, CIRCUIT_LAP_SECONDS } from './circulation.js';
 import { createSanctuaryPhysics } from './physics.js';
@@ -31,6 +50,7 @@ import { createLogbookSync } from './logbook-sync.js';
 import { createQuirksEngine } from './quirks-engine.js';
 import {
   stylizeSanctuaryRoot,
+  setStylizedSunDir,
   attachCartoonDuckFeatures,
   setDuckStickerHighlight,
   updateCartoonDuckRig,
@@ -154,6 +174,7 @@ document.addEventListener('visibilitychange', () => ambientAudio.setHidden(docum
 const sentDown = new Set();
 const weatherSystem = createWeatherSystem({ store: storage });
 const sanctuaryPhysics = createSanctuaryPhysics({ seed: 4201, mode: 'circuit' });
+const sanctuaryEcology = createSanctuaryEcology({ seed: 1968 });
 const quirksEngine = createQuirksEngine({ store: storage });
 let sanctuaryBook = null;
 let photoMode = false;
@@ -195,6 +216,7 @@ function triggerCartoonCutin(title, sub = '', stampText = '수안보 극비 승�
 
 function syncValveUi() {
   const qst = quirksEngine.getState();
+  const thermal = classifyThermalMicroclimate(qst.waterTempC);
   const label = `🌡 ${qst.waterTempC.toFixed(1)}°C`;
   for (const id of ['val-cmp-temp', 'val-onsen-temp']) {
     const el = document.getElementById(id);
@@ -202,6 +224,10 @@ function syncValveUi() {
       el.textContent = label;
       el.classList.toggle('at-target', qst.atResonanceTemp);
     }
+  }
+  const zoneEl = document.getElementById('val-cmp-zone');
+  if (zoneEl) {
+    zoneEl.textContent = i18n.t(`thermal.${thermal.zone}`);
   }
 }
 
@@ -265,10 +291,13 @@ function getSanctuaryEnv(r, key) {
 const canvas = document.getElementById('gl') || document.getElementById('studio-canvas');
 const hoverTip = document.getElementById('hover-tip');
 
+const forceWebGL = new URLSearchParams(window.location.search).get('forceWebGL') === '1';
+
 const renderer = new THREE.WebGPURenderer({
   canvas,
   antialias: true,
   powerPreference: 'high-performance',
+  forceWebGL,
 });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -294,15 +323,27 @@ const renderPipeline = new THREE.RenderPipeline(renderer);
 const scenePass = pass(scene, camera);
 const scenePassColor = scenePass.getTextureNode('output');
 const bloomPass = bloom(scenePassColor, 0.17, 0.46, 0.95);
-renderPipeline.outputNode = scenePassColor.add(bloomPass);
+const uGradeNight = uniform(0.5);
+const uVignette = uniform(0.18);
+renderPipeline.outputNode = Fn(() => {
+  const combined = scenePassColor.add(bloomPass);
+  const rgb = combined.rgb;
+  const lum = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+  const hiTint = mix(vec3(1.03, 1.01, 0.96), vec3(0.95, 0.99, 1.05), uGradeNight);
+  const shTint = mix(vec3(0.98, 1.01, 1.03), vec3(0.94, 0.98, 1.06), uGradeNight);
+  const graded = rgb.mul(mix(shTint, hiTint, smoothstep(0.18, 0.78, lum)));
+  const dist = length(screenUV.sub(vec2(0.5, 0.5)));
+  const vig = float(1.0).sub(smoothstep(0.48, 0.98, dist).mul(uVignette));
+  return vec4(graded.mul(vig), combined.a);
+})();
 let lastSceneDrawCalls = 0;
 let lastSceneTriangles = 0;
 let lastComputeFrameCalls = 0;
 let totalComputeCalls = 0;
 let bloomEnabled = true;
 
-const gpuWaveSim = createGpuPoolWaveSim(64);
-const gpuParticles = createGpuSanctuaryParticles(scene, 1024, 1968);
+const gpuWaveSim = createGpuPoolWaveSim(96);
+const gpuParticles = createGpuSanctuaryParticles(scene, 1536, 1968);
 
 const oceanBackdrop = createOceanBackdrop(scene);
 const dramaVfx = createDramaVfx(scene);
@@ -391,6 +432,9 @@ function applyDaylight(hour, t = 0) {
   waterUniforms.uMoonDir.value.set(dl.dir[0], Math.max(0.08, dl.dir[1]), dl.dir[2]).normalize();
   waterUniforms.uNight.value = dl.night;
   waterUniforms.uRain.value = wx.rain;
+  setStylizedSunDir(dl.dir[0], Math.max(0.14, dl.dir[1]), dl.dir[2], dl.night);
+  uGradeNight.value = dl.night;
+  uVignette.value = photoMode ? 0.14 : (focusMode === 'campfire' ? 0.30 : 0.18);
 
   if (focusMode !== 'campfire') {
     const nextEnvKey = dl.night < 0.28 ? 'day' : dl.night < 0.72 ? 'dusk' : 'night';
@@ -517,6 +561,12 @@ function applyTranslations() {
   setText('btn-wx-petals', 'weather.petals');
   setText('btn-wx-mist', 'weather.mist');
   setText('btn-wx-rain', 'weather.rain');
+  setText('lbl-cmp-mineral', 'mineral.label');
+  setText('btn-min-yuzu', 'mineral.yuzu');
+  setText('btn-min-hinoki', 'mineral.hinoki');
+  setText('btn-min-sakura', 'mineral.sakura');
+  setText('btn-min-starlight', 'mineral.starlight');
+  syncValveUi();
   setText('btn-photo-snap', 'photo.snap');
   setText('btn-photo-exit', 'photo.exit');
   setText('btn-onsen-terminal', 'terminal.open');
@@ -789,12 +839,12 @@ function addShaderWake(x, z, maxRadius = 1.65, strength = 0.85, dur = 1.25) {
   s.dur = dur;
 }
 
-const { material: lygiaWaterMat, uniforms: waterUniforms } = createSanctuaryWaterNodeMaterial({
+let { material: lygiaWaterMat, uniforms: waterUniforms } = createSanctuaryWaterNodeMaterial({
   moonDir: moonDir.position.clone().normalize(),
   skyColor: new THREE.Color(0x163864),
   horizonColor: new THREE.Color(0x224c72),
   maxWakes: MAX_WATER_WAKES,
-  waveSim: gpuWaveSim,
+  waveSim: null,
 });
 
 // =========================================================================
@@ -1531,7 +1581,10 @@ function syncFishingUi() {
   }
 
   const showGauge = st.phase === 'biting' || st.phase === 'reeling';
-  if (reelWrap) reelWrap.classList.toggle('hidden', !showGauge);
+  if (reelWrap) {
+    reelWrap.classList.toggle('hidden', !showGauge);
+    reelWrap.classList.toggle('sweet-spot', Boolean(showGauge && st.inSweetSpot));
+  }
   if (reelFill) reelFill.style.width = `${Math.round(st.reelProgress * 100)}%`;
 
   if (!statusEl || !btn) return;
@@ -1554,7 +1607,9 @@ function syncFishingUi() {
 function handleFishingAction(forceCatch = false, pump = 0.36) {
   const st = sanctuaryGraph.getState().fishing;
   if (!forceCatch && st.phase === 'idle') {
-    sanctuaryGraph.castLine();
+    const activeMinId = sanctuaryEcology.getState().activeMineral;
+    const activeMin = BATH_MINERALS.find((m) => m.id === activeMinId);
+    sanctuaryGraph.castLine(null, { mineralBoost: activeMin ? activeMin.rarityBoost : 0 });
     ambientAudio.playCue('chime');
     const bp = dramaVfx.bobberGroup.position;
     dramaVfx.emitBurst(bp.x, bp.y, bp.z, 0x8efce8, 10, 1.3);
@@ -1567,7 +1622,7 @@ function handleFishingAction(forceCatch = false, pump = 0.36) {
   if (!res.caught && res.phase === 'reeling') {
     ambientAudio.playCue('chime');
     const bp = dramaVfx.bobberGroup.position;
-    dramaVfx.emitBurst(bp.x, bp.y + 0.08, bp.z, 0x9efcf4, 8, 1.45);
+    dramaVfx.emitBurst(bp.x, bp.y + 0.08, bp.z, res.sweetSpot ? 0xffe678 : 0x9efcf4, res.sweetSpot ? 12 : 8, 1.45);
     return res;
   }
   if (res.caught && res.reward) {
@@ -1578,13 +1633,14 @@ function handleFishingAction(forceCatch = false, pump = 0.36) {
     }
     const ci = res.catchInfo;
     const rw = res.reward;
+    const crownTag = ci?.isCrown ? ` · ${i18n.t('ecology.fishingCrown', { shells: ci.bonusShells })}` : '';
     const spLine = ci
       ? i18n.t('fishing.caughtSpecies', {
           rarity: i18n.t(`rarity.${ci.rarity}`),
           species: ci.name,
           cm: ci.cm,
           shells: ci.shells,
-        })
+        }) + crownTag
       : '';
     if (rw.kind === 'collectible') {
       showToast(`${spLine} · ${i18n.t('fishing.caughtCollectible', { title: rw.title })}`, 4500);
@@ -1853,13 +1909,44 @@ function squeezeAndFireDuckJet(duckId, simulatedHoldSec = 0) {
   const rel = quirksEngine.releaseSqueeze(entry.id);
   if (rel.firedJet) {
     const yaw = entry.obj.rotation.y || 0;
-    dramaVfx.emitWaterJet(entry.obj.position.x, entry.obj.position.y, entry.obj.position.z, yaw, rel.power);
-    dramaVfx.emitEmote(entry.obj.position.x, entry.obj.position.y, entry.obj.position.z, 'jet');
+    const fx = Math.sin(yaw);
+    const fz = Math.cos(yaw);
+    const ox = entry.obj.position.x;
+    const oy = entry.obj.position.y;
+    const oz = entry.obj.position.z;
+    dramaVfx.emitWaterJet(ox, oy, oz, yaw, rel.power);
+    dramaVfx.emitEmote(ox, oy, oz, 'jet');
     if (entry.physPose) {
-      sanctuaryPhysics.applyImpulse(entry.id, -Math.sin(yaw) * (1.2 + rel.power * 1.6), -Math.cos(yaw) * (1.2 + rel.power * 1.6), 0.35);
+      sanctuaryPhysics.applyImpulse(entry.id, -fx * (1.2 + rel.power * 1.6), -fz * (1.2 + rel.power * 1.6), 0.35);
+      const blastedIds = sanctuaryPhysics.applyConeBlast(ox, oz, yaw, 4.2, 0.58, 2.2 + rel.power * 1.5);
+      const nowSec = clock ? clock.getElapsedTime() : 0;
+      sanctuaryEcology.beginBowlingShot(entry.id, nowSec);
+      for (const hitId of blastedIds) {
+        const hitEntry = findDuckById(hitId);
+        if (hitEntry) {
+          dramaVfx.emitEmote(hitEntry.obj.position.x, hitEntry.obj.position.y, hitEntry.obj.position.z, 'splash');
+          duckSqueak(hitEntry);
+        }
+        const bowl = sanctuaryEcology.recordBowlingHit(entry.id, hitId, nowSec);
+        if (bowl?.strike) {
+          sanctuaryGraph.addShells(bowl.rewardShells, 'bowling->shells');
+          triggerCartoonCutin(
+            i18n.t('ecology.bowlingStrike', { pins: bowl.pinsHit, shells: bowl.rewardShells }),
+            entry.name,
+            i18n.t('ecology.bowlingStamp')
+          );
+          syncCompanionExtrasUi();
+        }
+      }
+      rel.blastedCount = blastedIds.length;
     }
     if (isFlatWaterStage(entry.stage)) {
-      spawnWaterRipple(entry.obj.position.x, entry.obj.position.y, entry.obj.position.z, 1.85);
+      spawnWaterRipple(ox, oy, oz, 1.85);
+      if (isWebGPUBackend) {
+        for (let k = 1; k <= 3; k++) {
+          gpuWaveSim.queueImpulse(ox + fx * k * 0.9, oz + fz * k * 0.9, 0.55, 0.12);
+        }
+      }
     }
     ambientAudio.playCue('waterjet', entry.obj.position);
     duckSqueak(entry);
@@ -2486,7 +2573,21 @@ async function bootChunkedSanctuary() {
     ]);
     rendererReady = true;
     isWebGPUBackend = Boolean(renderer.backend?.isWebGPUBackend);
-    waterUniforms.uGpuWaveWeight.value = isWebGPUBackend ? 1.0 : 0.0;
+    if (isWebGPUBackend) {
+      lygiaWaterMat.dispose();
+      const upgraded = createSanctuaryWaterNodeMaterial({
+        moonDir: moonDir.position.clone().normalize(),
+        skyColor: new THREE.Color(0x163864),
+        horizonColor: new THREE.Color(0x224c72),
+        maxWakes: MAX_WATER_WAKES,
+        waveSim: gpuWaveSim,
+      });
+      lygiaWaterMat = upgraded.material;
+      waterUniforms = upgraded.uniforms;
+      waterUniforms.uGpuWaveWeight.value = 1.0;
+    } else if (gpuParticles.mesh.parent) {
+      gpuParticles.mesh.parent.remove(gpuParticles.mesh);
+    }
     twilightEnvTex = getSanctuaryEnv(renderer, 'dusk');
     if (twilightEnvTex) scene.environment = twilightEnvTex;
 
@@ -2519,16 +2620,20 @@ async function bootChunkedSanctuary() {
       })
     );
 
+    for (let i = 0; i < onsenIndoorObjs.length; i++) onsenIndoorObjs[i].visible = false;
+    for (let i = 0; i < bookDetailObjs.length; i++) bookDetailObjs[i].visible = false;
     const flipLeafObj = scene.getObjectByName('Book_FlipLeaf');
     const prevFlipVis = flipLeafObj ? flipLeafObj.visible : false;
     if (flipLeafObj) flipLeafObj.visible = true;
     moonDir.shadow.autoUpdate = false;
     moonDir.shadow.needsUpdate = true;
+    const compileT0 = performance.now();
     if (typeof renderer.compileAsync === 'function') {
       await renderer.compileAsync(scene, camera);
     } else {
       renderer.compile(scene, camera);
     }
+    chunkTimings.compile = Math.round(performance.now() - compileT0);
     if (flipLeafObj) flipLeafObj.visible = prevFlipVis;
 
     if (chunkProgressEl) chunkProgressEl.classList.add('hidden');
@@ -2682,6 +2787,82 @@ function setWeatherMode(mode, immediate = false) {
   return weatherSystem.getState();
 }
 
+function syncMineralUi() {
+  const activeId = sanctuaryEcology.getState().activeMineral;
+  document.querySelectorAll('[data-mineral-id]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.mineralId === activeId);
+  });
+}
+
+function infuseMineral(mineralId) {
+  const res = sanctuaryEcology.infuseMineral(mineralId);
+  if (!res?.ok || !res.mineral) return null;
+  const spec = res.mineral;
+  syncMineralUi();
+  spawnWaterRipple(2.4, -0.10, -1.6, 2.3);
+  if (isWebGPUBackend) {
+    gpuWaveSim.queueImpulse(2.4, -1.6, 1.35, 0.22);
+    gpuWaveSim.queueImpulse(-0.6, -2.0, 1.0, 0.16);
+    gpuWaveSim.queueImpulse(5.4, -1.4, 1.0, 0.16);
+  }
+  sanctuaryPhysics.addVortex(2.4, -1.6, (spec.swirlStrength || 0.7) * 2.4, 4.4, 4.5);
+  const burstHex = new THREE.Color(spec.hex).getHex();
+  dramaVfx.emitBurst(2.4, 0.08, -1.6, burstHex, 18, 2.0);
+  ambientAudio.playCue('windchime');
+  sanctuaryGraph.recordEdge('mineral->pool');
+  const label = i18n.t(`mineral.${spec.id}`);
+  showToast(i18n.t('mineral.infused', { name: label }), 3600);
+  return { ok: true, id: spec.id, hex: spec.hex, label };
+}
+
+function triggerWaterSwirl(x = 2.2, z = -1.6, strength = 2.2) {
+  sanctuaryPhysics.addVortex(x, z, strength, 3.2, 2.8);
+  const pushed = sanctuaryPhysics.applyRadialWave(x, z, 2.6, 1.15);
+  spawnWaterRipple(x, -0.12, z, 1.85);
+  if (isWebGPUBackend) {
+    gpuWaveSim.queueImpulse(x, z, 0.85, 0.18);
+  }
+  dramaVfx.emitBurst(x, 0.04, z, 0xaefaf0, 10, 1.35);
+  ambientAudio.playCue('splash', { x, y: -0.12, z });
+  sanctuaryGraph.recordEdge('water->vortex');
+  return { x, z, strength, pushed };
+}
+
+const _projVec = new THREE.Vector3();
+function gradeCurrentPhoto() {
+  camera.updateMatrixWorld();
+  const poseSnap = duckPoses.getState().active || {};
+  const framedDucks = [];
+  const framedIds = new Set();
+  for (let i = 0; i < duckRoots.length; i++) {
+    const d = duckRoots[i];
+    if (!d.obj.visible) continue;
+    _projVec.copy(d.obj.position).project(camera);
+    if (Math.abs(_projVec.x) <= 0.92 && Math.abs(_projVec.y) <= 0.92 && _projVec.z >= -1 && _projVec.z <= 1) {
+      framedIds.add(d.id);
+      framedDucks.push({
+        id: d.id,
+        stage: d.stage,
+        pose: poseSnap[d.id]?.pose || null,
+        hasHat: Boolean(d.hatId && d.hatId !== 'none'),
+        isSpecial: Boolean(d.isSpecial),
+      });
+    }
+  }
+  let palPairsInFrame = 0;
+  const pals = dramaEngine.getState().pals || [];
+  for (let i = 0; i < pals.length; i++) {
+    if (framedIds.has(pals[i].a) && framedIds.has(pals[i].b)) palPairsInFrame += 1;
+  }
+  const ecoSt = sanctuaryEcology.getState();
+  return evaluateFieldPhoto({
+    framedDucks,
+    palPairsInFrame,
+    godRaysActive: Boolean(sunbeams.mesh.visible),
+    mineralActive: ecoSt.mineralStrength > 0.1,
+  });
+}
+
 function setPhotoMode(forceOn) {
   const next = typeof forceOn === 'boolean' ? forceOn : !photoMode;
   if (next === photoMode) return photoMode;
@@ -2689,6 +2870,7 @@ function setPhotoMode(forceOn) {
   document.body.classList.toggle('photo-mode', photoMode);
   photoModeUI?.classList.toggle('hidden', !photoMode);
   document.getElementById('btn-cmp-photo')?.classList.toggle('active', photoMode);
+  uVignette.value = photoMode ? 0.14 : (focusMode === 'campfire' ? 0.30 : 0.18);
   if (photoMode) {
     companionDrawer?.classList.add('hidden');
     controls.enabled = true;
@@ -2706,8 +2888,13 @@ function capturePostcardPng() {
     a.href = dataUrl;
     a.download = `rubber-duck-sanctuary-${Math.round(simHour * 10)}.png`;
     a.click();
-    showToast(i18n.t('photo.saved'), 2800);
-    return true;
+    const grade = gradeCurrentPhoto();
+    sanctuaryGraph.addShells(grade.rewardShells, 'photo->shells');
+    syncCompanionExtrasUi();
+    syncFishingUi();
+    ambientAudio.playCue(grade.stars >= 3 ? 'windchime' : 'chime');
+    showToast(i18n.t(grade.gradeKey, { count: grade.framedCount, shells: grade.rewardShells }), 3600);
+    return grade;
   } catch {
     return false;
   }
@@ -2719,7 +2906,11 @@ document.getElementById('btn-photo-snap')?.addEventListener('click', () => captu
 document.querySelectorAll('[data-weather-preset]').forEach((btn) => {
   btn.addEventListener('click', () => setWeatherMode(btn.dataset.weatherPreset, false));
 });
+document.querySelectorAll('[data-mineral-id]').forEach((btn) => {
+  btn.addEventListener('click', () => infuseMineral(btn.dataset.mineralId));
+});
 syncWeatherUi();
+syncMineralUi();
 
 document.getElementById('btn-cmp-time')?.addEventListener('click', () => toggleCompanionDrawer());
 document.getElementById('btn-cmp-audio')?.addEventListener('click', () => toggleCompanionDrawer());
@@ -2774,10 +2965,15 @@ document.getElementById('btn-onsen-radio').addEventListener('click', () => toggl
 
 let lastCampfireEnterMs = 0;
 let heldDuckDrag = null;
+let waterPaintDrag = null;
 const _dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.145);
 const _dragHitPt = new THREE.Vector3();
 
 function cancelHeldDuckDrag() {
+  if (waterPaintDrag) {
+    waterPaintDrag = null;
+    if (!focusMode) controls.enabled = true;
+  }
   if (!heldDuckDrag) return;
   const wasActive = heldDuckDrag.active;
   const id = heldDuckDrag.entry.id;
@@ -3152,6 +3348,23 @@ function pickCanvasUv(ev) {
 }
 
 canvas.addEventListener('pointermove', (ev) => {
+  if (waterPaintDrag && ev.pointerId === waterPaintDrag.pointerId) {
+    const nowMs = performance.now();
+    if (nowMs - waterPaintDrag.lastMs >= 65 && waterMeshes.length) {
+      setPointerFromEvent(ev);
+      raycaster.setFromCamera(pointer, camera);
+      const wHits = raycaster.intersectObjects(waterMeshes.map((w) => w.mesh), false);
+      if (wHits.length) {
+        const pt = wHits[0].point;
+        waterPaintDrag.lastMs = nowMs;
+        waterPaintDrag.moved = true;
+        sanctuaryPhysics.addVortex(pt.x, pt.z, 1.85, 2.5, 1.8);
+        spawnWaterRipple(pt.x, pt.y, pt.z, 1.15);
+        if (isWebGPUBackend) gpuWaveSim.queueImpulse(pt.x, pt.z, 0.55, 0.12);
+      }
+    }
+    return;
+  }
   if (heldDuckDrag && ev.pointerId === heldDuckDrag.pointerId) {
     if (!heldDuckDrag.active && Math.hypot(ev.clientX - heldDuckDrag.x0, ev.clientY - heldDuckDrag.y0) > 6) {
       if (sanctuaryPhysics.grabDuck(heldDuckDrag.entry.id)) {
@@ -3312,6 +3525,16 @@ canvas.addEventListener('pointerdown', (ev) => {
     if (cfHandMode && ev.button === 0) cfDipHeld = true;
     return;
   }
+  if (!focusMode && ev.button === 0 && ev.shiftKey && waterMeshes.length) {
+    setPointerFromEvent(ev);
+    raycaster.setFromCamera(pointer, camera);
+    const wHits = raycaster.intersectObjects(waterMeshes.map((w) => w.mesh), false);
+    if (wHits.length) {
+      waterPaintDrag = { pointerId: ev.pointerId, lastMs: 0, moved: false };
+      controls.enabled = false;
+      return;
+    }
+  }
   if (!focusMode && ev.button === 0 && !ev.shiftKey) {
     const stHit = pickTarget(ev, interactiveTargets);
     const dkHit = pickTarget(ev, duckPickTargets);
@@ -3345,6 +3568,12 @@ document.addEventListener('visibilitychange', () => {
 });
 
 canvas.addEventListener('pointerup', (ev) => {
+  if (waterPaintDrag && ev.pointerId === waterPaintDrag.pointerId) {
+    const painted = waterPaintDrag.moved;
+    waterPaintDrag = null;
+    if (!focusMode) controls.enabled = true;
+    if (painted) return;
+  }
   if (heldDuckDrag && ev.pointerId === heldDuckDrag.pointerId) {
     const drag = heldDuckDrag;
     heldDuckDrag = null;
@@ -3355,7 +3584,10 @@ canvas.addEventListener('pointerup', (ev) => {
       const throwScale = 1 / mood.massMultiplier;
       const rel = sanctuaryPhysics.releaseGrabbedDuck(drag.entry.id, drag.vx * throwScale, drag.vz * throwScale);
       const flingSpeed = Math.hypot(drag.vx, drag.vz);
-      if (flingSpeed > 2.2) quirksEngine.triggerHitStop(0.05);
+      if (flingSpeed > 2.2) {
+        quirksEngine.triggerHitStop(0.05);
+        sanctuaryEcology.beginBowlingShot(drag.entry.id, clock.getElapsedTime());
+      }
       const grudgeRes = quirksEngine.recordDuckFling(drag.entry.id);
       sanctuaryGraph.recordEdge('hand->physics');
       ambientAudio.playCue(rel?.launchedSlide ? 'slide' : 'splash', rel ? { x: rel.x, y: drag.planeY, z: rel.z } : null);
@@ -3447,9 +3679,8 @@ canvas.addEventListener('pointerup', (ev) => {
         if (ev.shiftKey) {
           dropYuzuInPool(pt.x, pt.y, pt.z);
         } else {
-          sanctuaryPhysics.applyRadialWave(pt.x, pt.z, 2.4, 1.5);
-          spawnWaterRipple(pt.x, pt.y, pt.z, 1.7);
-          ambientAudio.playCue('splash', pt);
+          triggerWaterSwirl(pt.x, pt.z, 2.2);
+          showWhisper(i18n.t('ecology.swirl'), 3200);
         }
       }
     }
@@ -3498,6 +3729,11 @@ window.addEventListener('keydown', (e) => {
     if (nextW === 'petals') ambientAudio.playCue('windchime');
   } else if (k === 'y' && !focusMode) {
     dropYuzuInPool(2.2 + Math.sin(clock.getElapsedTime() * 1.7) * 2.4, -0.10, -1.6 + Math.cos(clock.getElapsedTime() * 1.3) * 1.4);
+  } else if (k === 'b' && !focusMode) {
+    const ids = BATH_MINERALS.map((m) => m.id);
+    const cur = sanctuaryEcology.getState().activeMineral;
+    const nextId = ids[(ids.indexOf(cur) + 1) % ids.length];
+    infuseMineral(nextId);
   } else if (e.key === ' ' && followedDuck && !focusMode) {
     e.preventDefault();
     tossDuck(followedDuck);
@@ -3569,13 +3805,38 @@ function shouldUseComposer() {
 }
 
 function processPhysicsEvents(physEvents, liveVisuals = true) {
+  const nowSec = clock ? clock.getElapsedTime() : 0;
   for (let i = 0; i < physEvents.length; i++) {
     const ev = physEvents[i];
     if (liveVisuals && (ev.id === followedDuck?.id || sentDown.has(ev.id))) ambientAudio.hear(ev);
     if (ev.type === 'launch') sentDown.delete(ev.id);
-    if (ev.type === 'collision') {
+    if (ev.type === 'skim') {
+      if (liveVisuals) {
+        spawnWaterRipple(ev.x, -0.12, ev.z, 1.35);
+        dramaVfx.emitBurst(ev.x, 0.04, ev.z, 0xbefcf4, 8, 1.45);
+        ambientAudio.playCue('splash', { x: ev.x, y: -0.12, z: ev.z });
+        if (ev.bounce >= 2) {
+          showWhisper(i18n.t('ecology.skim', { count: ev.bounce }), 3400);
+        }
+      }
+    } else if (ev.type === 'collision') {
       const duckA = findDuckById(ev.a);
       const duckB = findDuckById(ev.b);
+      const bowl = sanctuaryEcology.recordBowlingHit(ev.a, ev.b, nowSec);
+      if (bowl?.strike) {
+        sanctuaryGraph.addShells(bowl.rewardShells, 'bowling->shells');
+        if (liveVisuals) {
+          const striker = findDuckById(bowl.strikerId);
+          dramaVfx.emitBurst(ev.x, 0.16, ev.z, 0xffe468, 18, 2.1);
+          triggerCartoonCutin(
+            i18n.t('ecology.bowlingStrike', { pins: bowl.pinsHit, shells: bowl.rewardShells }),
+            striker?.name || bowl.strikerId,
+            i18n.t('ecology.bowlingStamp')
+          );
+        }
+        syncCompanionExtrasUi();
+        syncFishingUi();
+      }
       const bondRes = dramaEngine.recordCollision(ev.a, ev.b, duckA?.name || ev.a, duckB?.name || ev.b);
       if (bondRes.newPal) {
         sanctuaryGraph.recordEdge('physics->affinity');
@@ -3611,13 +3872,38 @@ function processPhysicsEvents(physEvents, liveVisuals = true) {
           }
         }
       }
-    } else if (liveVisuals && (ev.type === 'splash' || ev.type === 'launch')) {
-      const wy = ev.type === 'splash' ? -2.20 : -0.14;
-      spawnWaterRipple(ev.x, wy, ev.z, 1.45);
-      dramaVfx.emitBurst(ev.x, wy + 0.08, ev.z, 0x8efce8, 6, 1.2);
-    } else if (liveVisuals && ev.type === 'slide' && followedDuck && followedDuck.id === ev.id) {
-      slideRides += 1;
-      checkSecrets();
+    } else if (ev.type === 'splash' || ev.type === 'launch') {
+      if (ev.type === 'splash') {
+        const racer = findDuckById(ev.id);
+        const raceRes = sanctuaryEcology.onGrottoSplash(ev.id, racer?.name || ev.id, nowSec);
+        if (raceRes?.raceFinished) {
+          sanctuaryGraph.addShells(raceRes.rewardShells, 'race->shells');
+          if (liveVisuals) {
+            dramaVfx.emitBurst(ev.x, -2.0, ev.z, 0xffe468, 16, 1.9);
+            dramaVfx.emitEmote(ev.x, -1.9, ev.z, 'star');
+            ambientAudio.playCue('windchime');
+            showWhisper(i18n.t('ecology.raceWinner', {
+              name: raceRes.winnerName,
+              time: raceRes.durationSec.toFixed(1),
+              shells: raceRes.rewardShells,
+            }), 4800);
+          }
+          syncCompanionExtrasUi();
+          syncFishingUi();
+        }
+      }
+      if (liveVisuals) {
+        const wy = ev.type === 'splash' ? -2.20 : -0.14;
+        spawnWaterRipple(ev.x, wy, ev.z, 1.45);
+        dramaVfx.emitBurst(ev.x, wy + 0.08, ev.z, 0x8efce8, 6, 1.2);
+      }
+    } else if (ev.type === 'slide') {
+      const slider = findDuckById(ev.id);
+      sanctuaryEcology.onSlideEntry(ev.id, slider?.name || ev.id, nowSec);
+      if (liveVisuals && followedDuck && followedDuck.id === ev.id) {
+        slideRides += 1;
+        checkSecrets();
+      }
     }
   }
 }
@@ -3714,7 +4000,9 @@ function animate(now) {
     syncFishingUi();
   } else if (liveFish.phase === 'reeling' && focusMode === 'fishing') {
     const reelFill = document.getElementById('fish-reel-fill');
+    const reelWrap = document.getElementById('fish-reel-wrap');
     if (reelFill) reelFill.style.width = `${Math.round(liveFish.reelProgress * 100)}%`;
+    if (reelWrap) reelWrap.classList.toggle('sweet-spot', Boolean(liveFish.inSweetSpot));
   }
 
   // Spirit City Focus Pomodoro tick
@@ -3777,22 +4065,73 @@ function animate(now) {
     }
   }
 
+  let lastEcoStep = null;
   if (focusMode !== 'campfire') {
     waterUniforms.uTime.value = t;
     for (let i = 0; i < waterStreamTextures.length; i++) {
       waterStreamTextures[i].offset.y = -(t * 0.95) % 1.0;
     }
 
-    // Active floating Yuzu citrus toys gently attract nearby ducks in the thermal pool!
     const activeYuzus = dramaVfx.getActiveYuzus();
     for (let i = 0; i < activeYuzus.length; i++) {
       const yz = activeYuzus[i];
       sanctuaryPhysics.applyRadialWave(yz.x, yz.z, 4.2, -0.52 * dt);
     }
 
+    const qState = quirksEngine.getState();
+    const poolDucksSnap = [];
+    for (let i = 0; i < duckRoots.length; i++) {
+      const dr = duckRoots[i];
+      if (!dr.obj.visible || !dr.physPose) continue;
+      poolDucksSnap.push({
+        id: dr.id,
+        stage: dr.physPose.stage,
+        x: dr.physPose.x,
+        z: dr.physPose.z,
+        trait: dr.physPose.trait,
+      });
+    }
+    const ecoStep = sanctuaryEcology.step(dt, {
+      time: t,
+      tempC: qState.waterTempC,
+      night: lastNight,
+      ducks: poolDucksSnap,
+      yuzus: activeYuzus,
+      pals: dramaEngine.getState().pals || [],
+    });
+    lastEcoStep = ecoStep;
+
+    for (let i = 0; i < ecoStep.steers.length; i++) {
+      const st = ecoStep.steers[i];
+      sanctuaryPhysics.steerDuck(st.id, st.fx, st.fz);
+    }
+    for (let i = 0; i < ecoStep.poseTriggers.length; i++) {
+      const pt = ecoStep.poseTriggers[i];
+      triggerDuckPose(pt.duckId, pt.pose, pt.duration);
+    }
+    for (let i = 0; i < ecoStep.pearlFinds.length; i++) {
+      const pf = ecoStep.pearlFinds[i];
+      const finder = findDuckById(pf.duckId);
+      sanctuaryGraph.addShells(pf.shells, 'ecology->shells');
+      dramaVfx.emitBurst(pf.x, 0.14, pf.z, 0xfff0c8, 10, 1.45);
+      dramaVfx.emitEmote(pf.x, 0.14, pf.z, 'star');
+      showWhisper(i18n.t('ecology.pearlFound', { name: finder?.name || pf.duckId, shells: pf.shells }), 3800);
+      syncCompanionExtrasUi();
+    }
+
+    waterUniforms.uMineralStrength.value = ecoStep.mineralStrength;
+    if (ecoStep.mineralStrength > 0.005) {
+      waterUniforms.uMineralColor.value.setRGB(
+        ecoStep.mineralTint[0],
+        ecoStep.mineralTint[1],
+        ecoStep.mineralTint[2],
+        THREE.LinearSRGBColorSpace
+      );
+    }
+
     const physEvents = qTick.hitStopped
       ? []
-      : sanctuaryPhysics.step(dt, t, { night: lastNight });
+      : sanctuaryPhysics.step(dt, t, { night: lastNight, slideSpeedMult: ecoStep.microclimate.slideSpeedMult });
     if (physEvents.length) {
       for (let i = 0; i < physEvents.length; i++) {
         if (physEvents[i].type === 'collision' && physEvents[i].impulse > 0.36) {
@@ -4093,7 +4432,12 @@ function animate(now) {
       t,
       lastNight,
       wxState.overcast,
-      focusMode !== 'campfire' && focusMode !== 'onsen' && focusMode !== 'book'
+      focusMode !== 'campfire' && focusMode !== 'onsen' && focusMode !== 'book',
+      {
+        tempSteam: lastEcoStep?.microclimate?.steamDensity ?? 0.68,
+        mineralColor: lastEcoStep?.mineralTint ?? null,
+        mineralStrength: lastEcoStep?.mineralStrength ?? 0.0,
+      }
     );
     lastComputeFrameCalls = renderer.info.compute?.frameCalls ?? 0;
     totalComputeCalls = renderer.info.compute?.calls ?? totalComputeCalls;
@@ -4251,6 +4595,10 @@ window.__sanctuary = {
   setWeather: setWeatherMode,
   getWeather: () => weatherSystem.getState(),
   setPhotoMode,
+  gradeCurrentPhoto,
+  infuseMineral,
+  triggerWaterSwirl,
+  ecology: sanctuaryEcology,
   tossFollowedDuck: () => tossDuck(followedDuck),
   dropYuzu: dropYuzuInPool,
   setBloomEnabled(on) { bloomEnabled = Boolean(on); return bloomEnabled; },
@@ -4342,6 +4690,7 @@ window.__sanctuary = {
     hatCount: duckRoots.filter((d) => Boolean(d.hatMesh)).length,
     uniqueDesignCount: new Set(duckRoots.map((d) => d.designId).filter(Boolean)).size,
     physicsStats: sanctuaryPhysics.getStats(),
+    ecologyState: sanctuaryEcology.getState(),
     graphState: sanctuaryGraph.getState(),
     dramaState: dramaEngine.getState(),
     quirksState: quirksEngine.getState(),

@@ -13,7 +13,7 @@ import {
   createGpuSanctuaryParticles,
   POOL_WAVE_BOUNDS,
 } from '../src/sanctuary/webgpu-compute.js';
-import { patchGouacheMaterial, stylizeSanctuaryRoot } from '../src/sanctuary/stylized-look.js';
+import { patchGouacheMaterial, stylizeSanctuaryRoot, setStylizedSunDir } from '../src/sanctuary/stylized-look.js';
 
 test('all sanctuary TSL materials compile as NodeMaterials with expected uniform handles', () => {
   const envMat = createEnvSkyNodeMaterial({
@@ -34,6 +34,8 @@ test('all sanctuary TSL materials compile as NodeMaterials with expected uniform
   });
   assert.equal(water.material.isNodeMaterial, true);
   assert.equal(water.uniforms.uWakes.value.length, 12);
+  assert.ok(water.uniforms.uMineralColor);
+  assert.ok(water.uniforms.uMineralStrength);
   assert.equal(water.material.transparent, true);
 
   const fire = createProceduralFireNodeMaterial();
@@ -48,6 +50,10 @@ test('all sanctuary TSL materials compile as NodeMaterials with expected uniform
 });
 
 test('WebGPU compute pool wave simulator maps world coords deterministically and builds compute kernels', () => {
+  const defaultSim = createGpuPoolWaveSim();
+  assert.equal(defaultSim.gridSize, 96);
+  assert.equal(defaultSim.cellCount, 9216);
+
   const sim = createGpuPoolWaveSim(64);
   assert.equal(sim.gridSize, 64);
   assert.equal(sim.cellCount, 4096);
@@ -78,6 +84,8 @@ test('WebGPU compute atmospheric particles initialize deterministically and crea
   assert.equal(pA.mesh.count, 256);
   assert.equal(pA.computeNode.isComputeNode, true);
   assert.deepEqual(Array.from(pA.posAttr.array.slice(0, 12)), Array.from(pB.posAttr.array.slice(0, 12)));
+  pA.updateUniforms(0.016, 1.0, 0.5, 0.2, { tempSteam: 1.28, mineralColor: [0.9, 0.4, 0.6], mineralStrength: 0.9 });
+  setStylizedSunDir(0.5, 0.7, -0.4, 0.3);
 });
 
 test('patchGouacheMaterial returns a MeshStandardNodeMaterial preserving albedo/roughness and World-Normal-Y moss', () => {
