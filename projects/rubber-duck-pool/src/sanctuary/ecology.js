@@ -100,6 +100,7 @@ export function createSanctuaryEcology({ seed = 1968 } = {}) {
   let mineralRemaining = 0;
   let mineralOrigin = { x: 2.2, z: -1.5 };
   let aiAccum = 0;
+  let heldSteers = [];
   let racesCompleted = 0;
   let bestRaceSec = null;
   let strikesScored = 0;
@@ -205,105 +206,108 @@ export function createSanctuaryEcology({ seed = 1968 } = {}) {
       ? Math.min(1, mineralRemaining / Math.min(8, activeMineral.durationSec))
       : 0;
 
-    const steers = [];
     const poseTriggers = [];
     const pearlFinds = [];
 
     aiAccum += stepDt;
-    if (aiAccum >= 0.55 && ducks.length > 0) {
+    if (aiAccum >= 0.55) {
       aiAccum = 0;
-      const byId = new Map(ducks.map((d) => [d.id, d]));
+      const nextSteers = [];
+      if (ducks.length > 0) {
+        const byId = new Map(ducks.map((d) => [d.id, d]));
 
-      for (let i = 0; i < ducks.length; i++) {
-        const d = ducks[i];
-        if (!d || d.stage !== 'upper_pool') continue;
+        for (let i = 0; i < ducks.length; i++) {
+          const d = ducks[i];
+          if (!d || d.stage !== 'upper_pool') continue;
 
-        // 1. Chasing nearest floating Yuzu citrus toy
-        if (yuzus.length > 0) {
-          let bestY = null;
-          let bestD = 3.8;
-          for (let j = 0; j < yuzus.length; j++) {
-            const dist = Math.hypot(yuzus[j].x - d.x, yuzus[j].z - d.z);
-            if (dist < bestD && dist > 0.32) {
-              bestD = dist;
-              bestY = yuzus[j];
+          if (yuzus.length > 0) {
+            let bestY = null;
+            let bestD = 3.8;
+            for (let j = 0; j < yuzus.length; j++) {
+              const dist = Math.hypot(yuzus[j].x - d.x, yuzus[j].z - d.z);
+              if (dist < bestD && dist > 0.32) {
+                bestD = dist;
+                bestY = yuzus[j];
+              }
+            }
+            if (bestY) {
+              const dx = bestY.x - d.x;
+              const dz = bestY.z - d.z;
+              const inv = 1 / Math.max(0.1, bestD);
+              nextSteers.push({ id: d.id, fx: dx * inv * 0.52, fz: dz * inv * 0.52, intent: 'yuzu_chase' });
+              continue;
             }
           }
-          if (bestY) {
-            const dx = bestY.x - d.x;
-            const dz = bestY.z - d.z;
-            const inv = 1 / Math.max(0.1, bestD);
-            steers.push({ id: d.id, fx: dx * inv * 0.52, fz: dz * inv * 0.52, intent: 'yuzu_chase' });
-            continue;
-          }
-        }
 
-        // 2. Bath-Mineral spa gathering swirl
-        if (activeMineral && mineralStrength > 0.15) {
-          const dx = mineralOrigin.x - d.x;
-          const dz = mineralOrigin.z - d.z;
-          const dist = Math.hypot(dx, dz);
-          if (dist > 0.65 && dist < 5.5) {
-            const inv = 1 / dist;
-            const pull = activeMineral.attraction * 0.35;
-            const tang = activeMineral.swirlStrength * 0.30;
-            steers.push({
-              id: d.id,
-              fx: (dx * inv) * pull + (-dz * inv) * tang,
-              fz: (dz * inv) * pull + (dx * inv) * tang,
-              intent: 'mineral_swirl',
-            });
-          }
-        }
-
-        // 3. Pool Pals flocking together
-        const pal = pals.find((p) => p.a === d.id || p.b === d.id);
-        if (pal) {
-          const other = byId.get(pal.a === d.id ? pal.b : pal.a);
-          if (other && other.stage === 'upper_pool') {
-            const dx = other.x - d.x;
-            const dz = other.z - d.z;
+          if (activeMineral && mineralStrength > 0.15) {
+            const dx = mineralOrigin.x - d.x;
+            const dz = mineralOrigin.z - d.z;
             const dist = Math.hypot(dx, dz);
-            if (dist > 0.85 && dist < 4.4) {
-              steers.push({
+            if (dist > 0.65 && dist < 5.5) {
+              const inv = 1 / dist;
+              const pull = activeMineral.attraction * 0.35;
+              const tang = activeMineral.swirlStrength * 0.30;
+              nextSteers.push({
                 id: d.id,
-                fx: (dx / dist) * 0.36,
-                fz: (dz / dist) * 0.36,
-                intent: 'pal_flock',
+                fx: (dx * inv) * pull + (-dz * inv) * tang,
+                fz: (dz * inv) * pull + (dx * inv) * tang,
+                intent: 'mineral_swirl',
               });
             }
           }
+
+          const pal = pals.find((p) => p.a === d.id || p.b === d.id);
+          if (pal) {
+            const other = byId.get(pal.a === d.id ? pal.b : pal.a);
+            if (other && other.stage === 'upper_pool') {
+              const dx = other.x - d.x;
+              const dz = other.z - d.z;
+              const dist = Math.hypot(dx, dz);
+              if (dist > 0.85 && dist < 4.4) {
+                nextSteers.push({
+                  id: d.id,
+                  fx: (dx / dist) * 0.36,
+                  fz: (dz / dist) * 0.36,
+                  intent: 'pal_flock',
+                });
+              }
+            }
+          }
+
+          if (microclimate.zone === 'cool' && d.trait === 'fast') {
+            const dx = UPPER_WEIR_X - d.x;
+            const dz = UPPER_WEIR_Z - d.z;
+            const dist = Math.hypot(dx, dz);
+            if (dist > 0.7 && dist < 5.0) {
+              nextSteers.push({ id: d.id, fx: (dx / dist) * 0.38, fz: (dz / dist) * 0.38, intent: 'slide_rush' });
+            }
+          }
         }
 
-        // 4. Cool water slide rush for fast/daring ducks
-        if (microclimate.zone === 'cool' && d.trait === 'fast') {
-          const dx = UPPER_WEIR_X - d.x;
-          const dz = UPPER_WEIR_Z - d.z;
-          const dist = Math.hypot(dx, dz);
-          if (dist > 0.7 && dist < 5.0) {
-            steers.push({ id: d.id, fx: (dx / dist) * 0.38, fz: (dz / dist) * 0.38, intent: 'slide_rush' });
+        const upperDucks = ducks.filter((d) => d && d.stage === 'upper_pool');
+        if (upperDucks.length > 0 && microclimate.zone !== 'resonance') {
+          const pick = upperDucks[Math.floor(rng() * upperDucks.length)];
+          const roll = rng();
+          if (roll < microclimate.diveChance * 0.45) {
+            poseTriggers.push({ duckId: pick.id, pose: 'dive', duration: 1.55 });
+            if (rng() < 0.28) {
+              pearlsFound += 1;
+              pearlFinds.push({ duckId: pick.id, x: pick.x, z: pick.z, shells: 2 });
+            }
+          } else if (roll < microclimate.diveChance * 0.45 + (microclimate.sleepChance + night * 0.14) * 0.35) {
+            poseTriggers.push({ duckId: pick.id, pose: 'sleep', duration: 5.5 });
+          } else if (activeMineral?.id === 'sakura' && roll > 0.84) {
+            poseTriggers.push({ duckId: pick.id, pose: 'happy_splash', duration: 1.1 });
           }
         }
       }
-
-      // Autonomous dive foraging, cozy napping, and sakura happy splashes (at most 1 per tick)
-      const upperDucks = ducks.filter((d) => d && d.stage === 'upper_pool');
-      if (upperDucks.length > 0 && microclimate.zone !== 'resonance') {
-        const pick = upperDucks[Math.floor(rng() * upperDucks.length)];
-        const roll = rng();
-        if (roll < microclimate.diveChance * 0.45) {
-          poseTriggers.push({ duckId: pick.id, pose: 'dive', duration: 1.55 });
-          if (rng() < 0.28) {
-            pearlsFound += 1;
-            pearlFinds.push({ duckId: pick.id, x: pick.x, z: pick.z, shells: 2 });
-          }
-        } else if (roll < microclimate.diveChance * 0.45 + (microclimate.sleepChance + night * 0.14) * 0.35) {
-          poseTriggers.push({ duckId: pick.id, pose: 'sleep', duration: 5.5 });
-        } else if (activeMineral?.id === 'sakura' && roll > 0.84) {
-          poseTriggers.push({ duckId: pick.id, pose: 'happy_splash', duration: 1.1 });
-        }
-      }
+      heldSteers = nextSteers;
     }
+
+    const upperIds = ducks.length > 0
+      ? new Set(ducks.filter((d) => d && d.stage === 'upper_pool').map((d) => d.id))
+      : null;
+    const steers = upperIds ? heldSteers.filter((st) => upperIds.has(st.id)) : [];
 
     return {
       microclimate,

@@ -114,3 +114,55 @@ test('field photo grader awards higher star rank and shells for framed flocks, p
   assert.ok(high.rewardShells > low.rewardShells);
   assert.ok(high.tags.includes('flock') && high.tags.includes('action_pose'));
 });
+
+test('ecology mineral steering persists between 0.55s AI ticks and measurably displaces ducks over 10s in real physics', () => {
+  const designs = ['01-classic', '02-mint', '03-cherry', '04-daisy', '05-lightning', '06-cow', '07-heart', '08-stars'];
+  const buildWorld = () => {
+    const sim = createSanctuaryPhysics({ seed: 1968, mode: 'circuit' });
+    designs.forEach((designId, i) => {
+      sim.addDuck({
+        id: `d${i}`,
+        designId,
+        initialStage: 'upper_pool',
+        x: 0.2 + (i % 4) * 1.6,
+        z: -3.2 + Math.floor(i / 4) * 2.2,
+      });
+    });
+    return sim;
+  };
+
+  const baseline = buildWorld();
+  const steered = buildWorld();
+  const eco = createSanctuaryEcology({ seed: 1968 });
+  eco.infuseMineral('yuzu', 2.2, -1.5);
+
+  const dt = 1 / 60;
+  const steps = 600;
+  for (let s = 1; s <= steps; s++) {
+    const t = s * dt;
+    baseline.step(dt, t, { night: 0 });
+
+    const snap = steered.getDucks().map((d) => ({
+      id: d.id,
+      stage: d.stage,
+      x: d.x,
+      z: d.z,
+      trait: d.trait,
+    }));
+    const ecoStep = eco.step(dt, { time: t, tempC: 37.6, night: 0, ducks: snap, yuzus: [], pals: [] });
+    for (const st of ecoStep.steers) {
+      steered.steerDuck(st.id, st.fx, st.fz);
+    }
+    steered.step(dt, t, { night: 0 });
+  }
+
+  const baseDucks = baseline.getDucks();
+  const steeredDucks = steered.getDucks();
+  const displacements = baseDucks.map((b, i) => Math.hypot(steeredDucks[i].x - b.x, steeredDucks[i].z - b.z));
+  const meanDisp = displacements.reduce((sum, v) => sum + v, 0) / displacements.length;
+
+  assert.ok(
+    meanDisp >= 0.25,
+    `expected mineral steering to displace ducks by >= 0.25m over 10s, got mean=${meanDisp.toFixed(3)}m`
+  );
+});
