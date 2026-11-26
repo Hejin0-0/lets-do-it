@@ -1408,23 +1408,23 @@ def build_layer_03(mats):
     # Grounded basalt foundation plinth stones (Z = 0.00 .. 0.16)
     for sx_nb in (-0.58, 0.58):
         add_box(bm_nb, (sx_nb, 0.0, 0.08), (0.24, 0.24, 0.16), mat_idx=2, bevel=0.016, xform=nb_xf)
-        add_box(bm_nb, (sx_nb, 0.0, 0.92), (0.095, 0.098, 1.54), mat_idx=0, bevel=0.010, xform=nb_xf)
+        add_box(bm_nb, (sx_nb, 0.0, 0.92), (0.095, 0.112, 1.54), mat_idx=0, bevel=0.010, xform=nb_xf)
         add_box(bm_nb, (sx_nb * 0.78, 0.0, 1.52), (0.26, 0.064, 0.064),
                 rot_euler=(0.0, math.radians(-38 if sx_nb < 0 else 38), 0.0), mat_idx=1, bevel=0.006, xform=nb_xf)
     # Crossbars & recessed keyaki outer frame framing the 1.02m x 0.76m Post-it pinboard (Z = 0.74..1.50)
     add_box(bm_nb, (0.0, 0.0, 0.62), (1.16, 0.076, 0.072), mat_idx=1, bevel=0.008, xform=nb_xf)
     add_box(bm_nb, (0.0, 0.0, 1.62), (1.36, 0.088, 0.084), mat_idx=1, bevel=0.009, xform=nb_xf)
-    # Solid cedar backing panel strictly behind Noticeboard_Canvas (canvas sits at y = -0.028, backing front face at y = -0.003)
-    add_box(bm_nb, (0.0, 0.014, 1.12), (1.03, 0.034, 0.77), mat_idx=0, bevel=0.004, xform=nb_xf)
-    # Non-overlapping Keyaki inner frame rails (vertical stiles butt strictly between top & bottom rails!)
-    add_box(bm_nb, (0.0, -0.022, 1.535), (1.14, 0.054, 0.054), mat_idx=1, bevel=0.007, xform=nb_xf)
-    add_box(bm_nb, (0.0, -0.022, 0.705), (1.14, 0.054, 0.054), mat_idx=1, bevel=0.007, xform=nb_xf)
+    # Solid cedar backing panel strictly behind Noticeboard_Canvas ([-0.003..+0.023], clear of rails & knee braces)
+    add_box(bm_nb, (0.0, 0.010, 1.12), (1.03, 0.026, 0.77), mat_idx=0, bevel=0.004, xform=nb_xf)
+    # Non-overlapping Keyaki inner frame rails recessed inside corner posts ([-0.047..+0.003] vs posts [-0.056..+0.056])
+    add_box(bm_nb, (0.0, -0.022, 1.535), (1.14, 0.050, 0.054), mat_idx=1, bevel=0.007, xform=nb_xf)
+    add_box(bm_nb, (0.0, -0.022, 0.705), (1.14, 0.050, 0.054), mat_idx=1, bevel=0.007, xform=nb_xf)
     for sx_fr in (-0.542, 0.542):
-        add_box(bm_nb, (sx_fr, -0.022, 1.12), (0.054, 0.050, 0.772), mat_idx=1, bevel=0.007, xform=nb_xf)
-    # Brass corner reinforcement brackets seated firmly onto the wooden rails
+        add_box(bm_nb, (sx_fr, -0.022, 1.12), (0.054, 0.042, 0.772), mat_idx=1, bevel=0.007, xform=nb_xf)
+    # Brass corner reinforcement brackets seated firmly onto rails & proud of posts ([-0.061..-0.045])
     for sx_br in (-0.542, 0.542):
         for sz_br in (0.705, 1.535):
-            add_box(bm_nb, (sx_br, -0.051, sz_br), (0.068, 0.012, 0.068), mat_idx=5, bevel=0.003, xform=nb_xf)
+            add_box(bm_nb, (sx_br, -0.053, sz_br), (0.068, 0.016, 0.068), mat_idx=5, bevel=0.003, xform=nb_xf)
     # Bottom Post-it tray ledge holding a mini yellow sticky-note pad & brass pushpin dish
     add_box(bm_nb, (0.0, -0.084, 0.678), (1.04, 0.105, 0.026), mat_idx=1, bevel=0.005, xform=nb_xf)
     add_box(bm_nb, (-0.34, -0.086, 0.702), (0.11, 0.095, 0.026), rot_euler=(0, 0, math.radians(8)), mat_idx=7, bevel=0.003, xform=nb_xf)

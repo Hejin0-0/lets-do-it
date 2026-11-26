@@ -941,7 +941,7 @@ def add_aaa_closed_book(bm, uv_layer, xf, w=0.26, h=0.34, thick=0.056,
                 mat_strap, xform=xf, uv_center_patch=True)
         _uv_box(bm, uv_layer, (hw + 0.0075, 0.0, ht), (strap_t, strap_w - 0.003, thick - 0.004),
                 mat_strap, xform=xf, uv_center_patch=True)
-        _uv_box(bm, uv_layer, (hw * 0.48, 0.0, thick + 0.0018), (hw * 1.08, strap_w, strap_t),
+        _uv_box(bm, uv_layer, (hw * 0.495, 0.0, thick + 0.0018), (hw * 1.11, strap_w, strap_t),
                 mat_strap, xform=xf, uv_center_patch=True)
         # Brass hinge keeper bar on fore-edge of strap (seated cleanly into strap top)
         _uv_box(bm, uv_layer, (hw - 0.008, 0.0, thick + 0.0058), (0.012, strap_w + 0.008, 0.0055),
@@ -950,22 +950,22 @@ def add_aaa_closed_book(bm, uv_layer, xf, w=0.26, h=0.34, thick=0.056,
         # Raised Sculpted 3D Ornate Quatrefoil / Circular Brass Medallion Clasp on Front Cover!
         med_x = -0.008
         med_z = thick + 0.0068
-        # Base circular brass backplate + stepped inner ring
+        # Base circular brass backplate + stepped inner ring (every tier >= 2.2mm clear so zero coplanar z-fighting)
         _uv_cyl(bm, uv_layer, (med_x, 0.0, med_z), 0.036, 0.033, 0.0065, mat_brass, segs=18, xform=xf)
-        _uv_cyl(bm, uv_layer, (med_x, 0.0, med_z + 0.0055), 0.022, 0.019, 0.0055, mat_brass, segs=16, xform=xf)
+        _uv_cyl(bm, uv_layer, (med_x, 0.0, med_z + 0.0064), 0.022, 0.019, 0.0056, mat_brass, segs=16, xform=xf)
         # 4 cardinal filigree petal bosses around medallion perimeter
         for k_lobe in range(4):
             a = k_lobe * math.pi * 0.5
             lx_b = med_x + 0.032 * math.cos(a)
             ly_b = 0.032 * math.sin(a)
-            _uv_cyl(bm, uv_layer, (lx_b, ly_b, med_z + 0.0015), 0.011, 0.008, 0.0055, mat_brass, segs=10, xform=xf)
+            _uv_cyl(bm, uv_layer, (lx_b, ly_b, med_z + 0.0024), 0.011, 0.008, 0.0064, mat_brass, segs=10, xform=xf)
         # 4 diagonal micro-rivets
         for k_riv in range(4):
             a = k_riv * math.pi * 0.5 + math.pi * 0.25
-            _uv_cyl(bm, uv_layer, (med_x + 0.026 * math.cos(a), 0.026 * math.sin(a), med_z + 0.0055),
-                    0.004, 0.003, 0.004, mat_brass, segs=8, xform=xf)
+            _uv_cyl(bm, uv_layer, (med_x + 0.026 * math.cos(a), 0.026 * math.sin(a), med_z + 0.0046),
+                    0.004, 0.003, 0.0044, mat_brass, segs=8, xform=xf)
         # Central raised turquoise cabochon gem nestled in brass bezel!
-        _uv_cyl(bm, uv_layer, (med_x, 0.0, med_z + 0.0098), 0.012, 0.008, 0.0055, mat_cover, segs=12, xform=xf)
+        _uv_cyl(bm, uv_layer, (med_x, 0.0, med_z + 0.0108), 0.012, 0.008, 0.0056, mat_cover, segs=12, xform=xf)
 
     # 5. OPTIONAL TWIN KNOTTED RAWHIDE SPINE CORDS (Image 1 Turquoise & Dark Clasped Books!)
     if cord_ties:
