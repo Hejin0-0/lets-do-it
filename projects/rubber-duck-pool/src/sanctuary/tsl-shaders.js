@@ -134,8 +134,8 @@ const voronoiRidge = Fn(([x, t]) => {
   const f = fract(x);
   const f1 = float(8.0).toVar();
   const f2 = float(8.0).toVar();
-  Loop({ start: -1, end: 2 }, ({ i: j }) => {
-    Loop({ start: -1, end: 2 }, ({ i }) => {
+  Loop({ start: -1, end: 2, name: 'j' }, ({ j }) => {
+    Loop({ start: -1, end: 2, name: 'i' }, ({ i }) => {
       const g = vec2(float(i), float(j));
       const o0 = hash22(n.add(g));
       const o = float(0.5).add(sin(t.mul(0.85).add(o0.mul(6.2831))).mul(0.44));
@@ -406,7 +406,7 @@ const fbm3 = Fn(([pIn]) => {
   const p = pIn.toVar();
   const s = float(0.0).toVar();
   const a = float(0.55).toVar();
-  Loop(3, () => {
+  Loop({ start: 0, end: 3, name: 'oct' }, () => {
     s.addAssign(a.mul(gn3(p)));
     p.assign(p.mul(2.08).add(vec3(13.7, -5.1, 9.2)));
     a.mulAssign(0.48);
@@ -505,7 +505,7 @@ export function createProceduralFireNodeMaterial() {
         const plumeR = mix(0.28, 0.10, pow(clamp(hScaled, 0.0, 1.0), 0.74)).mul(puff);
         const field = exp(dot(xz, xz).negate().div(max(plumeR.mul(plumeR), 0.001))).mul(0.88).toVar();
 
-        Loop(6, ({ i: k }) => {
+        Loop({ start: 0, end: 6, name: 'k' }, ({ k }) => {
           const fk = float(k);
           const ang = fk.mul(1.0472).add(0.35).add(sin(uTime.mul(3.1).add(fk.mul(2.3))).mul(0.26));
           const rad = mix(0.24, 0.085, pow(clamp(hScaled, 0.0, 1.0), 0.68));
@@ -567,8 +567,8 @@ export function createProceduralFireNodeMaterial() {
     const accum = vec3(0.0).toVar();
     const transmittance = float(1.0).toVar();
 
-    Loop(24, ({ i }) => {
-      If(int(i).greaterThanEqual(stepsI).or(transmittance.lessThan(0.02)), () => {
+    Loop({ start: 0, end: 24, name: 'stepIdx' }, ({ stepIdx }) => {
+      If(int(stepIdx).greaterThanEqual(stepsI).or(transmittance.lessThan(0.02)), () => {
         Break();
       });
       const p = ro.add(rd.mul(t));
