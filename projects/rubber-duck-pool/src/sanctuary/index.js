@@ -76,7 +76,7 @@ import { createLogbook } from '../pool/logbook.js';
 import { daylight } from '../pool/daylight.js';
 import { DESIGNS } from '../pool/ducks.js';
 import { createDiegeticBook3D } from './book.js';
-import { createNoticeboardLog, createDiegeticNoticeboard3D } from './noticeboard.js';
+import { createNoticeboardLog, createDiegeticNoticeboard3D, createToastPresenter } from './noticeboard.js';
 import {
   createSanctuaryLoop,
   classifyRoastTier,
@@ -265,7 +265,6 @@ const WEARABLE_HAT_IDS = ['party', 'tophat', 'crown', 'shades', 'bowtie', 'flowe
 const UNEXPECTED_SHOWCASE_IDS = ['14-terrarium', '15-citrus', '16-cloud', '18-ramen', '20-radio', '21-magnet', '22-snow-globe', '23-mosaic'];
 
 const toastEl = document.getElementById('sanctuary-toast');
-let toastTimer = null;
 const noticeboardLog = createNoticeboardLog({
   maxNotes: 12,
   seed: 1968,
@@ -284,7 +283,7 @@ function inferBoardCategory(msg) {
   const s = String(msg || '');
   if (s.includes('♥') || s.includes('단짝') || s.includes('Pal') || s.includes('親友')) return 'bond';
   if (s.includes('🏆') || s.includes('우승') || s.includes('Winner') || s.includes('優勝')) return 'race';
-  if (s.includes('⭐') || s.includes('의뢰') || s.includes('Request') || s.includes('依頼') || s.includes('해금') || s.includes('🔓') || s.includes('🔥')) return 'award';
+  if (s.includes('⭐') || s.includes('의뢰') || s.includes('Request') || s.includes('依頼') || s.includes('해금') || s.includes('🔓') || s.includes('🔥') || s.includes('⏱️')) return 'award';
   if (s.includes('✨') || s.includes('도착') || s.includes('손님') || s.includes('visitor') || s.includes('来客')) return 'arrival';
   if (s.includes('🏮') || s.includes('🦆') || s.includes('⛲') || s.includes('🥚') || s.includes('🎸')) return 'spectacle';
   if (s.includes('♨️') || s.includes('🍊') || s.includes('🦪') || s.includes('🌀') || s.includes('🐟') || s.includes('📸')) return 'ecology';
@@ -311,15 +310,13 @@ function pinBoardEvent(msg, { category = null, status = null, dedupeKey = null }
   return note;
 }
 
+const toastPresenter = createToastPresenter({
+  element: toastEl,
+  onPin: (msg, opts) => pinBoardEvent(msg, opts),
+});
+
 function showToast(msg, durationMs = 3200, boardOpts = null) {
-  if (boardOpts !== false) {
-    pinBoardEvent(msg, boardOpts || {});
-  }
-  if (!toastEl || photoMode || (!focusMode && !followedDuck)) return;
-  toastEl.textContent = msg;
-  toastEl.classList.remove('hidden');
-  if (toastTimer) clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastEl.classList.add('hidden'), durationMs);
+  toastPresenter.show(msg, durationMs, { photoMode, boardOpts });
 }
 
 function showWhisper(msg, _durationMs = 5200, boardOpts = null) {

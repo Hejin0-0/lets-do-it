@@ -98,3 +98,78 @@ test('chunk_04_stations.glb includes the clickable coastal pier deck, lantern, a
   assert.equal(stations.bytes, buf.length, 'manifest stations byte size must match chunk_04_stations.glb');
   assert.equal(stations.objectCount, gltf.nodes.length, 'manifest stations objectCount must match GLB node count');
 });
+
+test('noticeboard keeps unlock award notes when repeated slide race notes arrive', async () => {
+  const { createNoticeboardLog } = await import('../src/sanctuary/noticeboard.js');
+  const log = createNoticeboardLog({ maxNotes: 12, seed: 1968 });
+
+  const unlockNote = log.pin({
+    text: '🔓 Secret found! "Midnight Radio Roast" · Golden S\'more Duck came to the sanctuary pool.',
+    category: 'award',
+    status: 'done',
+    timeLabel: '18:05',
+  });
+
+  for (let i = 1; i <= 20; i++) {
+    log.pin({
+      text: `🏆 Copper Slide Race Winner: Duck #${i} (${(1.8 + i * 0.1).toFixed(1)}s · +8🐚)`,
+      category: 'race',
+      status: 'done',
+      timeLabel: `18:${String(5 + i).padStart(2, '0')}`,
+    });
+  }
+
+  const state = log.getState();
+  assert.ok(
+    state.notes.some((n) => n.id === unlockNote.id),
+    'unlock award note must remain pinned on the noticeboard after repeated slide races'
+  );
+  const raceNotes = state.notes.filter((n) => n.category === 'race');
+  assert.ok(raceNotes.length <= 2, `race notes should not flood the board, got ${raceNotes.length}`);
+});
+
+test('overview toasts display timer completion notifications in default view and hide in photo mode', async () => {
+  const { createToastPresenter } = await import('../src/sanctuary/noticeboard.js');
+  const classes = new Set(['hidden']);
+  const toastEl = {
+    textContent: '',
+    classList: {
+      add: (c) => classes.add(c),
+      remove: (c) => classes.delete(c),
+      contains: (c) => classes.has(c),
+    },
+  };
+  let scheduled = null;
+  let cleared = 0;
+  const pinned = [];
+  const toast = createToastPresenter({
+    element: toastEl,
+    onPin: (msg, opts) => pinned.push({ msg, opts }),
+    setTimer: (fn, ms) => {
+      scheduled = { fn, ms };
+      return scheduled;
+    },
+    clearTimer: () => {
+      cleared += 1;
+    },
+  });
+
+  const shown = toast.show('⏱️ Focus session done! +10🐚 & "Classic Duck" arrived!', 4600, {
+    photoMode: false,
+    focusMode: null,
+    followedDuck: null,
+  });
+  assert.equal(shown, true, 'toast must display in default overview (focusMode=null, followedDuck=null)');
+  assert.equal(toastEl.classList.contains('hidden'), false);
+  assert.match(toastEl.textContent, /Focus session done/);
+  assert.equal(pinned.length, 1);
+  assert.equal(scheduled.ms, 4600);
+
+  scheduled.fn();
+  assert.equal(toastEl.classList.contains('hidden'), true, 'toast should hide after its duration elapses');
+
+  const hiddenInPhoto = toast.show('📸 Sanctuary postcard saved!', 3200, { photoMode: true });
+  assert.equal(hiddenInPhoto, false, 'toast must stay hidden during zero-HUD photo mode');
+  assert.equal(toastEl.classList.contains('hidden'), true);
+  assert.equal(cleared, 0);
+});

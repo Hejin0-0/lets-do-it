@@ -103,8 +103,9 @@ export function createNoticeboardLog({ maxNotes = 12, seed = 1968, store = null,
     if (!clean) return null;
     totalPinned += 1;
 
+    const effectiveKey = dedupeKey || (category === 'race' ? 'race_latest' : null);
     const matchIdx = notes.findIndex((n, idx) =>
-      idx < 3 && ((dedupeKey && n.dedupeKey === dedupeKey) || n.text === clean)
+      (effectiveKey && n.dedupeKey === effectiveKey) || (idx < 3 && n.text === clean)
     );
     if (matchIdx >= 0) {
       const existing = notes[matchIdx];
@@ -121,9 +122,22 @@ export function createNoticeboardLog({ maxNotes = 12, seed = 1968, store = null,
       return existing;
     }
 
-    const created = makeNote({ text: clean, category, status, timeLabel, dedupeKey, read: false });
+    if (notes.length >= maxNotes && category !== 'award' && notes.every((n) => n.category === 'award')) {
+      return null;
+    }
+
+    const created = makeNote({ text: clean, category, status, timeLabel, dedupeKey: effectiveKey, read: false });
     notes.unshift(created);
-    if (notes.length > maxNotes) notes.length = maxNotes;
+    while (notes.length > maxNotes) {
+      let evictIdx = -1;
+      for (let i = notes.length - 1; i >= 0; i--) {
+        if (notes[i].category !== 'award') {
+          evictIdx = i;
+          break;
+        }
+      }
+      notes.splice(evictIdx >= 0 ? evictIdx : notes.length - 1, 1);
+    }
     notify();
     return created;
   }
@@ -170,6 +184,27 @@ export function createNoticeboardLog({ maxNotes = 12, seed = 1968, store = null,
   }
 
   return { pin, markAllRead, removeNote, clearNotes, getState, onChange };
+}
+
+export function createToastPresenter({ element, onPin = null, setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
+  let timer = null;
+
+  function show(msg, durationMs = 3200, { photoMode = false, boardOpts = null } = {}) {
+    if (boardOpts !== false && onPin) {
+      onPin(msg, boardOpts || {});
+    }
+    if (!element || photoMode) return false;
+    element.textContent = msg;
+    element.classList.remove('hidden');
+    if (timer) clearTimer(timer);
+    timer = setTimer(() => {
+      element.classList.add('hidden');
+      timer = null;
+    }, durationMs);
+    return true;
+  }
+
+  return { show };
 }
 
 function getSlotRect(idx) {
