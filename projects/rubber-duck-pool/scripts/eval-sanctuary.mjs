@@ -437,7 +437,7 @@ async function main() {
     await new Promise((r) => setTimeout(r, 420));
     const shotStarlightLanterns = await cdp.screenshot(path.join(opts.outDir, 'eval_14_starlight_aurora_lanterns.png'));
 
-    await cdp.evalJs('window.__sanctuary.setTimeHour(18.0, "manual"); window.__sanctuary.infuseMineral("sakura"); window.__sanctuary.setPhotoFilter("ghibli");');
+    await cdp.evalJs('window.__sanctuary.setTimeHour(18.0, "manual"); window.__sanctuary.infuseMineral("sakura"); window.__sanctuary.setPhotoFilter("sunlit");');
     const geyserRes = await cdp.evalJs('window.__sanctuary.triggerGeyser(2.2, -1.6)');
     await new Promise((r) => setTimeout(r, 340));
     const shotSakuraGeyserTower = await cdp.screenshot(path.join(opts.outDir, 'eval_15_sakura_geyser_tower.png'));

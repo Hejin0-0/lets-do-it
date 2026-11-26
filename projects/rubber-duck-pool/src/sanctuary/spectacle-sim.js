@@ -2,8 +2,8 @@ import { DESIGNS } from '../pool/ducks.js';
 
 export const PHOTO_FILTERS = Object.freeze([
   { id: 'original',    saturation: 1.05, warmth:  0.00, vignette: 0.16, contrast: 1.00, tint: [1.00, 1.00, 1.00] },
-  { id: 'ghibli',      saturation: 1.24, warmth:  0.12, vignette: 0.19, contrast: 1.04, tint: [1.05, 1.03, 0.96] },
-  { id: 'fuji',        saturation: 1.14, warmth: -0.04, vignette: 0.22, contrast: 1.05, tint: [0.97, 1.04, 1.02] },
+  { id: 'sunlit',      saturation: 1.24, warmth:  0.12, vignette: 0.19, contrast: 1.04, tint: [1.05, 1.03, 0.96] },
+  { id: 'jade',        saturation: 1.14, warmth: -0.04, vignette: 0.22, contrast: 1.05, tint: [0.97, 1.04, 1.02] },
   { id: 'neon',        saturation: 1.32, warmth: -0.14, vignette: 0.26, contrast: 1.09, tint: [0.92, 1.05, 1.16] },
   { id: 'archive1968', saturation: 0.74, warmth:  0.24, vignette: 0.32, contrast: 1.04, tint: [1.11, 1.01, 0.85] },
 ]);

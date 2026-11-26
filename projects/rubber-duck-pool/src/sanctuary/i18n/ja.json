@@ -88,13 +88,13 @@
   },
   "filter": {
     "original": "標準",
-    "ghibli": "ジブリ",
-    "fuji": "富士",
+    "sunlit": "陽だまり",
+    "jade": "翡翠",
     "neon": "ネオン",
     "archive1968": "1968"
   },
   "polaroid": {
-    "saveCard": "💾 チェキ保存",
+    "saveCard": "💾 記念カード保存",
     "saveClean": "🖼️ 元画像保存",
     "close": "✕ 閉じる",
     "title": "SUANBO HYDRO SANCTUARY"

@@ -276,11 +276,11 @@ export function createDiegeticNoticeboard3D({
   boardRoot = null,
   log,
   getStrings = () => ({
-    header: '수안보 온천 방명록 · 掲示板',
-    empty: '아직 붙은 포스트잇이 없습니다.\n오리들이 놀기 시작하면 메모가 붙어요!',
-    doneStamp: '완료 ✓',
+    header: 'SUANBO GUESTBOOK BOARD',
+    empty: 'No notes pinned yet.\nEvents will stick here as ducks play!',
+    doneStamp: 'DONE ✓',
     newBadge: 'NEW',
-    countFmt: (n) => `메모 ${n}장`,
+    countFmt: (n) => `${n} notes`,
   }),
 } = {}) {
   const cv = document.createElement('canvas');

@@ -4,6 +4,8 @@ import ko from '../src/sanctuary/i18n/ko.json' with { type: 'json' };
 import en from '../src/sanctuary/i18n/en.json' with { type: 'json' };
 import ja from '../src/sanctuary/i18n/ja.json' with { type: 'json' };
 import { SUPPORTED_LANGS, LANG_KEY, translate, createI18n } from '../src/sanctuary/i18n.js';
+import { PHOTO_FILTERS } from '../src/sanctuary/spectacle-sim.js';
+import { composePolaroidDataUrl } from '../src/sanctuary/polaroid.js';
 
 function flattenKeys(obj, prefix = '') {
   const out = [];
@@ -64,4 +66,66 @@ test('i18n interpolates variables, persists language choice, and notifies subscr
   const reloaded = createI18n('ko', store);
   assert.equal(reloaded.getLang(), 'en');
   assert.equal(reloaded.t('missing.key.xyz'), 'missing.key.xyz');
+});
+
+test('visible UI strings, photo filter ids, and stamped postcard text avoid third-party brand names', () => {
+  const forbidden = /ghibli|fuji|polaroid|post-it|instax|지브리|후지|폴라로이드|포스트잇|ジブリ|富士|チェキ/i;
+
+  for (const f of PHOTO_FILTERS) {
+    assert.doesNotMatch(f.id, forbidden, `filter id "${f.id}" must not use a third-party brand name`);
+    for (const lang of SUPPORTED_LANGS) {
+      const label = translate(lang, `filter.${f.id}`);
+      assert.notEqual(label, `filter.${f.id}`, `missing translation for ${lang}:filter.${f.id}`);
+      assert.doesNotMatch(label, forbidden, `${lang}:filter.${f.id} ("${label}") must not use a third-party brand name`);
+    }
+  }
+
+  for (const key of flattenKeys(en)) {
+    for (const lang of SUPPORTED_LANGS) {
+      const val = translate(lang, key);
+      assert.doesNotMatch(val, forbidden, `${lang}:${key} ("${val}") must not contain third-party brand names`);
+    }
+  }
+
+  const stampedTexts = [];
+  const prevDoc = globalThis.document;
+  globalThis.document = {
+    createElement: () => ({
+      width: 0,
+      height: 0,
+      getContext: () => ({
+        fillStyle: '',
+        strokeStyle: '',
+        lineWidth: 1,
+        font: '',
+        textAlign: 'left',
+        fillRect: () => {},
+        strokeRect: () => {},
+        createRadialGradient: () => ({ addColorStop: () => {} }),
+        drawImage: () => {},
+        save: () => {},
+        restore: () => {},
+        translate: () => {},
+        rotate: () => {},
+        fillText: (text) => stampedTexts.push(String(text)),
+      }),
+      toDataURL: () => 'data:image/png;base64,TEST',
+    }),
+  };
+  try {
+    composePolaroidDataUrl(null);
+    for (const f of PHOTO_FILTERS) {
+      for (const lang of SUPPORTED_LANGS) {
+        composePolaroidDataUrl(null, { filterLabel: translate(lang, `filter.${f.id}`) });
+      }
+    }
+  } finally {
+    if (prevDoc === undefined) delete globalThis.document;
+    else globalThis.document = prevDoc;
+  }
+
+  assert.ok(stampedTexts.length > 0);
+  for (const text of stampedTexts) {
+    assert.doesNotMatch(text, forbidden, `saved postcard stamped text "${text}" must not contain third-party brand names`);
+  }
 });

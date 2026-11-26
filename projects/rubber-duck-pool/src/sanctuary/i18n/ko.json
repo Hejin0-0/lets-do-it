@@ -88,13 +88,13 @@
   },
   "filter": {
     "original": "원본",
-    "ghibli": "지브리",
-    "fuji": "후지",
+    "sunlit": "햇살",
+    "jade": "비취",
     "neon": "네온",
     "archive1968": "1968"
   },
   "polaroid": {
-    "saveCard": "💾 폴라로이드 저장",
+    "saveCard": "💾 엽서 카드 저장",
     "saveClean": "🖼️ 원본 저장",
     "close": "✕ 닫기",
     "title": "SUANBO HYDRO SANCTUARY"
@@ -191,7 +191,7 @@
     "library": "🏯 일본풍 온천 서재 · 클릭해 안으로 들어가기",
     "book": "📖 러버덕 조사 도감 · 클릭해 들여다보기",
     "ledger": "📘 성소 관리 수첩 · 클릭해 펼치기",
-    "noticeboard": "📌 집 앞 방명록 게시판 · 클릭해 포스트잇 보기",
+    "noticeboard": "📌 집 앞 방명록 게시판 · 클릭해 메모 보기",
     "radio": "📻 빈티지 라디오 · 클릭해 온천 사운드 ON/OFF",
     "campfire": "🔥 이로리 화로구이 · 클릭해 직접 굽기",
     "skewerStand": "🍢 꼬치 대 · 클릭해 새 대나무 꼬치 집기",
@@ -415,11 +415,11 @@
   },
   "noticeboard": {
     "header": "수안보 온천 방명록 · 掲示板",
-    "empty": "아직 붙은 포스트잇이 없습니다.\n오리들이 놀기 시작하면 메모가 붙어요!",
+    "empty": "아직 붙은 메모가 없습니다.\n오리들이 놀기 시작하면 메모가 붙어요!",
     "doneStamp": "완료 ✓",
     "newBadge": "새 메모",
     "count": "메모 {count}장",
-    "clearBtn": "🧹 포스트잇 비우기",
+    "clearBtn": "🧹 메모 비우기",
     "peelBtn": "🗒️ 선택 메모 떼기",
     "welcome1": "♨️ 수안보 온천 개장 · 수온 37.6°C · 오리들이 자유롭게 유영 중",
     "welcome2": "📘 책상 왼쪽 청록 수첩: 환경·연출 조작 · 오른쪽 도감: 오리 기록"

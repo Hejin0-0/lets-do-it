@@ -88,13 +88,13 @@
   },
   "filter": {
     "original": "Original",
-    "ghibli": "Ghibli",
-    "fuji": "Fuji",
+    "sunlit": "Sunlit",
+    "jade": "Jade",
     "neon": "Neon",
     "archive1968": "1968"
   },
   "polaroid": {
-    "saveCard": "💾 Save Polaroid",
+    "saveCard": "💾 Save Keepsake Card",
     "saveClean": "🖼️ Clean PNG",
     "close": "✕ Close",
     "title": "SUANBO HYDRO SANCTUARY"
@@ -191,7 +191,7 @@
     "library": "🏯 Onsen Library · Click to step inside",
     "book": "📖 Rubber Duck Field Guide · Click to look closer",
     "ledger": "📘 Sanctuary Control Ledger · Click to open",
-    "noticeboard": "📌 Housefront Guestbook Board · Click to read Post-its",
+    "noticeboard": "📌 Housefront Guestbook Board · Click to read pinned notes",
     "radio": "📻 Vintage Radio · Click to toggle the onsen sounds",
     "campfire": "🔥 Irori Hearth · Click to roast",
     "skewerStand": "🍢 Skewer Stand · Click to pick up a fresh bamboo skewer",
@@ -415,7 +415,7 @@
   },
   "noticeboard": {
     "header": "SUANBO GUESTBOOK BOARD",
-    "empty": "No Post-it notes pinned yet.\nEvents will stick here as ducks play!",
+    "empty": "No notes pinned yet.\nEvents will stick here as ducks play!",
     "doneStamp": "DONE ✓",
     "newBadge": "NEW",
     "count": "{count} notes",

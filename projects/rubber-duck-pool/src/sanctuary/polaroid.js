@@ -4,7 +4,7 @@ export function composePolaroidDataUrl(sourceCanvas, {
   framedCount = 0,
   tags = [],
   tempC = 38.4,
-  filterLabel = 'GHIBLI FILM',
+  filterLabel = 'SUNLIT FILM',
   timeLabel = '18:12',
   title = 'SUANBO HYDRO SANCTUARY',
   hashtag = '#RubberDuckPool · #WebGPU',
@@ -17,7 +17,6 @@ export function composePolaroidDataUrl(sourceCanvas, {
   const ctx = out.getContext('2d');
   if (!ctx) return null;
 
-  // Warm cold-press Instax/Polaroid cardstock background
   ctx.fillStyle = '#fbf4e4';
   ctx.fillRect(0, 0, W, H);
 

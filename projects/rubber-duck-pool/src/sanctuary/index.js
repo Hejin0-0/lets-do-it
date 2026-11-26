@@ -3033,7 +3033,8 @@ const polaroidModalEl = document.getElementById('polaroid-modal');
 const polaroidImgEl = document.getElementById('polaroid-preview-img');
 
 function setPhotoFilter(filterId = 'original') {
-  const spec = PHOTO_FILTERS.find((f) => f.id === filterId) || PHOTO_FILTERS[0];
+  const resolvedId = filterId === 'ghibli' ? 'sunlit' : filterId === 'fuji' ? 'jade' : filterId;
+  const spec = PHOTO_FILTERS.find((f) => f.id === resolvedId) || PHOTO_FILTERS[0];
   activePhotoFilter = spec.id;
   uFilterTint.value.setRGB(spec.tint[0], spec.tint[1], spec.tint[2], THREE.LinearSRGBColorSpace);
   uFilterSat.value = spec.saturation;
@@ -3225,7 +3226,7 @@ document.getElementById('btn-polaroid-save')?.addEventListener('click', () => {
   if (!lastPolaroidCardUrl) return;
   const a = document.createElement('a');
   a.href = lastPolaroidCardUrl;
-  a.download = `rubber-duck-polaroid-${Math.round(simHour * 10)}.png`;
+  a.download = `rubber-duck-postcard-${Math.round(simHour * 10)}.png`;
   a.click();
 });
 document.getElementById('btn-polaroid-clean')?.addEventListener('click', () => {
