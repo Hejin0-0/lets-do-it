@@ -3036,8 +3036,7 @@ const polaroidModalEl = document.getElementById('polaroid-modal');
 const polaroidImgEl = document.getElementById('polaroid-preview-img');
 
 function setPhotoFilter(filterId = 'original') {
-  const resolvedId = filterId === 'ghibli' ? 'sunlit' : filterId === 'fuji' ? 'jade' : filterId;
-  const spec = PHOTO_FILTERS.find((f) => f.id === resolvedId) || PHOTO_FILTERS[0];
+  const spec = PHOTO_FILTERS.find((f) => f.id === filterId) || PHOTO_FILTERS[0];
   activePhotoFilter = spec.id;
   uFilterTint.value.setRGB(spec.tint[0], spec.tint[1], spec.tint[2], THREE.LinearSRGBColorSpace);
   uFilterSat.value = spec.saturation;
@@ -4452,7 +4451,7 @@ function animate(now) {
     if (reelWrap) reelWrap.classList.toggle('sweet-spot', Boolean(liveFish.inSweetSpot));
   }
 
-  // Spirit City Focus Pomodoro tick
+  // Focus timer tick
   const pomoTick = sanctuaryGraph.tickFocusTimer(dt, duckRoots.map((d) => d.designId).filter(Boolean));
   if (pomoTick.completed) {
     handlePomodoroComplete(pomoTick);

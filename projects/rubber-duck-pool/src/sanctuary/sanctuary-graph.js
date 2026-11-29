@@ -1,7 +1,7 @@
-// Hydro Sanctuary Loop + Graph Engine (v2 — Steam Release Systems):
-// Connects Placid Plastic Duck arrival/renaming/ARG triggers, WEBFISHING-grade 4-bait
-// tactile reeling + 12-species rarity/size records, Campfire 4-chord Harmony Progressions,
-// Sea-Glass Shell cozy economy, Spirit City Pomodoro Focus Companion, and Onsen 1968 Terminal
+// Hydro Sanctuary Loop + Graph Engine:
+// Connects timed duck arrivals, duck renaming and secret callsigns, 4-bait tactile
+// reeling and 12-species fishing records, campfire 4-chord harmony progressions,
+// sea-glass shell economy, focus session timer, and the 1968 radio terminal
 // into one deterministic persistent progression graph.
 // Zero Math.random / Date.now for testability & scripts/check.mjs seeded-sim compliance.
 
@@ -492,7 +492,7 @@ export function createSanctuaryGraph({ store = null, seed = 8842 } = {}) {
     return { progress: Math.min(1, state.arrivalElapsed / ARRIVAL_INTERVAL_SEC), arrived: null };
   }
 
-  // ---- 4. WEBFISHING-Grade 4-Bait Tactile Reeling + 12-Species Fishing Loop ----
+  // 4-bait tactile reeling and 12-species coastal fishing loop
   function rollHookedSpecies(baitId, mineralBoost = 0) {
     const bait = FISHING_BAITS.find((b) => b.id === baitId) || FISHING_BAITS[0];
     const r = Math.min(0.999, rng() + bait.rarityBoost * 0.52 + Math.max(0, mineralBoost) * 0.35);
@@ -956,7 +956,7 @@ export function createSanctuaryGraph({ store = null, seed = 8842 } = {}) {
     return { ok: true, item, shells: state.shells };
   }
 
-  // ---- 8. Spirit City Desk Companion Focus Pomodoro Timer ----
+  // Focus session timer
   function startFocusTimer(minutes = 25) {
     const secs = Math.max(60, Math.round(minutes) * 60);
     pomodoro.durationSec = secs;

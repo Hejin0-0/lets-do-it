@@ -1097,7 +1097,7 @@ def audit_book_bmesh(bm, label="UI_Prop_CollectionBook"):
 
 # ---------------------------------------------------------------------------
 # 6. DIEGETIC 3D INTERACTIVE BOOK RIG (DYNAMIC PAGES, 4-KEY MORPH FLIP LEAF,
-#    PHYSICAL 3D POST-IT + MASKING TAPE, AND 4 CLICKABLE 3D EDGE TABS)
+#    PHYSICAL 3D STICKY NOTE + MASKING TAPE, AND 4 CLICKABLE 3D EDGE TABS)
 # ---------------------------------------------------------------------------
 
 def _link_local_mesh_obj(name, bm, mats, xf, col_name, smooth=True):
@@ -1127,7 +1127,7 @@ def build_diegetic_book_objects(xf, mats, col_name, spread_w=0.66, book_h=0.43):
       - Book_Page_Left / Book_Page_Right : curved gull-wing CanvasTexture reading surfaces
       - Book_FlipLeaf                    : 4-Shape-Key morph-target page-turn leaf (Turn_25..Turn_100)
       - Book_Prop_PostIt                 : curved 3D sticky note with gently lifted bottom corner
-      - Book_Prop_MaskingTape            : semi-translucent horizontal masking tape holding Post-it
+      - Book_Prop_MaskingTape            : semi-translucent horizontal masking tape holding the sticky note
       - Book_Tab_0 .. Book_Tab_3         : 4 physical protruding 3D bookmark tabs on the right edge
     """
     hw = spread_w * 0.5
@@ -1273,7 +1273,7 @@ def build_diegetic_book_objects(xf, mats, col_name, spread_w=0.66, book_h=0.43):
                     sk.data[idx].co = eval_flip_vertex(i / nx_f, v, t_val, is_bot)
     out_objs.append(flip_obj)
 
-    # 3. LAYER 3 PHYSICAL 3D STICKY POST-IT NOTE (`Book_Prop_PostIt`) + MASKING TAPE (`Book_Prop_MaskingTape`)
+    # 3. LAYER 3 PHYSICAL 3D STICKY NOTE (`Book_Prop_PostIt`) + MASKING TAPE (`Book_Prop_MaskingTape`)
     #    Positioned on right page (matching reference: s in [0.60..0.93], v in [0.22..0.46], rotated -4 deg!)
     p_cs, p_cv = 0.765, 0.345
     p_hs, p_hv = 0.165, 0.118
@@ -1309,7 +1309,7 @@ def build_diegetic_book_objects(xf, mats, col_name, spread_w=0.66, book_h=0.43):
     _uv_thick_sheet(bm_pi, uv_pi, pt_g, pb_g, puv_g, mat_top=0, mat_edge=0, mat_bot=0)
     out_objs.append(_link_local_mesh_obj("Book_Prop_PostIt", bm_pi, mats["book_postit"], xf, col_name, smooth=True))
 
-    # Translucent horizontal masking tape strip securing the top center edge of the Post-it!
+    # Translucent horizontal masking tape strip securing the top center edge of the sticky note
     bm_tp = bmesh.new()
     uv_tp = bm_tp.loops.layers.uv.verify()
     tnx, tny = 4, 2

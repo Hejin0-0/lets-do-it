@@ -15,7 +15,7 @@ function memoryStore() {
   };
 }
 
-test('duck renaming persists and triggers Placid Plastic Duck style ARG unlocks', () => {
+test('duck renaming persists and triggers secret callsign unlocks', () => {
   const store = memoryStore();
   const g = createSanctuaryGraph({ store, seed: 101 });
 

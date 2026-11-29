@@ -42,7 +42,7 @@ function extractIndexFunction(fnName) {
   return src.slice(start, end);
 }
 
-test('createNoticeboardLog deterministically pins, deduplicates, caps, marks read, and removes Post-it event notes', async () => {
+test('createNoticeboardLog deterministically pins, deduplicates, caps, marks read, and removes sticky event notes', async () => {
   const { createNoticeboardLog, hitTestNoticeboardUv } = await import('../src/sanctuary/noticeboard.js');
 
   const logA = createNoticeboardLog({ maxNotes: 12, seed: 1968 });

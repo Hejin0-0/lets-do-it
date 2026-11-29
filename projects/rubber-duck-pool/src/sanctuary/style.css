@@ -1126,7 +1126,7 @@ body.photo-mode #chunk-progress {
   white-space: nowrap;
 }
 
-/* WEBFISHING Bait Selector & Tactile Reel Bar */
+/* Coastal fishing bait selector and reel bar */
 .fish-bait-row {
   display: flex;
   align-items: center;
@@ -1302,11 +1302,7 @@ body.photo-mode #chunk-progress {
   flex-shrink: 0;
 }
 
-/* =====================================================================
-   SUANBO HYDRO-ONSEN · ANIMAL CROSSING / DISNEY HAND-INKED CARTOON UI
-   Warm parchment + hinoki wood tags + crisp #3A2618 ink outlines + hard
-   storybook shadows + slightly hand-placed tilt (eccentric diegetic charm).
-   ===================================================================== */
+/* Hand-inked parchment and hinoki storybook UI: crisp #3A2618 outlines, hard shadows, and slight tilt. */
 #focus-exit-bar {
   display: flex;
   align-items: center;

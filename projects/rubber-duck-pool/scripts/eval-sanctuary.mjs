@@ -341,7 +341,7 @@ async function main() {
     const shotCutinStare = await cdp.screenshot(path.join(opts.outDir, 'eval_11_cartoon_cutin_stare.png'));
     await new Promise((r) => setTimeout(r, 1500));
 
-    // 5. WEBFISHING-Grade 4-Bait Tactile Reeling Coastal Pier Fishing -> Species + Collectible + Bottle Clue + 3D Hat
+    // 5. 4-bait tactile reeling coastal pier fishing -> species, collectible, bottle clue, 3D hat
     await cdp.evalJs('window.__sanctuary.enterFocusMode("fishing", true)');
     await cdp.evalJs('window.__sanctuary.selectBait("smore")');
     await cdp.evalJs('window.__sanctuary.castFishing()');
@@ -398,7 +398,7 @@ async function main() {
     const shotCompanionDrawer = await cdp.screenshot(path.join(opts.outDir, 'eval_10_ledger_book.png'));
     await cdp.evalJs('window.__sanctuary.openControlLedger(false, true)');
 
-    // 9b. Housefront Wooden Guestbook Noticeboard Close-Up (live Post-it event sticky notes!)
+    // 9b. Housefront wooden guestbook noticeboard close-up (live sticky event notes)
     await cdp.evalJs('window.__sanctuary.openNoticeboard(true)');
     await new Promise((r) => setTimeout(r, 320));
     const boardFocusMode = await cdp.evalJs('window.__sanctuary.getState().focusMode');
@@ -431,7 +431,7 @@ async function main() {
     await cdp.evalJs('window.__sanctuary.setLanguage("ko")');
     await cdp.evalJs('window.__sanctuary.exitFocusMode(true)');
 
-    // 11. Viral Showcase Spectacles: Starlight Bioluminescent Aurora + 24 Sky Lanterns + Duck 3-Tier Tower + Geyser + Polaroid Studio + Gacha!
+    // 11. Sanctuary spectacles: starlight aurora, 24 sky lanterns, 3-tier duck tower, geyser, postcard studio, capsule
     await cdp.evalJs('window.__sanctuary.setEcoMode(false); window.__sanctuary.setTimeHour(22.75, "manual"); window.__sanctuary.infuseMineral("starlight"); window.__sanctuary.launchLanternFestival(); window.__sanctuary.stepLanternsForTest(5.4);');
     const towerRes = await cdp.evalJs('window.__sanctuary.toggleDuckTower()');
     await new Promise((r) => setTimeout(r, 420));

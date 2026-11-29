@@ -1370,7 +1370,7 @@ def build_layer_03(mats):
                             mats["book_loose_leaf_pbr"], mats["book_headband"], mats["book_leather_turquoise"],
                             mats["book_leather_crimson"], mats["book_leather_navy"]],
                            col, smooth=True, preserve_uv=True))
-    # Dynamic 3D Interactive Book Rig (Book_Page_Left/Right, 4-Key Morph Book_FlipLeaf, Post-it + Tape, 4 Tabs)
+    # Dynamic 3D Interactive Book Rig (Book_Page_Left/Right, 4-Key Morph Book_FlipLeaf, sticky note + tape, 4 tabs)
     objs.extend(build_diegetic_book_objects(open_book_xf, mats, col, spread_w=0.66, book_h=0.43))
 
     # Dedicated Interactive Second Book (`UI_Prop_ControlLedger`) resting prominently beside the Field Guide
@@ -1411,7 +1411,7 @@ def build_layer_03(mats):
         add_box(bm_nb, (sx_nb, 0.0, 0.92), (0.095, 0.112, 1.54), mat_idx=0, bevel=0.010, xform=nb_xf)
         add_box(bm_nb, (sx_nb * 0.78, 0.0, 1.52), (0.26, 0.064, 0.064),
                 rot_euler=(0.0, math.radians(-38 if sx_nb < 0 else 38), 0.0), mat_idx=1, bevel=0.006, xform=nb_xf)
-    # Crossbars & recessed keyaki outer frame framing the 1.02m x 0.76m Post-it pinboard (Z = 0.74..1.50)
+    # Crossbars & recessed keyaki outer frame framing the 1.02m x 0.76m sticky-note pinboard (Z = 0.74..1.50)
     add_box(bm_nb, (0.0, 0.0, 0.62), (1.16, 0.076, 0.072), mat_idx=1, bevel=0.008, xform=nb_xf)
     add_box(bm_nb, (0.0, 0.0, 1.62), (1.36, 0.088, 0.084), mat_idx=1, bevel=0.009, xform=nb_xf)
     # Solid cedar backing panel strictly behind Noticeboard_Canvas ([-0.003..+0.023], clear of rails & knee braces)
@@ -1425,7 +1425,7 @@ def build_layer_03(mats):
     for sx_br in (-0.542, 0.542):
         for sz_br in (0.705, 1.535):
             add_box(bm_nb, (sx_br, -0.053, sz_br), (0.068, 0.016, 0.068), mat_idx=5, bevel=0.003, xform=nb_xf)
-    # Bottom Post-it tray ledge holding a mini yellow sticky-note pad & brass pushpin dish
+    # Bottom tray ledge holding a mini yellow sticky-note pad & brass pushpin dish
     add_box(bm_nb, (0.0, -0.084, 0.678), (1.04, 0.105, 0.026), mat_idx=1, bevel=0.005, xform=nb_xf)
     add_box(bm_nb, (-0.34, -0.086, 0.702), (0.11, 0.095, 0.026), rot_euler=(0, 0, math.radians(8)), mat_idx=7, bevel=0.003, xform=nb_xf)
     add_cyl(bm_nb, (0.34, -0.086, 0.702), 0.036, 0.042, 0.026, segs=14, mat_idx=5, xform=nb_xf)
@@ -1461,7 +1461,7 @@ def build_layer_03(mats):
         col, smooth=True, uv_scale=0.85,
     ))
 
-    # Dedicated 4:3 planar UV quad (`Noticeboard_Canvas`) for live 1024x768 Post-it CanvasTexture
+    # Dedicated 4:3 planar UV quad (`Noticeboard_Canvas`) for live 1024x768 noticeboard CanvasTexture
     bm_nbc = bmesh.new()
     uv_nbc = bm_nbc.loops.layers.uv.verify()
     nb_cw, nb_ch, nb_cz, nb_cy = 1.02, 0.76, 1.12, -0.028
