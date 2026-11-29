@@ -69,7 +69,7 @@ test('i18n interpolates variables, persists language choice, and notifies subscr
 });
 
 test('visible UI strings, photo filter ids, and stamped postcard text avoid third-party brand names', () => {
-  const forbidden = /ghibli|fuji|polaroid|post-it|instax|지브리|후지|폴라로이드|포스트잇|ジブリ|富士|チェキ/i;
+  const forbidden = /ghibli|fuji|polaroid|post-it|instax|magneto|지브리|후지|폴라로이드|포스트잇|매그니토|ジブリ|富士|チェキ|マグニート/i;
 
   for (const f of PHOTO_FILTERS) {
     assert.doesNotMatch(f.id, forbidden, `filter id "${f.id}" must not use a third-party brand name`);

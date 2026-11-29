@@ -103,14 +103,14 @@ export const SECRET_NAME_TRIGGERS = Object.freeze([
     },
   },
   {
-    id: 'arg_name_magneto',
-    aliases: ['MAGNETO', 'MAGNET', '자석', 'じしゃく'],
+    id: 'arg_name_coil21',
+    aliases: ['COIL-21', 'COIL21', 'MAGNET', '자석', 'じしゃく'],
     unlocks: '21-magnet',
-    logId: 'LOG_MAGNETO',
+    logId: 'LOG_COIL21',
     summary: {
-      ko: '암호명 MAGNETO 확인 — 자석 덕이 상부 풀의 금속 수류를 감지하고 합류했습니다.',
-      en: 'Callsign MAGNETO confirmed — Magnet Duck answered the copper aqueduct field.',
-      ja: '暗号名 MAGNETO 確認 — マグネットダックが銅水路の磁場に応答しました。',
+      ko: '암호명 COIL-21 확인 — 자석 덕이 상부 풀의 금속 수류를 감지하고 합류했습니다.',
+      en: 'Callsign COIL-21 confirmed — Magnet Duck answered the copper aqueduct field.',
+      ja: '暗号名 COIL-21 確認 — マグネットダックが銅水路の磁場に応答しました。',
     },
   },
   {
@@ -205,15 +205,15 @@ export const TERMINAL_FREQUENCIES = Object.freeze({
     lines: {
       ko: [
         '[77.7 MHz LOCK] 해안 절벽 등대 비콘 수신 — 구름 덕(#16)이 해풍을 타고 착수했습니다.',
-        '암호 단서: 오리 이름을 QUACK-00 또는 MAGNETO로 변경해 보세요.',
+        '암호 단서: 오리 이름을 QUACK-00 또는 COIL-21로 변경해 보세요.',
       ],
       en: [
         '[77.7 MHz LOCK] Coastal lighthouse beacon locked — Cloud Duck (#16) landed on the breeze.',
-        'Cipher hint: Try renaming a duck QUACK-00 or MAGNETO.',
+        'Cipher hint: Try renaming a duck QUACK-00 or COIL-21.',
       ],
       ja: [
         '[77.7 MHz LOCK] 海岸灯台ビーコン受信 — くもダック(#16)が海風に乗って着水しました。',
-        '暗号ヒント: アヒルの名前を QUACK-00 または MAGNETO に変えてみてください。',
+        '暗号ヒント: アヒルの名前を QUACK-00 または COIL-21 に変えてみてください。',
       ],
     },
   },
