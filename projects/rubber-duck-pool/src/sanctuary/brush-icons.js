@@ -42,7 +42,7 @@ export const SLIDER_ICONS = {
   load: `<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="9" r="5.6"/><path d="M9 3.4a5.6 5.6 0 0 1 0 11.2z" fill="currentColor"/></svg>`,
 };
 
-// Each entry matches a BRUSH_PRESETS id from watercolor/brushes.ts:
+// Each entry matches a brush id in paint/wash-presets.js (BRUSHES):
 // - toolSvg: clean line-art brush head silhouette (24x24)
 // - strokeSvg: expressive textured brush stroke mark (64x18, tinted by active pigment via currentColor)
 export const BRUSH_VISUALS = {
