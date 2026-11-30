@@ -345,6 +345,7 @@ const ENV_PRESETS = {
 const envTexCache = {};
 
 let rendererReady = false;
+let bootLoopActive = false;
 let isWebGPUBackend = false;
 let twilightEnvTex = null;
 
@@ -2741,7 +2742,9 @@ async function bootChunkedSanctuary() {
     } else if (gpuParticles.mesh.parent) {
       gpuParticles.mesh.parent.remove(gpuParticles.mesh);
     }
-    twilightEnvTex = getSanctuaryEnv(renderer, 'dusk');
+    const initNight = daylight(simHour).night;
+    activeEnvKey = initNight < 0.28 ? 'day' : initNight < 0.72 ? 'dusk' : 'night';
+    twilightEnvTex = getSanctuaryEnv(renderer, activeEnvKey);
     if (twilightEnvTex) scene.environment = twilightEnvTex;
 
     scene.add(coreRes.gltf.scene);
@@ -2781,14 +2784,21 @@ async function bootChunkedSanctuary() {
     moonDir.shadow.autoUpdate = false;
     moonDir.shadow.needsUpdate = true;
     const compileT0 = performance.now();
-    if (typeof renderer.compileAsync === 'function') {
-      await renderer.compileAsync(scene, camera);
+    // Warm up the active render pipeline in one pass instead of WebGPURenderer.compileAsync,
+    // which compiles against the swapchain target and stalls in 100 ms CompileScheduler rAF yields.
+    if (isWebGPUBackend) {
+      gpuWaveSim.stepOnGpu(renderer);
+      gpuParticles.stepOnGpu(renderer, 0.016, 0, lastNight, 0, true);
+    }
+    if (shouldUseComposer()) {
+      renderPipeline.render();
     } else {
-      renderer.compile(scene, camera);
+      renderer.render(scene, camera);
     }
     chunkTimings.compile = Math.round(performance.now() - compileT0);
     if (flipLeafObj) flipLeafObj.visible = prevFlipVis;
 
+    bootLoopActive = true;
     if (chunkProgressEl) chunkProgressEl.classList.add('hidden');
     applyTranslations();
     window.__sanctuaryLoadMs = Math.round(performance.now() - loadT0);
@@ -4358,7 +4368,7 @@ let gpuWaveDuckCursor = 0;
 
 function animate(now) {
   requestAnimationFrame(animate);
-  if (!rendererReady) return;
+  if (!rendererReady || !bootLoopActive) return;
   if (ecoMode && now - lastRenderNow < 32.5) return;
   const frameMs = lastRenderNow > 0 ? Math.min(200, now - lastRenderNow) : 16.7;
   lastRenderNow = now;

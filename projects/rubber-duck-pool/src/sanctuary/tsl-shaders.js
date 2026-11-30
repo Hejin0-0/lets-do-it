@@ -40,18 +40,30 @@ const hash21 = Fn(([p]) => {
   const q = fract(p.mul(vec2(123.34, 456.21)));
   const r = q.add(dot(q, q.add(45.32)));
   return fract(r.x.mul(r.y));
+}).setLayout({
+  name: 'hash21',
+  type: 'float',
+  inputs: [{ name: 'p', type: 'vec2' }],
 });
 
 const hash22 = Fn(([p]) => {
   const p3 = fract(vec3(p.x, p.y, p.x).mul(vec3(0.1031, 0.1030, 0.0973)));
   const s = p3.add(dot(p3, vec3(p3.y, p3.z, p3.x).add(33.33)));
   return fract(vec2(s.x.add(s.y), s.x.add(s.z)).mul(vec2(s.z, s.y)));
+}).setLayout({
+  name: 'hash22',
+  type: 'vec2',
+  inputs: [{ name: 'p', type: 'vec2' }],
 });
 
 const hash31 = Fn(([p]) => {
   const p3 = fract(p.mul(0.1031));
   const s = p3.add(dot(p3, vec3(p3.y, p3.z, p3.x).add(33.33)));
   return fract(s.x.add(s.y).mul(s.z));
+}).setLayout({
+  name: 'hash31',
+  type: 'float',
+  inputs: [{ name: 'p', type: 'vec3' }],
 });
 
 const hash33 = Fn(([p]) => {
@@ -73,6 +85,10 @@ const vnoise2 = Fn(([p]) => {
   const c = hash21(i.add(vec2(0.0, 1.0)));
   const d = hash21(i.add(vec2(1.0, 1.0)));
   return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}).setLayout({
+  name: 'vnoise2',
+  type: 'float',
+  inputs: [{ name: 'p', type: 'vec2' }],
 });
 
 const gn3 = Fn(([p]) => {
@@ -159,6 +175,13 @@ const voronoiRidge = Fn(([x, t]) => {
   });
   const edge = sqrt(f2).sub(sqrt(f1));
   return float(1.0).sub(smoothstep(0.0, 0.24, edge));
+}).setLayout({
+  name: 'voronoiRidge',
+  type: 'float',
+  inputs: [
+    { name: 'x', type: 'vec2' },
+    { name: 't', type: 'float' },
+  ],
 });
 
 const causticFilament = Fn(([p, t]) => {
@@ -169,6 +192,13 @@ const causticFilament = Fn(([p, t]) => {
   const c1 = voronoiRidge(p.mul(1.35).add(warp).add(vec2(t.mul(0.14), t.mul(-0.09))), t);
   const c2 = voronoiRidge(p.mul(2.15).sub(warp.mul(0.8)).add(vec2(t.mul(-0.11), t.mul(0.16))).add(3.7), t.mul(1.15));
   return clamp(c1.mul(0.65).add(c2.mul(0.55)).add(c1.mul(c2).mul(0.45)), 0.0, 1.35);
+}).setLayout({
+  name: 'causticFilament',
+  type: 'float',
+  inputs: [
+    { name: 'p', type: 'vec2' },
+    { name: 't', type: 'float' },
+  ],
 });
 
 const capillaryHeight = Fn(([p, t]) => {
@@ -179,6 +209,13 @@ const capillaryHeight = Fn(([p, t]) => {
   h.addAssign(vnoise2(p.mul(3.2).add(vec2(t.mul(0.42), t.mul(-0.31)))).sub(0.5).mul(0.24));
   h.addAssign(vnoise2(p.mul(6.8).sub(vec2(t.mul(0.55), t.mul(0.46)))).sub(0.5).mul(0.12));
   return h;
+}).setLayout({
+  name: 'capillaryHeight',
+  type: 'float',
+  inputs: [
+    { name: 'p', type: 'vec2' },
+    { name: 't', type: 'float' },
+  ],
 });
 
 const rainRipples = Fn(([p, t, rainAmt]) => {

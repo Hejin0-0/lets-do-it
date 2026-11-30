@@ -190,6 +190,14 @@ test('procedural fire WGSL emits modular noise functions instead of an inlined m
   assert.ok(fragment.length < 22000, `fire WGSL fragment shader should stay compact (<22 KB), got ${fragment.length} bytes`);
 });
 
+test('pool water WGSL emits modular caustic and noise helpers instead of an inlined monolithic shader', () => {
+  const waveSim = createGpuPoolWaveSim(96);
+  const { material } = createSanctuaryWaterNodeMaterial({ waveSim });
+  const { fragment } = buildMaterialWGSL(material);
+  assert.ok(/fn\s+voronoiRidge\s*\(/.test(fragment), 'water WGSL should emit a shared voronoiRidge helper function');
+  assert.ok(fragment.length < 24000, `water WGSL fragment shader should stay compact (<24 KB), got ${fragment.length} bytes`);
+});
+
 test('WebGPU compute pool wave simulator maps world coords deterministically and builds compute kernels', () => {
   const defaultSim = createGpuPoolWaveSim();
   assert.equal(defaultSim.gridSize, 96);
