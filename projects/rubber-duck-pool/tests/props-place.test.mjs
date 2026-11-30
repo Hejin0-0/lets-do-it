@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 import { A, partsBuilder } from '@lid/diorama/parts.js';
-import { PLACEMENTS, decodeProps, unpackProps } from '../src/pool/props.js';
+import { PLACEMENTS, FRONDS, decodeProps, unpackProps } from '../src/pool/props.js';
 import { PROP_SHAPES } from '../src/pool/prop-shapes.js';
 import { SAMPLING_SHAPES } from '../src/pool/sampling-shapes.js';
 import { CHAIR_SHAPES } from '../src/pool/chair-shapes.js';
@@ -261,5 +261,15 @@ test('no plant stands on a drop: seated by its roots, its foot is at most 0.15 b
   for (const p of PLACEMENTS.filter((q) => q.at && plants.has(q.model))) {
     const foot = p.at[1] + models[p.model].bounds[0][1] * p.scale, under = isleH(p.at[0], p.at[2]) - foot;
     assert.ok(under <= 0.15, `${p.model} at (${p.at[0].toFixed(2)}, ${p.at[2].toFixed(2)}): its foot ${under.toFixed(3)} below the ground at its centre`);
+  }
+});
+
+test('the sea chair sight check knows each palm model by its drawn fronds: the lowest tip, the farthest from its centre', () => {
+  const raw = readFileSync(new URL('../public/props/lookdev.bin', import.meta.url)), { V } = decodeProps(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength), LOOKDEV_SHAPES);
+  for (const [model, { low, reach }] of Object.entries(FRONDS)) {
+    const m = LOOKDEV_SHAPES.models[model], [lo, hi] = m.bounds, cx = (lo[0] + hi[0]) / 2, cz = (lo[2] + hi[2]) / 2;
+    let y = Infinity, r = 0;
+    for (let q = m.vertex; q < m.vertex + m.vertices; q++) if (V[q * 10 + 9] === 5) { y = Math.min(y, V[q * 10 + 1]); r = Math.max(r, Math.hypot(V[q * 10] - cx, V[q * 10 + 2] - cz)); }
+    assert.ok(Math.abs(y - low) < 1e-3 && Math.abs(r - reach) < 1e-3, `${model}: fronds from ${y.toFixed(3)} up, ${r.toFixed(3)} out`);
   }
 });

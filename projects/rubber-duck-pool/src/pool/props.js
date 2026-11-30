@@ -257,17 +257,23 @@ function architecture() {
  * and the props round them by night. */
 export const LAMPS = PLACEMENTS.filter((p) => LIGHT[p.model]).map((p) => [...A.apply(A.mul(A.t(...p.at), A.ry(p.yaw), A.s(p.scale)), LIGHT[p.model][0]), LIGHT[p.model][1]]);
 
-/** Upright things that hide the sea from the sea chair (block-local x, z, radius): palm trunks, torch and lamp posts,
- * parasol poles. The world keeps a visit's item out from behind them. */
-// ponytail: each counts as a post at its foot; a palm that leans far would need its trunk as a segment.
-const POST = { palm: .1, palm2: .07, torch: .04, lantern: .05, parasol: .03 };
-export const SEA_VIEW_OCCLUDERS = PLACEMENTS.filter((p) => p.at && POST[p.model]).map((p) => [p.at[0], p.at[2], POST[p.model] * p.scale]);
-
 /** The palms' crowns, which the gulls fly over (block-local x, z, radius, top): each one's drawn footprint as a disc. */
-export const CROWNS = PLACEMENTS.filter((p) => p.at && (p.model === 'palm' || p.model === 'palm2')).map((p) => {
+const PALMS = PLACEMENTS.filter((p) => p.at && (p.model === 'palm' || p.model === 'palm2'));
+export const CROWNS = PALMS.map((p) => {
   const [lo, hi] = SHAPES[p.model].bounds, M = A.mul(A.t(...p.at), A.ry(p.yaw), A.s(p.scale)), a = A.apply(M, [lo[0], 0, lo[2]]), b = A.apply(M, [hi[0], 0, hi[2]]);
   return [(a[0] + b[0]) / 2, (a[2] + b[2]) / 2, Math.hypot(a[0] - b[0], a[2] - b[2]) / 2, p.at[1] + hi[1] * p.scale];
 });
+
+/** What hides the sea from the sea chair (block-local x, z, radius, and for a crown the height its fronds hang down to):
+ * palm trunks, torch and lamp posts and parasol poles, and the palms' crowns. The world keeps a visit's item out from
+ * behind them. */
+// ponytail: each post counts at its foot; a palm that leans far would need its trunk as a segment.
+const POST = { palm: .1, palm2: .07, torch: .04, lantern: .05, parasol: .03 };
+// Each palm model's fronds (its leaves in lookdev.bin, model units; tests/seat-view.test.mjs reads them): the lowest tip's
+// height, and the farthest tip from the centre of its footprint.
+export const FRONDS = { palm: { low: 2.259, reach: 1.408 }, palm2: { low: 0.673, reach: 0.737 } };
+export const SEA_VIEW_OCCLUDERS = [...PLACEMENTS.filter((p) => p.at && POST[p.model]).map((p) => [p.at[0], p.at[2], POST[p.model] * p.scale]),
+  ...PALMS.map((p, i) => [CROWNS[i][0], CROWNS[i][1], FRONDS[p.model].reach * p.scale, p.at[1] + FRONDS[p.model].low * p.scale])];
 
 const TINTS = PLACEMENTS.map((p) => (p.tint ? srgbToLinear(p.tint) : [1, 1, 1]));
 const FIXED = PLACEMENTS.map((p) => (p.at ? A.mul(A.t(...p.at), A.ry(p.yaw), A.s(p.scale)) : null));

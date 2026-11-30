@@ -107,6 +107,31 @@ test('each seat cooler lid stays inside the seated 16:9 view with a 10% margin',
   }
 });
 
+test('a summoned item lands inside the pool chair frame and the standing overview at both sizes', async () => {
+  const { createWorld } = await import('../src/pool/world.js');
+  const oldWindow=globalThis.window, oldObserver=globalThis.ResizeObserver;
+  globalThis.window=new EventTarget(); globalThis.ResizeObserver=class { observe() {} disconnect() {} };
+  try {
+    const outside=[];
+    for (const [width,height] of [[1600,900],[1280,720]]) for (const seat of [0,null]) {
+      const canvas=new EventTarget(); canvas.style={}; canvas.getBoundingClientRect=()=>({width,height});
+      const controller=new AbortController();
+      const view=createDioramaView({canvas,signal:controller.signal,renderer:{size:[width,height],resize(){}},
+        block:createBlock({half:P.HALF,tiltMax:P.TILT_MAX,g:P.G}),water:{level:P.LU},sun:sunSetup(),cam0,fitPoints,tiltMax:P.TILT_MAX,far:6000,obstacles:()=>[]});
+      view.start(); if (seat!==null) view.lookFrom(P.SEATS[seat].eye,P.SEATS[seat].look); view.frame(1.1,new Float32Array(UO.SIZE),0);
+      for (const item of COLLECTIBLES) {
+        const W=createWorld({seed:3,ducks:0,arrivals:false}); W.summon(item.id); const [x,z]=W.summons.list[0].at;
+        for (const sx of [-.15,.15]) for (const sz of [-.15,.15]) {
+          const p=view.toPx([x+sx,P.LU+.1,z+sz]);
+          if (!p || p[0]<.1*width || p[0]>.9*width || p[1]<.1*height || p[1]>.9*height) outside.push(`${item.id} from ${seat===null ? 'standing' : P.SEATS[seat].id} at ${width}x${height}: ${p}`);
+        }
+      }
+      controller.abort();
+    }
+    assert.deepEqual(outside, [], outside.join('; '));
+  } finally { globalThis.window=oldWindow; globalThis.ResizeObserver=oldObserver; }
+});
+
 test('visit items appear offshore, reachable, in the open and within the sea chair frame at both sizes', async () => {
   const { createWorld, inSight, COLLECTIBLE_DISTANCE, COLLECTIBLE_SHORE_MARGIN, COLLECTIBLE_VIEW_CONE } = await import('../src/pool/world.js');
   const { SEA_VIEW_OCCLUDERS } = await import('../src/pool/props.js');
@@ -142,6 +167,16 @@ test('visit items appear offshore, reachable, in the open and within the sea cha
     assert.equal(seen.size,6); // reset discards the uncollected item and selects again
     views.forEach(({controller})=>controller.abort());
   } finally { globalThis.window=oldWindow; globalThis.ResizeObserver=oldObserver; }
+});
+
+test('a visit whose random tries all miss the open water still finds it (visits 254, 786, 900, 1100 once threw)', async () => {
+  const { createWorld, inSight } = await import('../src/pool/world.js');
+  const { SEA_VIEW_OCCLUDERS } = await import('../src/pool/props.js');
+  const world=createWorld({seed:3,ducks:0,arrivals:false,occluders:SEA_VIEW_OCCLUDERS});
+  for (const visit of [254,786,900,1100]) {
+    world.reset({visit}); world.collectibles.arm(); for(let s=0;s<46 && !world.collectibles.adrift.length;s++) world.step(120);
+    const [item]=world.collectibles.adrift; assert.ok(item && inSight(item.at,SEA_VIEW_OCCLUDERS),`visit ${visit}`);
+  }
 });
 
 test('fitted 900x900 view with the page points and zoom keeps all fit points inside the frame', () => {
