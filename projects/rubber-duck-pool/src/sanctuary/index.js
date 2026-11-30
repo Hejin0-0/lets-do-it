@@ -4907,22 +4907,25 @@ function animate(now) {
   ambientAudio.listen(camera.position, _camF);
 
   if (isWebGPUBackend) {
-    if (duckRoots.length > 0 && !ecoMode) {
-      for (let k = 0; k < 2; k++) {
-        const d = duckRoots[(gpuWaveDuckCursor++) % duckRoots.length];
-        if (d?.obj?.visible && d.physPose?.stage === 'upper_pool') {
-          gpuWaveSim.queueImpulse(d.obj.position.x, d.obj.position.z, 0.42, 0.022);
+    const poolVisible = focusMode !== 'campfire' && focusMode !== 'onsen' && focusMode !== 'book' && focusMode !== 'ledger';
+    if (poolVisible) {
+      if (duckRoots.length > 0 && !ecoMode) {
+        for (let k = 0; k < 2; k++) {
+          const d = duckRoots[(gpuWaveDuckCursor++) % duckRoots.length];
+          if (d?.obj?.visible && d.physPose?.stage === 'upper_pool') {
+            gpuWaveSim.queueImpulse(d.obj.position.x, d.obj.position.z, 0.42, 0.022);
+          }
         }
       }
+      gpuWaveSim.stepOnGpu(renderer);
     }
-    gpuWaveSim.stepOnGpu(renderer);
     gpuParticles.stepOnGpu(
       renderer,
       dt,
       t,
       lastNight,
       wxState.overcast,
-      focusMode !== 'campfire' && focusMode !== 'onsen' && focusMode !== 'book' && focusMode !== 'ledger',
+      poolVisible,
       {
         tempSteam: lastEcoStep?.microclimate?.steamDensity ?? 0.68,
         mineralColor: lastEcoStep?.mineralTint ?? null,

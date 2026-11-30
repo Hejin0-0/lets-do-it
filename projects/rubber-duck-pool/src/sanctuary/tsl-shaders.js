@@ -58,6 +58,10 @@ const hash33 = Fn(([p]) => {
   const p3 = fract(p.mul(vec3(0.1031, 0.1030, 0.0973)));
   const s = p3.add(dot(p3, vec3(p3.y, p3.x, p3.z).add(33.33)));
   return fract(vec3(s.x.add(s.y), s.y.add(s.x), s.x.add(s.x)).mul(vec3(s.z, s.y, s.x)));
+}).setLayout({
+  name: 'hash33',
+  type: 'vec3',
+  inputs: [{ name: 'p', type: 'vec3' }],
 });
 
 const vnoise2 = Fn(([p]) => {
@@ -90,6 +94,10 @@ const gn3 = Fn(([p]) => {
     mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y),
     u.z
   ).mul(1.48);
+}).setLayout({
+  name: 'gn3',
+  type: 'float',
+  inputs: [{ name: 'p', type: 'vec3' }],
 });
 
 export function createEnvSkyNodeMaterial(spec) {
@@ -487,12 +495,20 @@ const fbm3 = Fn(([pIn]) => {
     a.mulAssign(0.48);
   });
   return s;
+}).setLayout({
+  name: 'fbm3',
+  type: 'float',
+  inputs: [{ name: 'pIn', type: 'vec3' }],
 });
 
 const flameSheets = Fn(([p]) => {
   const r1 = float(1.0).sub(abs(gn3(p)));
   const r2 = float(1.0).sub(abs(gn3(p.mul(2.25).add(vec3(4.3, -2.1, 7.8)))));
   return pow(clamp(r1, 0.0, 1.0), 2.45).mul(0.66).add(pow(clamp(r2, 0.0, 1.0), 2.65).mul(0.34));
+}).setLayout({
+  name: 'flameSheets',
+  type: 'float',
+  inputs: [{ name: 'p', type: 'vec3' }],
 });
 
 const bbSoot = Fn(([T]) => {
@@ -511,6 +527,10 @@ const bbSoot = Fn(([T]) => {
     tint.assign(mix(c2, c3, x.sub(0.76).div(0.24)));
   });
   return tint.mul(rad);
+}).setLayout({
+  name: 'bbSoot',
+  type: 'vec3',
+  inputs: [{ name: 'T', type: 'float' }],
 });
 
 const cameraTonemap = Fn(([c]) => {
@@ -528,6 +548,10 @@ const cameraTonemap = Fn(([c]) => {
   const rolled = vec3(kn).add(vec3(float(1.0).sub(kn)).mul(vec3(1.0).sub(exp(v.sub(kn).negate().div(float(1.0).sub(kn))))));
   const mapped = mix(rolled, v, step(v, vec3(kn)));
   return clamp(mapped, 0.0, 1.0).mul(1.35);
+}).setLayout({
+  name: 'cameraTonemap',
+  type: 'vec3',
+  inputs: [{ name: 'c', type: 'vec3' }],
 });
 
 export function createProceduralFireNodeMaterial() {
@@ -574,20 +598,19 @@ export function createProceduralFireNodeMaterial() {
         const curlZ = gn3(sPos0.mul(0.72).add(vec3(1.7, 3.1, 8.4))).mul(w0).add(gn3(sPos1.mul(0.72).add(vec3(1.7, 3.1, 8.4))).mul(w1));
         const xz = qxz.add(vec2(curlX, curlZ).mul(turbEnv.mul(0.195).add(0.025)));
 
-        const rMix = mix(flameSheets(sPos1), flameSheets(sPos0), w0);
-        const fMix = mix(fbm3(sPos1.mul(0.62)), fbm3(sPos0.mul(0.62)), w0);
-
-        const plumeR = mix(0.28, 0.10, pow(clamp(hScaled, 0.0, 1.0), 0.74)).mul(puff);
+        const hClamped = clamp(hScaled, 0.0, 1.0);
+        const plumeR = mix(0.28, 0.10, pow(hClamped, 0.74)).mul(puff);
         const field = exp(dot(xz, xz).negate().div(max(plumeR.mul(plumeR), 0.001))).mul(0.88).toVar();
+        const rad = mix(0.24, 0.085, pow(hClamped, 0.68));
+        const rT = mix(0.095, 0.032, pow(hClamped, 0.60));
+        const invRT2 = float(1.0).div(max(rT.mul(rT), 0.0004));
 
         Loop({ start: 0, end: 6, name: 'k' }, ({ k }) => {
           const fk = float(k);
           const ang = fk.mul(1.0472).add(0.35).add(sin(uTime.mul(3.1).add(fk.mul(2.3))).mul(0.26));
-          const rad = mix(0.24, 0.085, pow(clamp(hScaled, 0.0, 1.0), 0.68));
           const tc = vec2(cos(ang), sin(ang)).mul(rad);
-          const rT = mix(0.095, 0.032, pow(clamp(hScaled, 0.0, 1.0), 0.60));
           const diff = xz.sub(tc);
-          const d2 = dot(diff, diff).div(max(rT.mul(rT), 0.0004));
+          const d2 = dot(diff, diff).mul(invRT2);
           const peakH = float(0.60).add(float(0.5).add(sin(fk.mul(3.7).add(uTime.mul(3.8))).mul(0.5)).mul(0.40));
           const hMask = float(1.0).sub(smoothstep(peakH.mul(0.50), peakH, hScaled));
           field.assign(max(field, exp(d2.mul(-1.55)).mul(hMask).mul(1.12)));
@@ -596,15 +619,22 @@ export function createProceduralFireNodeMaterial() {
         const baseFade = smoothstep(0.0, 0.04, h);
         const topFade = float(1.0).sub(smoothstep(0.45, 0.98, hScaled));
         const edgeBox = float(1.0).sub(smoothstep(0.42, 0.495, max(abs(p.x), abs(p.z))));
-        const sheetMod = mix(float(0.70).add(rMix.mul(0.48)), rMix.mul(1.52).add(fMix.mul(0.36)), turbEnv);
+        const envMask = field.mul(baseFade).mul(topFade).mul(edgeBox);
 
-        const rawFuel = field.mul(sheetMod).mul(baseFade).mul(topFade).mul(edgeBox);
-        const soot = smoothstep(0.32, 0.58, rawFuel);
-        const hotCore = smoothstep(0.60, 0.96, rawFuel).mul(float(1.0).sub(smoothstep(0.10, 0.42, hScaled)));
-        const T = mix(920.0, 1660.0, smoothstep(0.32, 0.86, rawFuel)).add(hotCore.mul(560.0)).add(uStoke.mul(95.0)).add(uPop.mul(80.0));
-        const blueZone = smoothstep(0.01, 0.04, h).mul(float(1.0).sub(smoothstep(0.06, 0.12, h)));
-        const blueChem = blueZone.mul(smoothstep(0.24, 0.46, rawFuel)).mul(exp(soot.mul(-3.0)));
-        out.assign(vec3(soot, T, blueChem));
+        // Skip the 10-call flameSheets + fbm3 evaluation when envMask cannot reach rawFuel >= 0.24
+        If(envMask.greaterThan(0.11), () => {
+          const rMix = mix(flameSheets(sPos1), flameSheets(sPos0), w0);
+          const fMix = mix(fbm3(sPos1.mul(0.62)), fbm3(sPos0.mul(0.62)), w0);
+          const sheetMod = mix(float(0.70).add(rMix.mul(0.48)), rMix.mul(1.52).add(fMix.mul(0.36)), turbEnv);
+
+          const rawFuel = envMask.mul(sheetMod);
+          const soot = smoothstep(0.32, 0.58, rawFuel);
+          const hotCore = smoothstep(0.60, 0.96, rawFuel).mul(float(1.0).sub(smoothstep(0.10, 0.42, hScaled)));
+          const T = mix(920.0, 1660.0, smoothstep(0.32, 0.86, rawFuel)).add(hotCore.mul(560.0)).add(uStoke.mul(95.0)).add(uPop.mul(80.0));
+          const blueZone = smoothstep(0.01, 0.04, h).mul(float(1.0).sub(smoothstep(0.06, 0.12, h)));
+          const blueChem = blueZone.mul(smoothstep(0.24, 0.46, rawFuel)).mul(exp(soot.mul(-3.0)));
+          out.assign(vec3(soot, T, blueChem));
+        });
       });
     });
 

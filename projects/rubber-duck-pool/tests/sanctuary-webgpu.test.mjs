@@ -183,6 +183,13 @@ test('pool water WGSL bilinearly interpolates GPU wave height and continuous gra
   assert.ok(fragWaveReads >= 12, `water fragment shader should read smooth wave height + continuous central-diff gradient (>=12 reads), got ${fragWaveReads}`);
 });
 
+test('procedural fire WGSL emits modular noise functions instead of an inlined monolithic shader', () => {
+  const { material } = createProceduralFireNodeMaterial();
+  const { fragment } = buildMaterialWGSL(material);
+  assert.ok(/fn\s+gn3\s*\(/.test(fragment), 'fire WGSL should emit a shared gn3 helper function');
+  assert.ok(fragment.length < 22000, `fire WGSL fragment shader should stay compact (<22 KB), got ${fragment.length} bytes`);
+});
+
 test('WebGPU compute pool wave simulator maps world coords deterministically and builds compute kernels', () => {
   const defaultSim = createGpuPoolWaveSim();
   assert.equal(defaultSim.gridSize, 96);
