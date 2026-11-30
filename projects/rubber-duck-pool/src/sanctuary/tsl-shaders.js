@@ -233,6 +233,15 @@ export function createSanctuaryWaterNodeMaterial({
     side: THREE.DoubleSide,
   });
 
+  const waveRead = waveSim
+    ? (gx, gz) => {
+        const maxIdx = int(waveSim.gridSize - 2);
+        const cx = clamp(gx, int(1), maxIdx);
+        const cz = clamp(gz, int(1), maxIdx);
+        return waveSim.readStorage.element(cz.mul(int(waveSim.gridSize)).add(cx));
+      }
+    : null;
+
   const sampleGpuWave = waveSim
     ? Fn(([xz]) => {
         const minX = float(waveSim.bounds.minX);
@@ -244,11 +253,80 @@ export function createSanctuaryWaterNodeMaterial({
         const out = float(0.0).toVar();
         const inBox = u.greaterThan(0.02).and(u.lessThan(0.98)).and(v.greaterThan(0.02)).and(v.lessThan(0.98));
         If(inBox.and(uGpuWaveWeight.greaterThan(0.01)), () => {
+          const edgeFade = smoothstep(0.02, 0.06, u)
+            .mul(smoothstep(0.98, 0.94, u))
+            .mul(smoothstep(0.02, 0.06, v))
+            .mul(smoothstep(0.98, 0.94, v));
           const nF = float(waveSim.gridSize - 1);
-          const gx = clamp(int(floor(u.mul(nF))), int(1), int(waveSim.gridSize - 2));
-          const gz = clamp(int(floor(v.mul(nF))), int(1), int(waveSim.gridSize - 2));
-          const idx = gz.mul(int(waveSim.gridSize)).add(gx);
-          out.assign(waveSim.readStorage.element(idx).mul(uGpuWaveWeight));
+          const fx = u.mul(nF);
+          const fz = v.mul(nF);
+          const x0 = int(floor(fx));
+          const z0 = int(floor(fz));
+          const x1 = x0.add(int(1));
+          const z1 = z0.add(int(1));
+          const tx = fract(fx);
+          const tz = fract(fz);
+          const h00 = waveRead(x0, z0);
+          const h10 = waveRead(x1, z0);
+          const h01 = waveRead(x0, z1);
+          const h11 = waveRead(x1, z1);
+          const h = mix(mix(h00, h10, tx), mix(h01, h11, tx), tz);
+          out.assign(h.mul(uGpuWaveWeight).mul(edgeFade));
+        });
+        return out;
+      })
+    : null;
+
+  const sampleGpuWaveAndGrad = waveSim
+    ? Fn(([xz]) => {
+        const minX = float(waveSim.bounds.minX);
+        const spanX = float(waveSim.bounds.maxX - waveSim.bounds.minX);
+        const minZ = float(waveSim.bounds.minZ);
+        const spanZ = float(waveSim.bounds.maxZ - waveSim.bounds.minZ);
+        const u = xz.x.sub(minX).div(spanX);
+        const v = xz.y.sub(minZ).div(spanZ);
+        const out = vec3(0.0).toVar();
+        const inBox = u.greaterThan(0.02).and(u.lessThan(0.98)).and(v.greaterThan(0.02)).and(v.lessThan(0.98));
+        If(inBox.and(uGpuWaveWeight.greaterThan(0.01)), () => {
+          const edgeFade = smoothstep(0.02, 0.06, u)
+            .mul(smoothstep(0.98, 0.94, u))
+            .mul(smoothstep(0.02, 0.06, v))
+            .mul(smoothstep(0.98, 0.94, v));
+          const gain = uGpuWaveWeight.mul(edgeFade);
+          const nF = float(waveSim.gridSize - 1);
+          const fx = u.mul(nF);
+          const fz = v.mul(nF);
+          const x0 = int(floor(fx));
+          const z0 = int(floor(fz));
+          const x1 = x0.add(int(1));
+          const z1 = z0.add(int(1));
+          const xm = x0.sub(int(1));
+          const xp = x1.add(int(1));
+          const zm = z0.sub(int(1));
+          const zp = z1.add(int(1));
+          const tx = fract(fx);
+          const tz = fract(fz);
+
+          const h00 = waveRead(x0, z0);
+          const h10 = waveRead(x1, z0);
+          const h01 = waveRead(x0, z1);
+          const h11 = waveRead(x1, z1);
+          const h = mix(mix(h00, h10, tx), mix(h01, h11, tx), tz);
+
+          // Bilinearly interpolate central-difference gradients across cell corners so normals stay C0 continuous
+          const dx00 = waveRead(xm, z0).sub(h10).mul(0.5);
+          const dx10 = h00.sub(waveRead(xp, z0)).mul(0.5);
+          const dx01 = waveRead(xm, z1).sub(h11).mul(0.5);
+          const dx11 = h01.sub(waveRead(xp, z1)).mul(0.5);
+          const gradX = mix(mix(dx00, dx10, tx), mix(dx01, dx11, tx), tz);
+
+          const dz00 = waveRead(x0, zm).sub(h01).mul(0.5);
+          const dz10 = waveRead(x1, zm).sub(h11).mul(0.5);
+          const dz01 = h00.sub(waveRead(x0, zp)).mul(0.5);
+          const dz11 = h10.sub(waveRead(x1, zp)).mul(0.5);
+          const gradZ = mix(mix(dz00, dz10, tx), mix(dz01, dz11, tx), tz);
+
+          out.assign(vec3(h, gradX, gradZ).mul(gain));
         });
         return out;
       })
@@ -274,13 +352,10 @@ export function createSanctuaryWaterNodeMaterial({
     const grad = vec2(h0.sub(hx), h0.sub(hz)).mul(3.6).toVar();
     const wakeFoam = float(0.0).toVar();
 
-    if (sampleGpuWave) {
-      const cellStep = float((waveSim.bounds.maxX - waveSim.bounds.minX) / waveSim.gridSize);
-      const gw0 = sampleGpuWave(p);
-      const gwx = sampleGpuWave(p.add(vec2(cellStep, 0.0)));
-      const gwz = sampleGpuWave(p.add(vec2(0.0, cellStep)));
-      grad.addAssign(vec2(gw0.sub(gwx), gw0.sub(gwz)).mul(5.2));
-      const crestEdge = smoothstep(0.032, 0.075, abs(gw0)).mul(float(1.0).sub(smoothstep(0.088, 0.145, abs(gw0))));
+    if (sampleGpuWaveAndGrad) {
+      const gw = sampleGpuWaveAndGrad(p);
+      grad.addAssign(vec2(gw.y, gw.z).mul(5.2));
+      const crestEdge = smoothstep(0.032, 0.075, abs(gw.x)).mul(float(1.0).sub(smoothstep(0.088, 0.145, abs(gw.x))));
       wakeFoam.addAssign(crestEdge.mul(0.28));
     }
 

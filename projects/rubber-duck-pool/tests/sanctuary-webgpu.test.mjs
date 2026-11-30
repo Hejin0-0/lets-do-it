@@ -172,6 +172,17 @@ test('all sanctuary TSL materials build valid WGSL shaders without nested loop v
   }
 });
 
+test('pool water WGSL bilinearly interpolates GPU wave height and continuous gradient instead of nearest-neighbor cells', () => {
+  const waveSim = createGpuPoolWaveSim(96);
+  const { material } = createSanctuaryWaterNodeMaterial({ waveSim });
+  const { vertex, fragment } = buildMaterialWGSL(material);
+  const vertWaveReads = (vertex.match(/\.value\[/g) || []).length;
+  const fragWaveReads = (fragment.match(/\.value\[/g) || []).length;
+  assert.ok(vertWaveReads >= 4, `water vertex shader should read 4 bilinear wave neighbors, got ${vertWaveReads}`);
+  assert.ok(vertex.includes('mix('), 'water vertex shader should bilinearly mix wave samples');
+  assert.ok(fragWaveReads >= 12, `water fragment shader should read smooth wave height + continuous central-diff gradient (>=12 reads), got ${fragWaveReads}`);
+});
+
 test('WebGPU compute pool wave simulator maps world coords deterministically and builds compute kernels', () => {
   const defaultSim = createGpuPoolWaveSim();
   assert.equal(defaultSim.gridSize, 96);
