@@ -14,7 +14,7 @@ import {
   createGpuSanctuaryParticles,
   POOL_WAVE_BOUNDS,
 } from '../src/sanctuary/webgpu-compute.js';
-import { patchGouacheMaterial, stylizeSanctuaryRoot, setStylizedSunDir } from '../src/sanctuary/stylized-look.js';
+import { patchGouacheMaterial, stylizeSanctuaryRoot, setStylizedSunDir, attachCartoonDuckFeatures } from '../src/sanctuary/stylized-look.js';
 
 function createNodeShaderBuilderRenderer() {
   return {
@@ -126,6 +126,16 @@ test('all sanctuary TSL materials build valid WGSL shaders without nested loop v
     { strength: 0.8, rim: 0.4, moss: 0.85, warmShadow: false }
   );
 
+  const duckRoot = new THREE.Group();
+  duckRoot.name = 'Duck_WGSL_Test';
+  const duckBody = new THREE.Mesh(
+    new THREE.SphereGeometry(0.45, 8, 6),
+    new THREE.MeshStandardMaterial({ name: 'DuckYellow', color: 0xf2c138 })
+  );
+  duckBody.name = 'DuckBody_Test';
+  duckRoot.add(duckBody);
+  const duckRig = attachCartoonDuckFeatures(duckRoot, '01-classic');
+
   const materials = [
     ['envSky', createEnvSkyNodeMaterial({
       zenith: [0.05, 0.1, 0.2],
@@ -146,6 +156,8 @@ test('all sanctuary TSL materials build valid WGSL shaders without nested loop v
     ['skyDome', createSkyDomeNodeMaterial().material],
     ['coastalOcean', createCoastalOceanNodeMaterial().material],
     ['gouache', gouache],
+    ['duckInkOutline', duckRig.inkOutline.material],
+    ['duckStickerOutline', duckRig.stickerOutline.material],
   ];
 
   for (const [name, mat] of materials) {

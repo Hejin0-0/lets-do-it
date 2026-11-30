@@ -99,6 +99,79 @@ test('attachCartoonDuckFeatures adds eyes, cheeks, ink & white sticker outlines,
 
   setDuckStickerHighlight(rigClassic, true);
   assert.equal(rigClassic.stickerOutline.visible, true);
+  assert.equal(rigClassic.inkOutline.visible, false);
   setDuckStickerHighlight(rigClassic, false);
   assert.equal(rigClassic.stickerOutline.visible, false);
+  assert.equal(rigClassic.inkOutline.visible, true);
+});
+
+test('duck outlines weld UV-seam normals without flipping extruded triangles and swap ink for white sticker highlight', () => {
+  const geo = new THREE.SphereGeometry(0.45, 14, 10).toNonIndexed();
+  const pos = geo.attributes.position;
+  const nrm = geo.attributes.normal;
+  // Introduce UV-seam normal split and concave crease normals like the decimated DuckBody mesh
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    if (Math.abs(y) < 0.14) {
+      const s = y >= 0 ? 1 : -1;
+      nrm.setXYZ(i, x * 0.2, -s * 0.96, z * 0.2);
+    }
+  }
+  nrm.needsUpdate = true;
+
+  const root = new THREE.Group();
+  root.name = 'Duck_GrottoIntake_00_classic';
+  const body = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ name: 'DuckYellow', color: 0xf2c138 }));
+  body.name = 'DuckBody_CleanWeb.001';
+  root.add(body);
+
+  const rig = attachCartoonDuckFeatures(root, '01-classic');
+  const oGeo = rig.stickerOutline.geometry;
+  const oPos = oGeo.attributes.position;
+  const oNrm = oGeo.attributes.normal;
+
+  const buckets = new Map();
+  for (let i = 0; i < oPos.count; i++) {
+    const key = `${Math.round(oPos.getX(i) * 1e3)},${Math.round(oPos.getY(i) * 1e3)},${Math.round(oPos.getZ(i) * 1e3)}`;
+    const v = [oNrm.getX(i), oNrm.getY(i), oNrm.getZ(i)];
+    if (!buckets.has(key)) buckets.set(key, [v]);
+    else buckets.get(key).push(v);
+  }
+  let maxSeamAngleDeg = 0;
+  for (const arr of buckets.values()) {
+    for (let a = 0; a < arr.length; a++) {
+      for (let b = a + 1; b < arr.length; b++) {
+        const d = Math.max(-1, Math.min(1, arr[a][0] * arr[b][0] + arr[a][1] * arr[b][1] + arr[a][2] * arr[b][2]));
+        const deg = (Math.acos(d) * 180) / Math.PI;
+        if (deg > maxSeamAngleDeg) maxSeamAngleDeg = deg;
+      }
+    }
+  }
+  assert.ok(maxSeamAngleDeg < 1.0, `coincident seam vertices should share welded outline normals, got ${maxSeamAngleDeg.toFixed(1)} deg`);
+
+  const idx = oGeo.index;
+  const triCount = idx ? idx.count / 3 : oPos.count / 3;
+  let flipped = 0;
+  const t = 0.048;
+  for (let f = 0; f < triCount; f++) {
+    const i0 = idx ? idx.getX(f * 3) : f * 3;
+    const i1 = idx ? idx.getX(f * 3 + 1) : f * 3 + 1;
+    const i2 = idx ? idx.getX(f * 3 + 2) : f * 3 + 2;
+    const p0 = [oPos.getX(i0), oPos.getY(i0), oPos.getZ(i0)];
+    const p1 = [oPos.getX(i1), oPos.getY(i1), oPos.getZ(i1)];
+    const p2 = [oPos.getX(i2), oPos.getY(i2), oPos.getZ(i2)];
+    const e0 = [p0[0] + oNrm.getX(i0) * t, p0[1] + oNrm.getY(i0) * t, p0[2] + oNrm.getZ(i0) * t];
+    const e1 = [p1[0] + oNrm.getX(i1) * t, p1[1] + oNrm.getY(i1) * t, p1[2] + oNrm.getZ(i1) * t];
+    const e2 = [p2[0] + oNrm.getX(i2) * t, p2[1] + oNrm.getY(i2) * t, p2[2] + oNrm.getZ(i2) * t];
+    const fnx = (p1[1] - p0[1]) * (p2[2] - p0[2]) - (p1[2] - p0[2]) * (p2[1] - p0[1]);
+    const fny = (p1[2] - p0[2]) * (p2[0] - p0[0]) - (p1[0] - p0[0]) * (p2[2] - p0[2]);
+    const fnz = (p1[0] - p0[0]) * (p2[1] - p0[1]) - (p1[1] - p0[1]) * (p2[0] - p0[0]);
+    const gnx = (e1[1] - e0[1]) * (e2[2] - e0[2]) - (e1[2] - e0[2]) * (e2[1] - e0[1]);
+    const gny = (e1[2] - e0[2]) * (e2[0] - e0[0]) - (e1[0] - e0[0]) * (e2[2] - e0[2]);
+    const gnz = (e1[0] - e0[0]) * (e2[1] - e0[1]) - (e1[1] - e0[1]) * (e2[0] - e0[0]);
+    if (fnx * gnx + fny * gny + fnz * gnz < 0) flipped += 1;
+  }
+  assert.equal(flipped, 0, `extruded outline should flip 0 triangles, got ${flipped}`);
 });
