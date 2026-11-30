@@ -5,6 +5,7 @@ import { partsBuilder, A, MAT, setPart } from '@lid/diorama/parts.js';
 import { buildStill, buildGlass, buildSandTop, buildSandHeap } from './scenery.js';
 import { HAT_MESH, PROPELLER, headTransform, bladeTransform, DESIGNS } from './ducks.js';
 import { DUCK_SHAPE } from './duck-shape.js';
+import { habit } from './habits.js';
 import { duckBase, hatBase, HAT_FLOATS } from './renderer.js';
 import { P } from './layout.js';
 
@@ -34,7 +35,7 @@ export function buildScene() {
  * parts.duckRuns and parts.hatRuns. Returns how many ducks. */
 export function poseScene(buf, parts, W) {
   const F = W.floaters, o = [0, 0, 0];
-  const posed = W.ducks.map((d) => ({ d, m: A.q(d.body.q, F.origin(d.body, o), 1) }));
+  const posed = W.ducks.map((d) => ({ d, m: habit(d, A.q(d.body.q, F.origin(d.body, o), 1), W) }));   // three designs have a habit (habits.js)
   const active = posed.slice().sort((a, b) => a.d.colour - b.d.colour);
   const runs = [];
   for (let i = 0; i < active.length; i++) {
