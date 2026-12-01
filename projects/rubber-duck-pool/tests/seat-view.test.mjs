@@ -617,6 +617,7 @@ test('a rescued duck that lands during the Go home fade is not told on the next 
 
   // Control: rescuing a duck while staying on the island still names it.
   const stay = await mountPool(t);
+  stay.hook.world.collectibles.setCollected(stay.hook.world.collectibles.list.map((c) => c.id));   // no item adrift on this trip (an empty book's first find comes 5 s after the sit), the book still empty
   sitSea(stay.hook);
   const stayed = strandDuck(stay.hook, seaSpot);
   stay.hook.render(1, 1 / 60);
