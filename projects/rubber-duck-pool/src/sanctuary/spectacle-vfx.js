@@ -148,6 +148,7 @@ export function createSanctuarySpectacleVfx(scene, seed = 1968) {
     depthWrite: false,
   });
   const petalMesh = new THREE.InstancedMesh(petalGeo, petalMat, PETAL_COUNT);
+  petalMesh.setColorAt(0, new THREE.Color(0xffffff));
   petalMesh.name = 'VFX_Mineral_Surface_Props';
   petalMesh.frustumCulled = false;
   petalMesh.visible = false;

@@ -15,6 +15,9 @@ import {
   POOL_WAVE_BOUNDS,
 } from '../src/sanctuary/webgpu-compute.js';
 import { patchGouacheMaterial, stylizeSanctuaryRoot, setStylizedSunDir, attachCartoonDuckFeatures } from '../src/sanctuary/stylized-look.js';
+import { createDramaVfx } from '../src/sanctuary/drama-vfx.js';
+import { createSanctuarySpectacleVfx } from '../src/sanctuary/spectacle-vfx.js';
+import { readFileSync } from 'node:fs';
 
 function createNodeShaderBuilderRenderer() {
   return {
@@ -23,6 +26,7 @@ function createNodeShaderBuilderRenderer() {
       compatibilityMode: false,
       getMaxAnisotropy: () => 1,
       hasFeature: () => false,
+      capabilities: { getUniformBufferLimit: () => 65536 },
     },
     coordinateSystem: THREE.WebGPUCoordinateSystem,
     outputColorSpace: THREE.SRGBColorSpace,
@@ -258,4 +262,43 @@ test('patchGouacheMaterial returns a MeshStandardNodeMaterial preserving albedo/
   stylizeSanctuaryRoot(root);
   assert.equal(stone.material.isNodeMaterial, true);
   assert.equal(stone.material.userData.gouacheStylized, true);
+});
+
+test('per-instance colored InstancedMeshes allocate instanceColor before first WebGPU pipeline compile', () => {
+  const scene = new THREE.Scene();
+  createDramaVfx(scene);
+  createSanctuarySpectacleVfx(scene, 1968);
+
+  const names = [
+    'DramaMotes',
+    'NocturnalDuckHalos',
+    'WeatherParticles',
+    'VFX_Mineral_Surface_Props',
+  ];
+  for (const name of names) {
+    const mesh = scene.getObjectByName(name);
+    assert.ok(mesh && mesh.isInstancedMesh, `expected InstancedMesh ${name}`);
+    assert.ok(mesh.instanceColor, `${name} must allocate instanceColor at construction before first WebGPU render`);
+
+    const buildScene = new THREE.Scene();
+    const probeMesh = new THREE.InstancedMesh(mesh.geometry, mesh.material, mesh.count);
+    probeMesh.instanceColor = mesh.instanceColor;
+    buildScene.add(probeMesh);
+    const builder = new THREE.WGSLNodeBuilder(probeMesh, createNodeShaderBuilderRenderer());
+    builder.camera = new THREE.PerspectiveCamera();
+    builder.scene = buildScene;
+    builder.build();
+    assert.match(
+      builder.vertexShader,
+      /instanceColor|nodeBuffer\d+.*vec3/i,
+      `${name} WebGPU vertex shader must include instance color buffer on initial build`
+    );
+  }
+
+  const indexSrc = readFileSync(new URL('../src/sanctuary/index.js', import.meta.url), 'utf8');
+  assert.match(
+    indexSrc,
+    /const sparkMesh = new THREE\.InstancedMesh\([^)]+\);\s*sparkMesh\.setColorAt\(/,
+    'sparkMesh must initialize instanceColor immediately after construction'
+  );
 });

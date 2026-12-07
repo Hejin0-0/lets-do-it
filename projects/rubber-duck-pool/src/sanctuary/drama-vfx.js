@@ -269,6 +269,7 @@ export function createDramaVfx(scene) {
     depthWrite: false,
   });
   const moteMesh = new THREE.InstancedMesh(moteGeo, moteMat, MAX_MOTES);
+  moteMesh.setColorAt(0, new THREE.Color(0xffffff));
   moteMesh.name = 'DramaMotes';
   moteMesh.frustumCulled = false;
   group.add(moteMesh);
@@ -331,6 +332,7 @@ export function createDramaVfx(scene) {
     side: THREE.DoubleSide,
   });
   const haloMesh = new THREE.InstancedMesh(haloGeo, haloMat, MAX_HALOS);
+  haloMesh.setColorAt(0, new THREE.Color(0xffffff));
   haloMesh.name = 'NocturnalDuckHalos';
   haloMesh.frustumCulled = false;
   group.add(haloMesh);
@@ -476,6 +478,7 @@ export function createDramaVfx(scene) {
     depthWrite: false,
   });
   const weatherMesh = new THREE.InstancedMesh(weatherGeo, weatherMat, WEATHER_COUNT);
+  weatherMesh.setColorAt(0, new THREE.Color(0xffffff));
   weatherMesh.name = 'WeatherParticles';
   weatherMesh.frustumCulled = false;
   weatherMesh.visible = false;

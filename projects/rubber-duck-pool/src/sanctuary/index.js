@@ -890,6 +890,7 @@ const streakMat = new THREE.MeshBasicMaterial({
   depthWrite: false,
 });
 const sparkMesh = new THREE.InstancedMesh(streakGeo, streakMat, SPARK_COUNT);
+sparkMesh.setColorAt(0, new THREE.Color(0xffffff));
 sparkMesh.frustumCulled = false;
 scene.add(sparkMesh);
 
