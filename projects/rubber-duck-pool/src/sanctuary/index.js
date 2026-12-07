@@ -57,6 +57,7 @@ import { createWeatherSystem, WEATHER_MODES } from './weather.js';
 import { createSanctuaryCameraRig } from './camera-rig.js';
 import { createLogbookSync } from './logbook-sync.js';
 import { createQuirksEngine } from './quirks-engine.js';
+import { runChunkedBoot } from './chunk-boot.js';
 import {
   stylizeSanctuaryRoot,
   setStylizedSunDir,
@@ -345,7 +346,6 @@ const ENV_PRESETS = {
 const envTexCache = {};
 
 let rendererReady = false;
-let bootLoopActive = false;
 let isWebGPUBackend = false;
 let twilightEnvTex = null;
 
@@ -2269,6 +2269,7 @@ loader.setDRACOLoader(dracoLoader);
 
 const chunkProgressEl = document.getElementById('chunk-progress');
 const chunksLoaded = [];
+const chunksFailed = [];
 const chunkTimings = {};
 const loadT0 = performance.now();
 
@@ -2720,92 +2721,89 @@ function bindBookChunk(bookRoot) {
 }
 
 async function bootChunkedSanctuary() {
-  try {
-    const [, coreRes] = await Promise.all([
-      renderer.init(),
-      loadGlbAsync('sanctuary/chunks/chunk_01_core.glb'),
-    ]);
-    rendererReady = true;
-    isWebGPUBackend = Boolean(renderer.backend?.isWebGPUBackend);
-    if (isWebGPUBackend) {
-      lygiaWaterMat.dispose();
-      const upgraded = createSanctuaryWaterNodeMaterial({
-        moonDir: moonDir.position.clone().normalize(),
-        skyColor: new THREE.Color(0x163864),
-        horizonColor: new THREE.Color(0x224c72),
-        maxWakes: MAX_WATER_WAKES,
-        waveSim: gpuWaveSim,
-      });
-      lygiaWaterMat = upgraded.material;
-      waterUniforms = upgraded.uniforms;
-      waterUniforms.uGpuWaveWeight.value = 1.0;
-    } else if (gpuParticles.mesh.parent) {
-      gpuParticles.mesh.parent.remove(gpuParticles.mesh);
-    }
-    const initNight = daylight(simHour).night;
-    activeEnvKey = initNight < 0.28 ? 'day' : initNight < 0.72 ? 'dusk' : 'night';
-    twilightEnvTex = getSanctuaryEnv(renderer, activeEnvKey);
-    if (twilightEnvTex) scene.environment = twilightEnvTex;
+  const restSpecs = [
+    { id: 'onsen', path: 'sanctuary/chunks/chunk_02_onsen.glb' },
+    { id: 'book', path: 'sanctuary/chunks/chunk_03_book.glb' },
+    { id: 'stations', path: 'sanctuary/chunks/chunk_04_stations.glb' },
+  ];
+  await runChunkedBoot({
+    initRenderer: () => renderer.init(),
+    coreSpec: { id: 'core', path: 'sanctuary/chunks/chunk_01_core.glb' },
+    restSpecs,
+    loadChunk: (sp) => loadGlbAsync(sp.path),
+    onCoreReady: (coreRes) => {
+      rendererReady = true;
+      isWebGPUBackend = Boolean(renderer.backend?.isWebGPUBackend);
+      if (isWebGPUBackend) {
+        lygiaWaterMat.dispose();
+        const upgraded = createSanctuaryWaterNodeMaterial({
+          moonDir: moonDir.position.clone().normalize(),
+          skyColor: new THREE.Color(0x163864),
+          horizonColor: new THREE.Color(0x224c72),
+          maxWakes: MAX_WATER_WAKES,
+          waveSim: gpuWaveSim,
+        });
+        lygiaWaterMat = upgraded.material;
+        waterUniforms = upgraded.uniforms;
+        waterUniforms.uGpuWaveWeight.value = 1.0;
+      } else if (gpuParticles.mesh.parent) {
+        gpuParticles.mesh.parent.remove(gpuParticles.mesh);
+      }
+      const initNight = daylight(simHour).night;
+      activeEnvKey = initNight < 0.28 ? 'day' : initNight < 0.72 ? 'dusk' : 'night';
+      twilightEnvTex = getSanctuaryEnv(renderer, activeEnvKey);
+      if (twilightEnvTex) scene.environment = twilightEnvTex;
 
-    scene.add(coreRes.gltf.scene);
-    bindSceneNodes(coreRes.gltf.scene);
-    registerCoreDucks(coreRes.gltf.scene);
-    logbookSync.syncNow(0.6, simHour, duckRoots);
-    chunksLoaded.push('core');
-    chunkTimings.core = coreRes.ms;
-    window.__sanctuaryCoreMs = Math.round(performance.now() - loadT0);
-    window.__sanctuaryCoreReady = true;
-    applyDaylight(simHour, 0);
-    if (chunkProgressEl) chunkProgressEl.textContent = 'Chunk 1/4 · Ready';
+      scene.add(coreRes.gltf.scene);
+      bindSceneNodes(coreRes.gltf.scene);
+      registerCoreDucks(coreRes.gltf.scene);
+      logbookSync.syncNow(0.6, simHour, duckRoots);
+      chunksLoaded.push('core');
+      chunkTimings.core = coreRes.ms;
+      window.__sanctuaryCoreMs = Math.round(performance.now() - loadT0);
+      window.__sanctuaryCoreReady = true;
+      applyDaylight(simHour, 0);
+      if (chunkProgressEl) chunkProgressEl.textContent = 'Chunk 1/4 · Ready';
+    },
+    onChunkLoaded: (sp, res) => {
+      scene.add(res.gltf.scene);
+      bindSceneNodes(res.gltf.scene);
+      if (sp.id === 'book') bindBookChunk(res.gltf.scene);
+      if (sp.id === 'stations') rebuildHandheldSkewer(false);
+      chunksLoaded.push(sp.id);
+      chunkTimings[sp.id] = res.ms;
+      if (chunkProgressEl) chunkProgressEl.textContent = `Chunk ${chunksLoaded.length}/4`;
+    },
+    onChunkError: (sp, err) => {
+      chunksFailed.push(sp.id);
+      console.error(`Chunked GLB Load Error (${sp.id}):`, err);
+    },
+    onFinalize: () => {
+      for (let i = 0; i < onsenIndoorObjs.length; i++) onsenIndoorObjs[i].visible = false;
+      for (let i = 0; i < bookDetailObjs.length; i++) bookDetailObjs[i].visible = false;
+      const flipLeafObj = scene.getObjectByName('Book_FlipLeaf');
+      const prevFlipVis = flipLeafObj ? flipLeafObj.visible : false;
+      if (flipLeafObj) flipLeafObj.visible = true;
+      moonDir.shadow.autoUpdate = false;
+      moonDir.shadow.needsUpdate = true;
+      const compileT0 = performance.now();
+      if (shouldUseComposer()) {
+        renderPipeline.render();
+      } else {
+        renderer.render(scene, camera);
+      }
+      chunkTimings.compile = Math.round(performance.now() - compileT0);
+      if (flipLeafObj) flipLeafObj.visible = prevFlipVis;
 
-    const restSpecs = [
-      { id: 'onsen', path: 'sanctuary/chunks/chunk_02_onsen.glb' },
-      { id: 'book', path: 'sanctuary/chunks/chunk_03_book.glb' },
-      { id: 'stations', path: 'sanctuary/chunks/chunk_04_stations.glb' },
-    ];
-    await Promise.all(
-      restSpecs.map(async (sp) => {
-        const res = await loadGlbAsync(sp.path);
-        scene.add(res.gltf.scene);
-        bindSceneNodes(res.gltf.scene);
-        if (sp.id === 'book') bindBookChunk(res.gltf.scene);
-        if (sp.id === 'stations') rebuildHandheldSkewer(false);
-        chunksLoaded.push(sp.id);
-        chunkTimings[sp.id] = res.ms;
-        if (chunkProgressEl) chunkProgressEl.textContent = `Chunk ${chunksLoaded.length}/4`;
-      })
-    );
-
-    for (let i = 0; i < onsenIndoorObjs.length; i++) onsenIndoorObjs[i].visible = false;
-    for (let i = 0; i < bookDetailObjs.length; i++) bookDetailObjs[i].visible = false;
-    const flipLeafObj = scene.getObjectByName('Book_FlipLeaf');
-    const prevFlipVis = flipLeafObj ? flipLeafObj.visible : false;
-    if (flipLeafObj) flipLeafObj.visible = true;
-    moonDir.shadow.autoUpdate = false;
-    moonDir.shadow.needsUpdate = true;
-    const compileT0 = performance.now();
-    // Warm up the active render pipeline in one pass instead of WebGPURenderer.compileAsync,
-    // which compiles against the swapchain target and stalls in 100 ms CompileScheduler rAF yields.
-    if (isWebGPUBackend) {
-      gpuWaveSim.stepOnGpu(renderer);
-      gpuParticles.stepOnGpu(renderer, 0.016, 0, lastNight, 0, true);
-    }
-    if (shouldUseComposer()) {
-      renderPipeline.render();
-    } else {
-      renderer.render(scene, camera);
-    }
-    chunkTimings.compile = Math.round(performance.now() - compileT0);
-    if (flipLeafObj) flipLeafObj.visible = prevFlipVis;
-
-    bootLoopActive = true;
-    if (chunkProgressEl) chunkProgressEl.classList.add('hidden');
-    applyTranslations();
-    window.__sanctuaryLoadMs = Math.round(performance.now() - loadT0);
-    window.__sanctuaryReady = true;
-  } catch (err) {
-    console.error('Chunked GLB Load Error:', err);
-  }
+      if (chunkProgressEl) chunkProgressEl.classList.add('hidden');
+      applyTranslations();
+      window.__sanctuaryLoadMs = Math.round(performance.now() - loadT0);
+      window.__sanctuaryReady = true;
+    },
+    onFatalError: (err) => {
+      console.error('Chunked GLB Load Error:', err);
+    },
+  });
 }
 
 bootChunkedSanctuary();
@@ -4368,7 +4366,7 @@ let gpuWaveDuckCursor = 0;
 
 function animate(now) {
   requestAnimationFrame(animate);
-  if (!rendererReady || !bootLoopActive) return;
+  if (!rendererReady) return;
   if (ecoMode && now - lastRenderNow < 32.5) return;
   const frameMs = lastRenderNow > 0 ? Math.min(200, now - lastRenderNow) : 16.7;
   lastRenderNow = now;
@@ -5186,6 +5184,7 @@ window.__sanctuary = {
     coreLoadMs: window.__sanctuaryCoreMs || 0,
     loadMs: window.__sanctuaryLoadMs || 0,
     chunksLoaded: [...chunksLoaded],
+    chunksFailed: [...chunksFailed],
     chunkTimings: { ...chunkTimings },
     focusMode,
     followedDuck: followedDuck ? { id: followedDuck.id, name: followedDuck.name, stage: followedDuck.stage } : null,
