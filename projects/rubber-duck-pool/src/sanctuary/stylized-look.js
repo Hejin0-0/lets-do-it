@@ -121,6 +121,7 @@ function getSmoothOutlineGeometry(srcGeo, maxThickness = 0.055) {
 
   const nW = wPos.length / 3;
   const wNrm = new Float32Array(nW * 3);
+  const wArea = new Float32Array(nW);
   const cx = (minX + maxX) * 0.5;
   const cy = (minY + maxY) * 0.5;
   const cz = (minZ + maxZ) * 0.5;
@@ -130,17 +131,17 @@ function getSmoothOutlineGeometry(srcGeo, maxThickness = 0.055) {
     const i0 = indexAttr ? indexAttr.getX(f * 3) : f * 3;
     const i1 = indexAttr ? indexAttr.getX(f * 3 + 1) : f * 3 + 1;
     const i2 = indexAttr ? indexAttr.getX(f * 3 + 2) : f * 3 + 2;
-    const w0 = vToW[i0] * 3;
-    const w1 = vToW[i1] * 3;
-    const w2 = vToW[i2] * 3;
-    const ax = wPos[w1] - wPos[w0], ay = wPos[w1 + 1] - wPos[w0 + 1], az = wPos[w1 + 2] - wPos[w0 + 2];
-    const bx = wPos[w2] - wPos[w0], by = wPos[w2 + 1] - wPos[w0 + 1], bz = wPos[w2 + 2] - wPos[w0 + 2];
+    const w0 = vToW[i0], w1 = vToW[i1], w2 = vToW[i2];
+    const o0 = w0 * 3, o1 = w1 * 3, o2 = w2 * 3;
+    const ax = wPos[o1] - wPos[o0], ay = wPos[o1 + 1] - wPos[o0 + 1], az = wPos[o1 + 2] - wPos[o0 + 2];
+    const bx = wPos[o2] - wPos[o0], by = wPos[o2 + 1] - wPos[o0 + 1], bz = wPos[o2 + 2] - wPos[o0 + 2];
     const nx = ay * bz - az * by;
     const ny = az * bx - ax * bz;
     const nz = ax * by - ay * bx;
-    wNrm[w0] += nx; wNrm[w0 + 1] += ny; wNrm[w0 + 2] += nz;
-    wNrm[w1] += nx; wNrm[w1 + 1] += ny; wNrm[w1 + 2] += nz;
-    wNrm[w2] += nx; wNrm[w2 + 1] += ny; wNrm[w2 + 2] += nz;
+    const area2 = Math.hypot(nx, ny, nz);
+    wNrm[o0] += nx; wNrm[o0 + 1] += ny; wNrm[o0 + 2] += nz; wArea[w0] += area2;
+    wNrm[o1] += nx; wNrm[o1 + 1] += ny; wNrm[o1 + 2] += nz; wArea[w1] += area2;
+    wNrm[o2] += nx; wNrm[o2 + 1] += ny; wNrm[o2 + 2] += nz; wArea[w2] += area2;
   }
 
   for (let w = 0; w < nW; w++) {
@@ -150,12 +151,17 @@ function getSmoothOutlineGeometry(srcGeo, maxThickness = 0.055) {
       wNrm[o] /= len; wNrm[o + 1] /= len; wNrm[o + 2] /= len;
     } else {
       const dx = wPos[o] - cx, dy = wPos[o + 1] - cy, dz = wPos[o + 2] - cz;
-      const rl = Math.hypot(dx, dy, dz) || 1;
-      wNrm[o] = dx / rl; wNrm[o + 1] = dy / rl; wNrm[o + 2] = dz / rl;
+      const rl = Math.hypot(dx, dy, dz);
+      if (rl > 1e-8) {
+        wNrm[o] = dx / rl; wNrm[o + 1] = dy / rl; wNrm[o + 2] = dz / rl;
+      } else {
+        wNrm[o] = 0; wNrm[o + 1] = 1; wNrm[o + 2] = 0;
+      }
     }
   }
 
-  // Smooth normals spatially across disconnected Draco/UV islands so seams stay watertight
+  // Smooth normals spatially across disconnected Draco/UV islands weighted by face area so tiny
+  // crease slivers cannot pull the outward shell normal inward.
   const radius = maxDim * 0.14;
   const invCell = 1 / radius;
   const grid = new Map();
@@ -194,7 +200,7 @@ function getSmoothOutlineGeometry(srcGeo, maxThickness = 0.055) {
             const d2 = ddx * ddx + ddy * ddy + ddz * ddz;
             if (d2 < r2) {
               const t = 1 - Math.sqrt(d2) / radius;
-              const wt = t * t;
+              const wt = t * t * Math.max(wArea[nb], 1e-6);
               sx += wNrm[no] * wt;
               sy += wNrm[no + 1] * wt;
               sz += wNrm[no + 2] * wt;
@@ -203,60 +209,52 @@ function getSmoothOutlineGeometry(srcGeo, maxThickness = 0.055) {
         }
       }
     }
-    const len = Math.hypot(sx, sy, sz) || 1;
-    smoothNrm[o] = sx / len;
-    smoothNrm[o + 1] = sy / len;
-    smoothNrm[o + 2] = sz / len;
+    const len = Math.hypot(sx, sy, sz);
+    if (len > 1e-6) {
+      smoothNrm[o] = sx / len;
+      smoothNrm[o + 1] = sy / len;
+      smoothNrm[o + 2] = sz / len;
+    } else {
+      smoothNrm[o] = wNrm[o];
+      smoothNrm[o + 1] = wNrm[o + 1];
+      smoothNrm[o + 2] = wNrm[o + 2];
+    }
   }
 
-  // Eliminate sliver/crease triangle flips under extrusion so BackSide triangles never invert onto the front surface
+  // Drop inward-facing wing-crease walls, inverted-winding faces, and slivers that flip under
+  // extrusion instead of bending individual seam vertices and opening silhouette saw-teeth.
   const tTest = maxThickness;
-  const badMask = new Uint8Array(nW);
-  for (let pass = 0; pass < 12; pass++) {
-    badMask.fill(0);
-    let anyBad = false;
-    for (let f = 0; f < triCount; f++) {
-      const i0 = indexAttr ? indexAttr.getX(f * 3) : f * 3;
-      const i1 = indexAttr ? indexAttr.getX(f * 3 + 1) : f * 3 + 1;
-      const i2 = indexAttr ? indexAttr.getX(f * 3 + 2) : f * 3 + 2;
-      const w0 = vToW[i0], w1 = vToW[i1], w2 = vToW[i2];
-      const o0 = w0 * 3, o1 = w1 * 3, o2 = w2 * 3;
-      const p0x = wPos[o0], p0y = wPos[o0 + 1], p0z = wPos[o0 + 2];
-      const p1x = wPos[o1], p1y = wPos[o1 + 1], p1z = wPos[o1 + 2];
-      const p2x = wPos[o2], p2y = wPos[o2 + 1], p2z = wPos[o2 + 2];
-      const e0x = p0x + smoothNrm[o0] * tTest, e0y = p0y + smoothNrm[o0 + 1] * tTest, e0z = p0z + smoothNrm[o0 + 2] * tTest;
-      const e1x = p1x + smoothNrm[o1] * tTest, e1y = p1y + smoothNrm[o1 + 1] * tTest, e1z = p1z + smoothNrm[o1 + 2] * tTest;
-      const e2x = p2x + smoothNrm[o2] * tTest, e2y = p2y + smoothNrm[o2 + 1] * tTest, e2z = p2z + smoothNrm[o2 + 2] * tTest;
-      const fnx = (p1y - p0y) * (p2z - p0z) - (p1z - p0z) * (p2y - p0y);
-      const fny = (p1z - p0z) * (p2x - p0x) - (p1x - p0x) * (p2z - p0z);
-      const fnz = (p1x - p0x) * (p2y - p0y) - (p1y - p0y) * (p2x - p0x);
-      const gnx = (e1y - e0y) * (e2z - e0z) - (e1z - e0z) * (e2y - e0y);
-      const gny = (e1z - e0z) * (e2x - e0x) - (e1x - e0x) * (e2z - e0z);
-      const gnz = (e1x - e0x) * (e2y - e0y) - (e1y - e0y) * (e2x - e0x);
-      const fl = Math.hypot(fnx, fny, fnz);
-      const gl = Math.hypot(gnx, gny, gnz);
-      if (fl > 1e-8 && (gl <= 1e-8 || fnx * gnx + fny * gny + fnz * gnz < 0.08 * fl * gl)) {
-        badMask[w0] = 1;
-        badMask[w1] = 1;
-        badMask[w2] = 1;
-        anyBad = true;
-      }
-    }
-    if (!anyBad) break;
-    const blend = pass >= 8 ? 0.65 : 0.4;
-    for (let w = 0; w < nW; w++) {
-      if (!badMask[w]) continue;
-      const o = w * 3;
-      const dx = wPos[o] - cx, dy = wPos[o + 1] - cy, dz = wPos[o + 2] - cz;
-      const rl = Math.hypot(dx, dy, dz) || 1;
-      const nx = smoothNrm[o] * (1 - blend) + (dx / rl) * blend;
-      const ny = smoothNrm[o + 1] * (1 - blend) + (dy / rl) * blend;
-      const nz = smoothNrm[o + 2] * (1 - blend) + (dz / rl) * blend;
-      const nl = Math.hypot(nx, ny, nz) || 1;
-      smoothNrm[o] = nx / nl;
-      smoothNrm[o + 1] = ny / nl;
-      smoothNrm[o + 2] = nz / nl;
-    }
+  const keptIndices = [];
+  for (let f = 0; f < triCount; f++) {
+    const i0 = indexAttr ? indexAttr.getX(f * 3) : f * 3;
+    const i1 = indexAttr ? indexAttr.getX(f * 3 + 1) : f * 3 + 1;
+    const i2 = indexAttr ? indexAttr.getX(f * 3 + 2) : f * 3 + 2;
+    const o0 = vToW[i0] * 3, o1 = vToW[i1] * 3, o2 = vToW[i2] * 3;
+    const p0x = wPos[o0], p0y = wPos[o0 + 1], p0z = wPos[o0 + 2];
+    const p1x = wPos[o1], p1y = wPos[o1 + 1], p1z = wPos[o1 + 2];
+    const p2x = wPos[o2], p2y = wPos[o2 + 1], p2z = wPos[o2 + 2];
+    const fnx = (p1y - p0y) * (p2z - p0z) - (p1z - p0z) * (p2y - p0y);
+    const fny = (p1z - p0z) * (p2x - p0x) - (p1x - p0x) * (p2z - p0z);
+    const fnz = (p1x - p0x) * (p2y - p0y) - (p1y - p0y) * (p2x - p0x);
+    const fl = Math.hypot(fnx, fny, fnz);
+    if (fl <= 1e-8) continue;
+
+    const snx = smoothNrm[o0] + smoothNrm[o1] + smoothNrm[o2];
+    const sny = smoothNrm[o0 + 1] + smoothNrm[o1 + 1] + smoothNrm[o2 + 1];
+    const snz = smoothNrm[o0 + 2] + smoothNrm[o1 + 2] + smoothNrm[o2 + 2];
+    const sl = Math.hypot(snx, sny, snz);
+    if (sl <= 1e-8 || fnx * snx + fny * sny + fnz * snz <= 0.25 * fl * sl) continue;
+
+    const e0x = p0x + smoothNrm[o0] * tTest, e0y = p0y + smoothNrm[o0 + 1] * tTest, e0z = p0z + smoothNrm[o0 + 2] * tTest;
+    const e1x = p1x + smoothNrm[o1] * tTest, e1y = p1y + smoothNrm[o1 + 1] * tTest, e1z = p1z + smoothNrm[o1 + 2] * tTest;
+    const e2x = p2x + smoothNrm[o2] * tTest, e2y = p2y + smoothNrm[o2 + 1] * tTest, e2z = p2z + smoothNrm[o2 + 2] * tTest;
+    const gnx = (e1y - e0y) * (e2z - e0z) - (e1z - e0z) * (e2y - e0y);
+    const gny = (e1z - e0z) * (e2x - e0x) - (e1x - e0x) * (e2z - e0z);
+    const gnz = (e1x - e0x) * (e2y - e0y) - (e1y - e0y) * (e2x - e0x);
+    const gl = Math.hypot(gnx, gny, gnz);
+    if (gl <= 1e-8 || fnx * gnx + fny * gny + fnz * gnz < 0.08 * fl * gl) continue;
+
+    keptIndices.push(i0, i1, i2);
   }
 
   const outNormals = new Float32Array(nV * 3);
@@ -270,7 +268,12 @@ function getSmoothOutlineGeometry(srcGeo, maxThickness = 0.055) {
   const outlineGeo = new THREE.BufferGeometry();
   outlineGeo.setAttribute('position', posAttr);
   outlineGeo.setAttribute('normal', new THREE.BufferAttribute(outNormals, 3));
-  if (indexAttr) outlineGeo.setIndex(indexAttr);
+  if (keptIndices.length > 0) {
+    const IndexArray = nV > 65535 ? Uint32Array : Uint16Array;
+    outlineGeo.setIndex(new THREE.BufferAttribute(new IndexArray(keptIndices), 1));
+  } else if (indexAttr) {
+    outlineGeo.setIndex(indexAttr);
+  }
   outlineGeo.computeBoundingBox();
   outlineGeo.computeBoundingSphere();
 
@@ -297,7 +300,7 @@ function createOutlineNodeMaterial(hex, thickness, { shakeable = false, opacity 
     const camLocal = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1.0)).xyz;
     const toCam = normalize(camLocal.sub(positionLocal));
     // Keep BackSide hull behind the front surface at concave creases while preserving full silhouette width
-    const pushBack = max(dot(n, toCam), float(0.0)).add(0.75);
+    const pushBack = max(dot(n, toCam), float(0.0)).add(0.95);
     const nSafe = n.sub(toCam.mul(pushBack));
     const jitter = shakeable
       ? uShake.mul(0.022).mul(sin(uTime.mul(54.0).add(positionLocal.y.mul(19.0)).add(positionLocal.x.mul(13.0))))
@@ -646,6 +649,9 @@ export function attachCartoonDuckFeatures(duckRoot, designId = '01-classic') {
       } else if (!shouldSkipStylize(nm, m)) {
         const patched = patchGouacheMaterial(m, { strength: 0.86, rim: 0.58, specPop: 0.56, warmShadow: true });
         if (patched) {
+          // DuckBody_CleanWeb has micro-cracks and inverted wing-crease faces; DoubleSide keeps the
+          // BackSide outline hull behind those cracks instead of shining through the front surface.
+          if (ch === bodyMesh) patched.side = THREE.DoubleSide;
           nextMats[i] = patched;
           replaced = true;
         }
