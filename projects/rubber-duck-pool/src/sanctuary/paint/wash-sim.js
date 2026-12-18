@@ -33,7 +33,9 @@ export const paperSeed = (seed, paper) => [...paper.name].reduce((a, ch) => Math
 
 // Paper height 0..1 sampled on a cols x rows grid laid over an outW x outH canvas: smoothed lattice noise in a few
 // sizes (the tooth) plus long stretched cells (fibres). The lattices are in canvas pixels, so the display texture
-// (cols = outW) and the simulation grid see the same paper.
+// (cols = outW) and the simulation grid see the same paper. A grid keeps only the grain it can resolve: a lattice less
+// than two samples across fades out (gone at one), so the coarse simulation grid gets no grain finer than its cells,
+// which would alias into a square mosaic and row streaks in the paint; the display texture keeps its fine grain.
 export function paperHeight(paper, outW, outH, cols, rows, seed) {
   const out = new Float32Array(cols * rows);
   const rand = seeded(seed);
@@ -42,13 +44,15 @@ export function paperHeight(paper, outW, outH, cols, rows, seed) {
     [t, t, 0.5 * (1 - fb)], [t * 2.4, t * 2.4, 0.3 * (1 - fb)], [t * 0.5, t * 0.5, 0.2 * (1 - fb)],
     [t * 7, t * 0.7, 0.6 * fb], [t * 0.7, t * 5, 0.4 * fb],
   ];
-  let total = 0;
-  for (const [cw, ch, amp] of layers) {
-    if (amp <= 0) continue;
-    total += amp;
+  const fade = (size, sample) => Math.min(1, Math.max(0, size / sample - 1));
+  let total = 0, flat = 0; // a faded layer adds its mean, 0.5, instead of its noise
+  for (const [cw, ch, a] of layers) {
     const lw = Math.ceil(outW / cw) + 2, lh = Math.ceil(outH / ch) + 2;
     const lat = new Float32Array(lw * lh);
-    for (let k = 0; k < lat.length; k++) lat[k] = rand();
+    for (let k = 0; k < lat.length; k++) lat[k] = rand(); // drawn even when faded, so every grid gets the same lattices
+    const amp = a * fade(cw, outW / cols) * fade(ch, outH / rows);
+    total += a; flat += (a - amp) * 0.5;
+    if (amp <= 0) continue;
     for (let j = 0; j < rows; j++) {
       const gy = ((j + 0.5) * outH) / rows / ch, yi = gy | 0;
       let fy = gy - yi; fy = fy * fy * (3 - 2 * fy);
@@ -60,7 +64,7 @@ export function paperHeight(paper, outW, outH, cols, rows, seed) {
       }
     }
   }
-  for (let k = 0; k < out.length; k++) out[k] = Math.min(1, Math.max(0, 0.5 + (out[k] / total - 0.5) * 2.6));
+  for (let k = 0; k < out.length; k++) out[k] = Math.min(1, Math.max(0, 0.5 + ((out[k] + flat) / total - 0.5) * 2.6));
   return out;
 }
 
@@ -76,6 +80,7 @@ export class WashSim {
     const n = cols * rows, f = () => new Float32Array(n);
     this.w = f(); this.s = [f(), f(), f()]; this.d = [f(), f(), f()];
     this.dw = f(); this.ds = [f(), f(), f()]; this.edge = new Uint8Array(n);
+    this.wash = new Uint16Array(n); this.washId = 0; // which stroke's water last wet each cell
     this.rand = seeded(this.seed);
     this.tool = 'brush';
     this.brush = BRUSHES[0];
@@ -104,7 +109,9 @@ export class WashSim {
   // ---- strokes: u left to right, v bottom to top --------------------------------------------------------------
 
   down(u, v, pressure = -1, timeMs) {
+    if (!Number.isFinite(u) || !Number.isFinite(v)) return;
     if (this.stroke) this.up();
+    this.washId = (this.washId % 65535) + 1;
     this._save();
     const x = u * this.cols, y = (1 - v) * this.rows;
     const tip = this._tip(), rand = this.rand;
@@ -115,7 +122,7 @@ export class WashSim {
 
   move(u, v, pressure = -1, timeMs) {
     const st = this.stroke;
-    if (!st) return;
+    if (!st || !Number.isFinite(u) || !Number.isFinite(v)) return;
     const x = u * this.cols, y = (1 - v) * this.rows;
     const t = Number.isFinite(timeMs) ? timeMs : st.t + 16;
     const dx = x - st.x, dy = y - st.y, len = Math.hypot(dx, dy);
@@ -158,7 +165,7 @@ export class WashSim {
   }
 
   _stamp(cx, cy, r, tip, shape, amount) {
-    const { cols, rows, w, s, d, h, params: P, tool, stroke } = this;
+    const { cols, rows, w, s, d, h, wash, washId, params: P, tool, stroke } = this;
     const x0 = Math.max(0, Math.floor(cx - r - 1)), x1 = Math.min(cols - 1, Math.ceil(cx + r + 1));
     const y0 = Math.max(0, Math.floor(cy - r - 1)), y1 = Math.min(rows - 1, Math.ceil(cy + r + 1));
     if (x0 > x1 || y0 > y1) return;
@@ -191,16 +198,19 @@ export class WashSim {
         if (tool === 'lift') {
           w[i] *= 1 - 0.3 * f;
           for (let c = 0; c < 3; c++) { s[c][i] *= 1 - 0.35 * f; d[c][i] *= 1 - 0.09 * f; }
-          continue;
+        } else {
+          const target = tool === 'water' ? Math.min(1.4, water * 1.15) : water;
+          if (w[i] < target) w[i] += (target - w[i]) * Math.min(1, f * 2.5) * 0.55; // water's edge is crisper than the pigment's
+          if (w[i] > WET) wash[i] = washId;
+          if (tool !== 'water') {
+            const m = pig * f;
+            for (let c = 0; c < 3; c++) { s[c][i] += A[c] * m * (1 - direct); d[c][i] += A[c] * m * direct; }
+          } else if (w[i] > WET) {
+            for (let c = 0; c < 3; c++) { const m = d[c][i] * 0.05 * f; d[c][i] -= m; s[c][i] += m; } // re-wet lifts a little
+          }
         }
-        const target = tool === 'water' ? Math.min(1.4, water * 1.15) : water;
-        if (w[i] < target) w[i] += (target - w[i]) * Math.min(1, f * 2.5) * 0.55; // water's edge is crisper than the pigment's
-        if (tool === 'water') {
-          for (let c = 0; c < 3; c++) { const m = d[c][i] * 0.05 * f; d[c][i] -= m; s[c][i] += m; } // re-wet lifts a little
-          continue;
-        }
-        const m = pig * f;
-        for (let c = 0; c < 3; c++) { s[c][i] += A[c] * m * (1 - direct); d[c][i] += A[c] * m * direct; }
+        // too little water to count as wet (a dry brush, a thin touch, a lift): dry paper, its pigment settles now
+        if (w[i] <= WET) { w[i] = 0; for (let c = 0; c < 3; c++) { d[c][i] += s[c][i]; s[c][i] = 0; } }
       }
     }
     this._touch(x0, y0, x1, y1);
@@ -215,8 +225,8 @@ export class WashSim {
 
   // One step of dt seconds over the wet area. Returns false (and does nothing) once everything is dry.
   step(dt) {
-    if (!this.box) return false;
-    const { cols, rows, w, h, s, d, dw, ds, edge, params: P, paper } = this;
+    if (!this.box || !(dt > 0)) return false;
+    const { cols, rows, w, h, s, d, dw, ds, edge, wash, params: P, paper } = this;
     const x0 = Math.max(0, this.box[0] - 1), y0 = Math.max(0, this.box[1] - 1);
     const x1 = Math.min(cols - 1, this.box[2] + 1), y1 = Math.min(rows - 1, this.box[3] + 1);
     const [s0, s1, s2] = s, [d0, d1, d2] = d, [e0, e1, e2] = ds;
@@ -229,11 +239,14 @@ export class WashSim {
     const spread = Math.min(0.2, (1 + 6 * P.bleed) * dt);
     const lift = 0.05 * paper.depth, rough = 0.5 * paper.depth;
 
-    // dry 4-neighbours of each wet cell: the wet edge
+    // dry 4-neighbours of each wet cell: the wet edge. A neighbour the same stroke wet that has dried since doesn't
+    // count, so the rim forms once along the wash's outline instead of again at every row the drying passes inward
+    // (which left row-by-row stripes).
+    const out = (j, k) => w[j] <= WET && wash[j] !== k;
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
-        const i = y * cols + x;
-        if (w[i] > WET) edge[i] = (x > 0 && w[i - 1] <= WET) + (x < cols - 1 && w[i + 1] <= WET) + (y > 0 && w[i - cols] <= WET) + (y < rows - 1 && w[i + cols] <= WET);
+        const i = y * cols + x, k = wash[i];
+        if (w[i] > WET) edge[i] = (x > 0 && out(i - 1, k)) + (x < cols - 1 && out(i + 1, k)) + (y > 0 && out(i - cols, k)) + (y < rows - 1 && out(i + cols, k));
       }
     }
     // the edge pulls water outward (it evaporates fastest there), which is what carries pigment into the rim
@@ -252,6 +265,7 @@ export class WashSim {
         const lv = src === i ? level : -level, bar = pin + rough * (h[dst] - 0.5);
         if (lv < bar) return;
         f = (lv - bar) * flow * 0.5;
+        wash[dst] = wash[src];
       } else f = dp * flow;
       f = Math.min(f, ws * 0.2);
       dw[src] -= f; dw[dst] += f;
@@ -304,8 +318,10 @@ export class WashSim {
 
   // ---- steps the player can undo ------------------------------------------------------------------------------
 
+  // Dries all wet paint now. Returns false, and records no undo step, when nothing is wet.
   fix() {
     if (this.stroke) this.up();
+    if (!this.box) return false;
     this._save();
     const { w, s, d } = this;
     for (let i = 0; i < w.length; i++) {
@@ -314,6 +330,7 @@ export class WashSim {
     }
     this.box = null;
     this._touch(0, 0, this.cols - 1, this.rows - 1);
+    return true;
   }
 
   clear() {
@@ -322,6 +339,7 @@ export class WashSim {
     for (const a of [this.w, ...this.s, ...this.d]) a.fill(0);
     this.box = null;
     this.rand = seeded(this.seed); // a cleared canvas replays exactly
+    this.wash.fill(0); this.washId = 0;
     this._touch(0, 0, this.cols - 1, this.rows - 1);
   }
 

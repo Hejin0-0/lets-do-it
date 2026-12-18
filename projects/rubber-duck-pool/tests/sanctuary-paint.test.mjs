@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WashSim, paperHeight } from '../src/sanctuary/paint/wash-sim.js';
+import { endStrokeOnRelease, smoothRgba } from '../src/sanctuary/paint/easel-paint.js';
 import { BRUSHES, PALETTE, PAPERS, makeBrush } from '../src/sanctuary/paint/wash-presets.js';
 import { BRUSH_VISUALS } from '../src/sanctuary/brush-icons.js';
 
@@ -194,4 +195,141 @@ test('tools: water adds no pigment, lift takes pigment off, pen draws a thin lin
   const inked = [];
   for (let y = 0; y < ROWS; y++) if (p.d[0][y * COLS + 80] > 0.05) inked.push(y);
   assert.ok(inked.length > 0 && inked.length <= 4, `pen line ${inked.length} cells wide`);
+});
+
+test('a stroke ends however the press ends: released off the easel, cancelled, window blurred or hidden', () => {
+  for (const [type, hidden] of [['pointerup'], ['pointercancel'], ['blur'], ['visibilitychange', true]]) {
+    const win = new EventTarget();
+    win.document = Object.assign(new EventTarget(), { hidden: false });
+    const s = sim();
+    s.brush = brush('round');
+    endStrokeOnRelease(win, () => s.up());
+    s.down(0.3, 0.5, -1, 0); s.move(0.5, 0.5, -1, 100);
+    win.document.dispatchEvent(new Event('visibilitychange')); // still visible: the stroke goes on
+    assert.ok(s.stroke, type);
+    win.document.hidden = !!hidden;
+    (type === 'visibilitychange' ? win.document : win).dispatchEvent(new Event(type));
+    assert.equal(s.stroke, null, `${type} ends the stroke`);
+    dryOut(s);
+    assert.equal(s.awake, false, `${type}: the paint dries and the simulation sleeps`);
+  }
+});
+
+test('too little water to be wet settles at once: nothing stays damp after drying, and undo keeps no water fields', () => {
+  for (const water of [0.05, 0.65]) {
+    for (const tip of [...BRUSHES.map((b) => b.id), 'pen']) {
+      const s = sim();
+      s.setParams({ water });
+      if (tip === 'pen') s.tool = 'pen'; else s.brush = brush(tip);
+      s.down(0.2, 0.5, 0.7, 0); s.move(0.5, 0.55, 0.7, 120); s.move(0.8, 0.5, 0.7, 240); s.up();
+      dryOut(s);
+      const damp = s.w.some((v) => v !== 0) || s.s.some((a) => a.some((v) => v !== 0));
+      assert.equal(damp, false, `${tip} at water ${water} leaves damp cells`);
+      s.down(0.5, 0.2, -1, 300); s.up(); // its undo snapshot is of dry paint
+      const snap = s.past.at(-1);
+      assert.ok(snap.w === null && snap.s.every((a) => a === null), `${tip}: a dry snapshot stores no water or floating pigment`);
+    }
+  }
+});
+
+test('fix() on paint that is already dry does nothing: no undo step, no redraw', () => {
+  const s = sim();
+  s.brush = brush('round');
+  s.down(0.3, 0.5, -1, 0); s.move(0.7, 0.5, -1, 200); s.up(); dryOut(s);
+  s.takeDirty();
+  const steps = s.past.length;
+  assert.equal(s.fix(), false);
+  assert.equal(s.past.length, steps, 'no undo step');
+  assert.equal(s.takeDirty(), null, 'nothing to redraw');
+  s.undo();
+  assert.ok(s.d[0].every((v) => v === 0), 'the first undo still removes the stroke');
+});
+
+test('bad input is ignored: a non-finite pointer, a step of no time', () => {
+  const s = sim();
+  s.down(NaN, 0.5, -1, 0);
+  assert.equal(s.stroke, null);
+  assert.equal(s.past.length, 0, 'no undo step');
+  s.down(0.3, 0.5, -1, 0); s.move(0.5, Infinity, -1, 50);
+  const wet = s.w.slice();
+  assert.equal(s.step(0), false);
+  assert.equal(s.step(-0.1), false);
+  assert.deepEqual(s.w, wet, 'no step, no change');
+  assert.ok(s.takeDirty().every(Number.isFinite));
+});
+
+test('water re-wets dried paint and moves it, without adding pigment', () => {
+  const s = sim();
+  s.brush = brush('round');
+  s.down(0.3, 0.5, -1, 0); s.move(0.7, 0.5, -1, 200); s.up(); dryOut(s);
+  const before = s.d[0].slice(), total = (a) => a.reduce((x, v) => x + v, 0);
+  s.tool = 'water';
+  s.down(0.3, 0.45, -1, 0); s.move(0.7, 0.45, -1, 200); s.up(); dryOut(s);
+  let moved = 0;
+  for (let i = 0; i < before.length; i++) moved += Math.abs(s.d[0][i] - before[i]);
+  assert.ok(moved > 1, `re-wet moved ${moved}`);
+  assert.ok(Math.abs(total(s.d[0]) - total(before)) < 1e-2 * total(before), 'pigment is kept');
+});
+
+test('smoothing only the changed cells gives the same layer as smoothing all of them, and turns a step into a ramp', () => {
+  const s = sim();
+  s.brush = brush('round');
+  s.down(0.2, 0.5, -1, 0); s.move(0.5, 0.5, -1, 200); s.up(); dryOut(s);
+  const raw = new Uint8ClampedArray(COLS * ROWS * 4), part = new Uint8ClampedArray(raw.length), full = new Uint8ClampedArray(raw.length);
+  s.shade(raw); smoothRgba(raw, part, COLS, ROWS, 0, 0, COLS - 1, ROWS - 1); s.takeDirty();
+  s.setPigment(PALETTE[5].pigment);
+  s.down(0.4, 0.6, -1, 0); s.move(0.9, 0.4, -1, 200); s.up();
+  for (let k = 0; k < 30; k++) s.step(1 / 60);
+  const [x0, y0, x1, y1] = s.takeDirty();
+  s.shade(raw, x0, y0, x1, y1);
+  smoothRgba(raw, part, COLS, ROWS, Math.max(0, x0 - 1), Math.max(0, y0 - 1), Math.min(COLS - 1, x1 + 1), Math.min(ROWS - 1, y1 + 1));
+  smoothRgba(raw, full, COLS, ROWS, 0, 0, COLS - 1, ROWS - 1);
+  assert.deepEqual(part, full);
+  const edge = new Uint8ClampedArray(4 * 4 * 4).map((_, k) => ((k >> 2) % 4 < 2 ? 0 : 255)), out = new Uint8ClampedArray(edge.length);
+  smoothRgba(edge, out, 4, 4, 0, 0, 3, 3);
+  assert.deepEqual([0, 1, 2, 3].map((x) => out[(4 + x) * 4]), [0, 64, 191, 255]);
+});
+
+test('a drying wash forms its rim once, along its outline, not again at each row the drying passes inward', () => {
+  const s = sim();
+  s.brush = brush('mop');
+  s.setParams({ size: 1, water: 0.9 });
+  s.down(0.15, 0.5, -1, 0);
+  for (let k = 1; k <= 20; k++) s.move(0.15 + (0.7 * k) / 20, 0.5, -1, k * 30);
+  s.up();
+  const wet = s.w.map((v) => (v > 0.002 ? 1 : 0)), inner = [];
+  for (let y = 4; y < ROWS - 4; y++) {
+    for (let x = 4; x < COLS - 4; x++) {
+      let ok = true;
+      for (let dy = -4; dy <= 4 && ok; dy++) for (let dx = -4; dx <= 4 && ok; dx++) ok = wet[(y + dy) * COLS + x + dx] === 1;
+      if (ok) inner.push(y * COLS + x);
+    }
+  }
+  assert.ok(inner.length > 1000, `${inner.length} cells well inside the wash`);
+  const rimmed = new Set();
+  let n = 0;
+  while (s.step(1 / 60) && n++ < 4000) for (const i of inner) if (s.edge[i] && s.w[i] > 0.002) rimmed.add(i);
+  assert.ok(rimmed.size < inner.length * 0.02, `${rimmed.size} of ${inner.length} inner cells became a wet edge`);
+});
+
+test('the simulation grid keeps no paper grain finer than its cells (it would alias into a mosaic and row streaks)', () => {
+  const cellDetail = (h, c, r) => {
+    let e = 0;
+    for (let j = 1; j < r - 1; j++) for (let i = 1; i < c - 1; i++) { const k = j * c + i; e += Math.abs(h[k] - (h[k - 1] + h[k + 1] + h[k - c] + h[k + c]) / 4); }
+    return e / ((c - 2) * (r - 2));
+  };
+  const C = 320, R = 240, k = 800 / C; // the page's grid: 2.5 canvas px a cell
+  for (const paper of PAPERS) {
+    const fine = paperHeight(paper, 800, 600, 800, 600, 7), grid = paperHeight(paper, 800, 600, C, R, 7);
+    const avg = new Float32Array(C * R); // the display paper averaged over each cell
+    for (let j = 0; j < R; j++) {
+      for (let i = 0; i < C; i++) {
+        let a = 0, n = 0;
+        for (let y = Math.floor(j * k); y < Math.ceil((j + 1) * k); y++) for (let x = Math.floor(i * k); x < Math.ceil((i + 1) * k); x++) { a += fine[y * 800 + x]; n++; }
+        avg[j * C + i] = a / n;
+      }
+    }
+    const g = cellDetail(grid, C, R), f = cellDetail(avg, C, R);
+    assert.ok(g < f * 1.35, `${paper.name}: grid cell detail ${g.toFixed(3)} vs the averaged paper's ${f.toFixed(3)}`);
+  }
 });

@@ -86,7 +86,7 @@ import {
   SPECIAL_HEARTH_DUCKS,
 } from './sanctuary-loop.js';
 import { TOOL_ICONS, SLIDER_ICONS, BRUSH_VISUALS, PALETTE_DAB_SVG } from './brush-icons.js';
-import { EaselPaint } from './paint/easel-paint.js';
+import { EaselPaint, endStrokeOnRelease } from './paint/easel-paint.js';
 import { BRUSHES as BRUSH_PRESETS, makeBrush as buildBrush, PAPERS, PALETTE } from './paint/wash-presets.js';
 
 const assetUrl = (rel) => new URL(rel, document.baseURI).href;
@@ -3474,7 +3474,7 @@ function exitFocusMode(instant = false) {
   if (!focusMode) return;
   const prev = focusMode;
   focusMode = null;
-  wcPainting = false;
+  endWcStroke();
   cfDipHeld = false;
   controls.enabled = true;
   controls.minDistance = 0.5;
@@ -3968,6 +3968,13 @@ canvas.addEventListener('pointerdown', (ev) => {
 
 canvas.addEventListener('pointercancel', cancelHeldDuckDrag);
 window.addEventListener('blur', cancelHeldDuckDrag);
+// the easel's pointerup below ends a stroke released on the canvas; this ends one released or cut off anywhere else
+function endWcStroke() {
+  if (!wcPainting) return;
+  wcPainting = false;
+  wcEngine?.pointerUpUv();
+}
+endStrokeOnRelease(window, endWcStroke);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) cancelHeldDuckDrag();
 });
@@ -4015,8 +4022,7 @@ canvas.addEventListener('pointerup', (ev) => {
     }
   }
   if (wcPainting) {
-    wcPainting = false;
-    wcEngine?.pointerUpUv();
+    endWcStroke();
     return;
   }
   if (cfDipHeld) {
