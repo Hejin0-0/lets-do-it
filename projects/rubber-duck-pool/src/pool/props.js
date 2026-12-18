@@ -269,7 +269,7 @@ export const CROWNS = PALMS.map((p) => {
  * behind them. */
 // ponytail: each post counts at its foot; a palm that leans far would need its trunk as a segment.
 const POST = { palm: .1, palm2: .07, torch: .04, lantern: .05, parasol: .03 };
-// Each palm model's fronds (its leaves in lookdev.bin, model units; tests/seat-view.test.mjs reads them): the lowest tip's
+// Each palm model's fronds (its leaves in lookdev.bin, model units; tests/props-place.test.mjs checks them against the file): the lowest tip's
 // height, and the farthest tip from the centre of its footprint.
 export const FRONDS = { palm: { low: 2.259, reach: 1.408 }, palm2: { low: 0.673, reach: 0.737 } };
 export const SEA_VIEW_OCCLUDERS = [...PLACEMENTS.filter((p) => p.at && POST[p.model]).map((p) => [p.at[0], p.at[2], POST[p.model] * p.scale]),

@@ -65,8 +65,9 @@ function collectibleSpot(random, occluders) {
     const at = open(angle + (random() * 2 - 1) * COLLECTIBLE_VIEW_CONE, d0 + random() * (d1 - d0));
     if (at) return at;
   }
-  // ponytail: the open water can be a sliver the random tries miss, so then a fixed sweep of the cone finds it
-  for (let a = -COLLECTIBLE_VIEW_CONE; a <= COLLECTIBLE_VIEW_CONE; a += .004) for (let r = d0; r <= d1; r += .25) { const at = open(angle + a, r); if (at) return at; }
+  // ponytail: the open water can be a sliver the random tries miss, so then a fixed sweep of the cone, 161 angles
+  // from edge to edge, finds it
+  for (let i = 0; i <= 160; i++) for (let r = d0; r <= d1; r += .25) { const at = open(angle + COLLECTIBLE_VIEW_CONE * (i / 80 - 1), r); if (at) return at; }
   throw new Error('No reachable collectible spawn in the sea chair view');
 }
 function createCollectibles(visit, now, initiallyCollected, occluders = []) {

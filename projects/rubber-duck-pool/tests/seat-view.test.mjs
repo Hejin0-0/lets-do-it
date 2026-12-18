@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
+import { readFileSync } from 'node:fs';
+import { A } from '@lid/diorama/parts.js';
 import { createBlock } from '@lid/diorama/block.js';
 import { createDioramaView, sunSetup } from '@lid/diorama/view.js';
 import { UO } from '@lid/diorama/renderer.js';
@@ -8,6 +10,7 @@ import { P } from '../src/pool/layout.js';
 import { POOL_KIT } from '../src/pool/map-kit.js';
 import { COLLECTIBLES } from '../src/pool/collectibles.js';
 import { MOORING, reachable } from '../src/pool/rescue.js';
+import { LOOKDEV_SHAPES } from '../src/pool/lookdev-shapes.js';
 
 // Register before any test dynamically imports props.js so index.js gets GPU/asset stubs while keeping real view.js.
 if (!globalThis.__poolSeatViewIndexHook) {
@@ -132,10 +135,51 @@ test('a summoned item lands inside the pool chair frame and the standing overvie
   } finally { globalThis.window=oldWindow; globalThis.ResizeObserver=oldObserver; }
 });
 
+// The test's own reading of the palms, not the sight check's discs: every frond triangle in lookdev.bin, placed as the
+// page draws it, and whether a line from the sea chair's eye to the item's sides and top (the largest item, on a crest)
+// passes through one. Each triangle is kept as a corner and two edges.
+async function frondCheck() {
+  const { PLACEMENTS, decodeProps } = await import('../src/pool/props.js');
+  const { COLLECTIBLE_SIGHT_HALF: half, COLLECTIBLE_SIGHT_TALL: tall } = await import('../src/pool/world.js');
+  const raw = readFileSync(new URL('../public/props/lookdev.bin', import.meta.url)), { V, I } = decodeProps(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength), LOOKDEV_SHAPES);
+  const tris = [];
+  for (const p of PLACEMENTS.filter((q) => q.at && (q.model === 'palm' || q.model === 'palm2'))) {
+    const m = LOOKDEV_SHAPES.models[p.model], M = A.mul(A.t(...p.at), A.ry(p.yaw), A.s(p.scale));
+    for (let i = m.index; i < m.index + m.indices; i += 3) {
+      const q = [0, 1, 2].map((k) => m.vertex + I[i + k]);
+      if (!q.every((v) => V[v * 10 + 9] === 5)) continue;
+      const [a, b, c] = q.map((v) => A.apply(M, [V[v * 10], V[v * 10 + 1], V[v * 10 + 2]]));
+      tris.push([...a, b[0] - a[0], b[1] - a[1], b[2] - a[2], c[0] - a[0], c[1] - a[1], c[2] - a[2]]);
+    }
+  }
+  assert.ok(tris.length > 1000);
+  const [ex, ey, ez] = P.SEATS[1].eye;
+  // Möller–Trumbore: the segment from the eye along d (to the item) crosses triangle t.
+  const crosses = (d, [ax, ay, az, b0, b1, b2, c0, c1, c2]) => {
+    const p0 = d[1] * c2 - d[2] * c1, p1 = d[2] * c0 - d[0] * c2, p2 = d[0] * c1 - d[1] * c0, det = b0 * p0 + b1 * p1 + b2 * p2;
+    if (Math.abs(det) < 1e-12) return false;
+    const s0 = ex - ax, s1 = ey - ay, s2 = ez - az, u = (s0 * p0 + s1 * p1 + s2 * p2) / det;
+    if (u < 0 || u > 1) return false;
+    const q0 = s1 * b2 - s2 * b1, q1 = s2 * b0 - s0 * b2, q2 = s0 * b1 - s1 * b0, v = (d[0] * q0 + d[1] * q1 + d[2] * q2) / det;
+    if (v < 0 || u + v > 1) return false;
+    const t = (c0 * q0 + c1 * q1 + c2 * q2) / det;
+    return t > 0 && t < 1;
+  };
+  return ([x, z]) => {
+    const dx = x - ex, dz = z - ez, l = Math.hypot(dx, dz);
+    for (const side of [-half, 0, half]) for (const y of [P.SEA, P.SEA + tall]) {
+      const d = [dx - dz / l * side, y - ey, dz + dx / l * side];
+      if (tris.some((t) => crosses(d, t))) return true;
+    }
+    return false;
+  };
+}
+
 test('visit items appear offshore, reachable, in the open and within the sea chair frame at both sizes', async () => {
   const { createWorld, inSight, COLLECTIBLE_DISTANCE, COLLECTIBLE_SHORE_MARGIN, COLLECTIBLE_VIEW_CONE } = await import('../src/pool/world.js');
   const { SEA_VIEW_OCCLUDERS } = await import('../src/pool/props.js');
   assert.ok(SEA_VIEW_OCCLUDERS.length > 10);
+  const behindFrond = await frondCheck();
   const { isleSd } = await import('../src/pool/island.js');
   const { reachable } = await import('../src/pool/rescue.js');
   const oldWindow=globalThis.window, oldObserver=globalThis.ResizeObserver;
@@ -159,6 +203,7 @@ test('visit items appear offshore, reachable, in the open and within the sea cha
       const dot=dx*direction[0]+dz*direction[1], cross=dx*direction[1]-dz*direction[0];
       assert.ok(dot>0 && Math.abs(Math.atan2(cross,dot))<=COLLECTIBLE_VIEW_CONE);
       assert.ok(isleSd(x,z)>=COLLECTIBLE_SHORE_MARGIN && reachable(item.at) && inSight(item.at,SEA_VIEW_OCCLUDERS),`visit ${visit}`);
+      assert.ok(!behindFrond(item.at),`visit ${visit}: behind a drawn frond at ${x},${z}`);
       for (const {view,width,height} of views) for (const sx of [-.3,.3]) for (const sy of [-.3,.3]) for (const sz of [-.3,.3]) {
         const p=view.toPx([x+sx,P.SEA+sy,z+sz]);
         assert.ok(p && p[0]>=.1*width && p[0]<=.9*width && p[1]>=.1*height && p[1]<=.9*height,`${visit} at ${width}x${height}: ${p}`);
@@ -172,11 +217,23 @@ test('visit items appear offshore, reachable, in the open and within the sea cha
 test('a visit whose random tries all miss the open water still finds it (visits 254, 786, 900, 1100 once threw)', async () => {
   const { createWorld, inSight } = await import('../src/pool/world.js');
   const { SEA_VIEW_OCCLUDERS } = await import('../src/pool/props.js');
-  const world=createWorld({seed:3,ducks:0,arrivals:false,occluders:SEA_VIEW_OCCLUDERS});
+  const world=createWorld({seed:3,ducks:0,arrivals:false,occluders:SEA_VIEW_OCCLUDERS}), behindFrond=await frondCheck();
   for (const visit of [254,786,900,1100]) {
     world.reset({visit}); world.collectibles.arm(); for(let s=0;s<46 && !world.collectibles.adrift.length;s++) world.step(120);
-    const [item]=world.collectibles.adrift; assert.ok(item && inSight(item.at,SEA_VIEW_OCCLUDERS),`visit ${visit}`);
+    const [item]=world.collectibles.adrift; assert.ok(item && inSight(item.at,SEA_VIEW_OCCLUDERS) && !behindFrond(item.at),`visit ${visit}`);
   }
+});
+
+test('the drawn-frond check catches what a sight check of the posts alone (no crowns) lets through', async () => {
+  const { createWorld } = await import('../src/pool/world.js');
+  const { SEA_VIEW_OCCLUDERS } = await import('../src/pool/props.js');
+  const world=createWorld({seed:3,ducks:0,arrivals:false,occluders:SEA_VIEW_OCCLUDERS.filter((o)=>o.length===3)}), behindFrond=await frondCheck();
+  let behind=false;
+  for(let visit=0;visit<24 && !behind;visit++) {
+    world.reset({visit}); world.collectibles.arm(); for(let s=0;s<46 && !world.collectibles.adrift.length;s++) world.step(120);
+    behind=behindFrond(world.collectibles.adrift[0].at);
+  }
+  assert.ok(behind,'posts alone kept 24 visits clear of the fronds: the frond check would not see the crowns go');
 });
 
 test('fitted 900x900 view with the page points and zoom keeps all fit points inside the frame', () => {
