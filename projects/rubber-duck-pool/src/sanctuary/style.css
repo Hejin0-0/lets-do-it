@@ -203,6 +203,8 @@ html, body, #app {
 }
 
 .onsen-bar {
+  max-width: calc(100vw - 64px);
+  overflow-x: auto;
   display: flex;
   align-items: center;
   gap: 10px;

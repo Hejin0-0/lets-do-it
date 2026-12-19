@@ -23,6 +23,7 @@ export default defineConfig({
       input: {
         main: resolve(import.meta.dirname, 'index.html'),
         sanctuary: resolve(import.meta.dirname, 'sanctuary.html'),
+        afterhours: resolve(import.meta.dirname, 'afterhours.html'),
       },
       output: {
         manualChunks(id) {
