@@ -1,3 +1,4 @@
+import { clinic, hall, passage } from './plan.js';
 import { inputs } from './batch.js';
 import { diffuse, moisture, sunshine } from './transport.js';
 
@@ -26,7 +27,7 @@ uniform float reading;
 uniform sampler2D lime, dirt, paper, dolphins, tags, rose, faience, scrawl;
 ${moisture}
 uniform float clipY, target;
-uniform vec4 sconces[10];
+uniform vec4 sconces[SCONCE_COUNT], tubes[TUBE_COUNT];
 const vec3 gold=vec3(1.,.731,.435);
 float sat(float x){return clamp(x,0.,1.);}
 float hash(vec2 i){
@@ -119,7 +120,12 @@ vec3 tilework(vec2 coord,vec3 normal,vec3 albedo,float age,float damp,out float 
   float rim=1.-smoothstep(.0,.54,abs(p.y))*(1.-step(.65,normal.y));
   float wet=moisture(coord)*age;
   if(deck){
-    float wallDist=min(10.-abs(p.x),15.-abs(p.z));
+    float wallDist=min(${hall.half.toFixed(1)}-abs(p.x),${hall.start.toFixed(1)}-abs(p.z));
+    if(p.z<${hall.end.toFixed(1)}){
+      float across=${clinic.half}-abs(p.x);
+      float end=${(clinic.start-clinic.end)/2}-abs(p.z+${(-(clinic.start+clinic.end)/2).toFixed(1)});
+      wallDist=max(${passage}-abs(p.x),min(across,end));
+    }
     float edge=smoothstep(.015,1.27,wallDist+.5*damp-.32);
     albedo*=mix(.19,1.,mix(1.,edge,age));
   } else if(!pool) albedo*=1.-.64*rim*age;
@@ -230,6 +236,21 @@ vec3 endLights(vec3 nn){
   float beam=smoothstep(.86,.99,cone)+smoothstep(.967,1.,cone)*.8;
   return local+vec3(.87,.91,1.)*torch*beam*sat(dot(nn,normalize(front)))*7./(1.+len*len*.37);
 }
+vec3 ceilingLight(vec3 nn){
+  if(p.z > -15. || p.z < -69.)return vec3(0.);
+  float total=0.;
+  for(int i=0;i<TUBE_COUNT;i++){
+    vec3 v=tubes[i].xyz-p;
+    if(abs(v.z)>4.25 || v.y<0. || tubes[i].w==0.)continue;
+    v.x-=clamp(v.x,-.52,.52);
+    float range=1.-smoothstep(2.4,4.25,length(v.xz));
+    float d2=dot(v,v)+.14;
+    vec3 direction=v*inversesqrt(d2);
+    float cosine=sat(dot(nn,direction));
+    total+=tubes[i].w*range*(.075+.925*cosine)*(.27+.73*direction.y)/d2;
+  }
+  return vec3(.839,1.,.949)*total;
+}
 vec3 galleryLight(vec3 nn){
   vec2 roof=p.xz+vec2(-.34,.165)*(8.8-p.y);
   vec2 coords=(roof+vec2(0,80.))/vec2(12.32,22.)+.5;
@@ -241,7 +262,7 @@ vec3 galleryLight(vec3 nn){
   float depth=smoothstep(.0,2.2,9.-abs(p.x))*smoothstep(.0,3.,11.-abs(p.z+80.));
   vec3 light=vec3(.047,.038,.032)+vec3(.17,.18,.172)*(.33+.67*nn.y)*depth;
   light+=filterColor*2.33*opening;
-  for(int i=0;i<10;i++){
+  for(int i=0;i<SCONCE_COUNT;i++){
     vec3 v=sconces[i].xyz-p;
     float d2=dot(v,v);
     float lambert=sat(dot(nn,normalize(v)));
@@ -306,7 +327,7 @@ void main(){
     env=env*.28+vec3(.038,.024,.009)+1.63*texture2D(rose,uv).rgb*roof*step(.02,ref.y);
   }
   vec3 fresnel=f0+(max(vec3(1.-rough),f0)-f0)*pow(1.-nv,5.);
-  vec3 diffuseLight=shade+bounceLight+beam*nl*direct+endLights(nn);
+  vec3 diffuseLight=shade+bounceLight+beam*nl*direct+endLights(nn)+ceilingLight(nn);
   vec3 radiance=color*diffuseLight*(1.-metal)+sunGloss+env*fresnel*(1.-rough*.82);
   if(kind==MAT_PRINT && reading>.5){
     vec3 fill=sqrt(diffuseLight+.013);

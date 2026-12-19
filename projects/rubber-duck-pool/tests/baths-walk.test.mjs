@@ -280,3 +280,25 @@ test('a window swing clears its opening and each line of pennants can be lowered
     assert.equal(bottom(), high);
   }
 });
+
+test('the visitor can relight the dark first aid ward and switch off individual passage and lido fixtures', async () => {
+  const { objects } = await baths();
+  const lights = objects.filter((item) => item.kind === 'tube');
+  const count = (item) => {
+    let on = 0;
+    item.root.traverseVisible((part) => { if (part.material?.name === 'light') on++; });
+    return on;
+  };
+  for (const [min, max, lit] of [[-20, -15, true], [-29, -20, false], [-34, -29, true], [-62, -34, true], [-69, -62, true]]) {
+    const units = lights.filter((item) => {
+      const { z } = item.root.getWorldPosition(new Vector3());
+      return z > min && z < max;
+    });
+    assert.ok(units.length > 1, 'no switched ceiling lights between ' + min + ' and ' + max);
+    const [first, other] = units;
+    assert.equal(count(first) > 0, lit);
+    first.animate(Number(!lit));
+    assert.equal(count(first) > 0, !lit);
+    assert.equal(count(other) > 0, lit);
+  }
+});

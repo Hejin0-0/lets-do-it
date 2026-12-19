@@ -21,10 +21,12 @@ async function surfaces() {
 
 function drawables(sections, uniforms) {
   const scene = new T.Scene();
-  const mat = new T.ShaderMaterial({ vertexShader: worldVertex, fragmentShader: surfaceFragment,
-    defines, side: T.DoubleSide, uniforms });
-  const clear = new T.ShaderMaterial({ vertexShader: worldVertex, fragmentShader: surfaceFragment,
-    defines, side: T.DoubleSide, uniforms, transparent: true, depthWrite: false, forceSinglePass: true });
+  const skin = {
+    vertexShader: worldVertex, fragmentShader: surfaceFragment, uniforms, side: T.DoubleSide,
+    defines: { ...defines, TUBE_COUNT: uniforms.tubes.value.length, SCONCE_COUNT: uniforms.sconces.value.length },
+  };
+  const mat = new T.ShaderMaterial(skin);
+  const clear = new T.ShaderMaterial({ ...skin, transparent: true, depthWrite: false, forceSinglePass: true });
   function add(geometry, material, layer) {
     const mesh = new T.Mesh(geometry, material);
     mesh.frustumCulled = false;
@@ -75,6 +77,11 @@ export async function renderer(canvas, groups, items) {
     reading: { value: 0 }, lamp: { value: new T.Vector4(0, 0, 0, 0) }, target: { value: 0 }, torch: { value: 0 },
     look: { value: new T.Vector3() }, time: { value: 0 }, clipY: { value: -10 },
   };
+  const tubes = items.filter((item) => item.kind === 'tube');
+  uniforms.tubes = { value: tubes.map(({ root }) => {
+    const p = root.getWorldPosition(new T.Vector3());
+    return new T.Vector4(p.x, p.y - 0.08, p.z, 0);
+  }) };
   const sconces = items.filter((item) => item.id.startsWith('sconce-'));
   uniforms.sconces = { value: sconces.map(({ root }) => {
     const position = root.localToWorld(new T.Vector3(0, 0.22, 0.42));
@@ -113,6 +120,7 @@ export async function renderer(canvas, groups, items) {
   }
   const light = items.find((a) => a.id === 'shelter-lantern')?.root.getObjectByProperty('isPointLight', true);
   function updateLight() {
+    for (const [i, tube] of tubes.entries()) uniforms.tubes.value[i].w = tube.fraction * tube.power;
     for (const [i, sconce] of sconces.entries()) uniforms.sconces.value[i].w = sconce.fraction * 0.78;
     if (light) {
       uniforms.lamp.value.setFromMatrixPosition(light.matrixWorld);

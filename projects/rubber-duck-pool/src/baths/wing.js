@@ -11,7 +11,21 @@ import { glassBaths } from './glass-baths.js';
 const ivory = 0xd4c69e, slate = 0x2e3d3c, wood = 0x75513c;
 const opening = [[0, passage]];
 
-function passageway(parent, near, far) {
+function fixture(parent, use, x, y, z, length, power, open = true) {
+  const root = group(parent, x, y, z);
+  box(root, 0, 0.097, 0, length, 0.128, 0.309, slate, 'metal');
+  for (const side of [-1, 1]) box(root, side * (length / 2 - 0.042), 0.01, 0, 0.085, 0.113, 0.26, 0x9c865f, 'iron');
+  const lamps = [-0.071, 0.071].map((offset) => {
+    const left = [0.07 - length / 2, 0, offset], right = [length / 2 - 0.07, 0, offset];
+    rod(root, left, right, 0.032, 0x9e9788, 'enamel');
+    return rod(root, left, right, 0.036, y > 6 ? 0x848783 : 0xdce6cf, 'light');
+  });
+  use({ id: 'tube-' + x + '-' + z, root, kind: 'tube', power, open,
+    animate(t) { for (const lamp of lamps) lamp.visible = t > 0.18; },
+  });
+}
+
+function passageway(parent, use, near, far) {
   const length = near.end - far.start, width = 2 * passage;
   const shell = group(parent, 0, 0, (near.end + far.start) / 2);
   box(shell, 0, -0.08, 0, width, 0.16, length, 0xb4aa90, 'deck');
@@ -26,7 +40,7 @@ function passageway(parent, near, far) {
   }
   for (const z of [-length * 0.37, 0, length * 0.37]) {
     box(shell, 0, 2.83, z, width, 0.32, 0.19, 0x45514a, 'iron');
-    box(shell, 0, 2.66, z, 0.61, 0.056, 0.12, 0xffba6e, 'light');
+    fixture(parent, use, 0, 2.63, shell.position.z + z, 0.81, 0.67);
     box(shell, 0, 0.004, z, width, 0.016, 0.12, 0x6a6759, 'grate');
   }
 }
@@ -58,10 +72,7 @@ function firstAid(parent, use) {
       for (const y of [0.24, 1.96, 3.3]) rod(wall, [x, y, 0.16], [x, y + 0.075, 0.16], 0.098, slate, 'iron');
     }
     for (const z of [-2.5, 0, 2.5]) {
-      box(ward, side * 2.2, 3.72, z, 1.68, 0.14, 0.28, slate, 'iron');
-      for (const offset of [-0.065, 0.065]) {
-        rod(ward, [side * 2.2 - 0.78, 3.62, z + offset], [side * 2.2 + 0.78, 3.62, z + offset], 0.039, 0x9e9788, 'enamel');
-      }
+      fixture(parent, use, side * 2.2, 3.62, ward.position.z + z, 1.68, 4.5, false);
     }
   }
   const chart = group(ward, -half + 0.12, 1.9, 1.75, Math.PI / 2);
@@ -78,7 +89,7 @@ const vaultRise = 3.88;
 const vaultRadius = (lido.half ** 2 + vaultRise ** 2) / (2 * vaultRise);
 const vaultHeight = (x) => lido.height + vaultRise - vaultRadius + Math.sqrt(vaultRadius ** 2 - x ** 2);
 
-function vault(parent, z, span) {
+function vault(parent, use, z, span) {
   const width = lido.half * 2, boards = 40;
   for (let i = 0; i < boards; i++) {
     const a = (i / boards - 0.5) * width, b = a + width / boards;
@@ -99,15 +110,13 @@ function vault(parent, z, span) {
       return [x, vaultHeight(x) - 0.32, pos];
     });
     pipe(parent, curve, 0.245, wood, 'wood', 40);
+    if (i === 0 || i === span) continue;
     for (const side of [-1, 1]) {
       const x = side * 6.1;
       for (const offset of [-0.73, 0.73]) {
         rod(parent, [x + offset, vaultHeight(x + offset) - 0.43, pos], [x + offset, 8.45, pos], 0.016, slate, 'iron');
       }
-      box(parent, x, 8.43, pos, 1.83, 0.14, 0.32, slate, 'metal');
-      for (const offset of [-0.079, 0.079]) {
-        rod(parent, [x - 0.89, 8.35, pos + offset], [x + 0.89, 8.35, pos + offset], 0.031, 0x848783, 'light');
-      }
+      fixture(parent, use, x, 8.35, pos, 1.83, 2.9);
     }
   }
 }
@@ -146,7 +155,7 @@ function recreation(parent, use) {
       rod(parent, [x, 7.21, a], [x, 7.21, a + 0.09], 0.211, 0x434743, 'iron', 24);
     }
   }
-  vault(parent, z, lido.start - lido.end);
+  vault(parent, use, z, lido.start - lido.end);
   threshold(parent, use, { ...lido, height: vaultHeight(0) }, lido.start, 'FIRST AID');
   sunburst(parent, use);
   flags(parent, use, -42.7, 22, 6.72, false);
@@ -155,12 +164,12 @@ function recreation(parent, use) {
 
 export function adjoining(use) {
   const ward = new T.Group(), leisure = new T.Group(), gallery = new T.Group();
-  passageway(ward, hall, clinic);
+  passageway(ward, use, hall, clinic);
   firstAid(ward, use);
-  passageway(ward, clinic, lido);
+  passageway(ward, use, clinic, lido);
   recreation(leisure, use);
   play(leisure, use);
-  passageway(gallery, lido, spa);
+  passageway(gallery, use, lido, spa);
   threshold(gallery, use, spa, spa.start, 'LIDO', 'GLASS BATHS');
   glassBaths(gallery, use);
   return [ward, leisure, gallery];
