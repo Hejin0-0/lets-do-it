@@ -1,7 +1,11 @@
+export const ladders = [-6.6, 7.3];
+export const blocks = [-4.5, -1.5, 1.5, 4.5];
+
 export const stairs = { halfWidth: 1.8, count: 6, tread: 0.35, rise: 0.18 };
 export const shallow = -stairs.count * stairs.rise;
-export const deep = -2.4, waterline = -2.12;
-export const pool = (x, z) => Math.abs(x) < 6 && Math.abs(z) < 11;
+export const deep = -2.4,
+  waterline = -2.12;
+const pool = (x, z) => Math.abs(x) < 6 && Math.abs(z) < 11;
 
 export function floorAt({ x, z }) {
   if (!pool(x, z)) return 0;
@@ -16,8 +20,11 @@ function clear(p, q) {
   const { x, z } = q;
   if (Math.abs(x) > 9.35 || Math.abs(z) > 14.55) return false;
   if (x > 7.45 && Math.abs(z - 3.5) < 2.2) return false;
-  const dx = Math.abs(x), dz = Math.abs(z);
-  if (z > 8.85 && Math.abs(dx - stairs.halfWidth) < 0.2 && z < 11.2) return false;
+  const dx = Math.abs(x),
+    dz = Math.abs(z);
+  if (Math.abs(z + 11.42) < 0.61 && blocks.some((b) => Math.abs(x - b) < 0.6)) return false;
+  if (Math.abs(dx - 6.08) < 0.52 && ladders.some((l) => Math.abs(z - l) < 0.49)) return false;
+  if (z > 8.65 && Math.abs(dx - stairs.halfWidth) < 0.2 && z < 11.63) return false;
   if (z < 8.85 || dx > stairs.halfWidth) {
     if (dx < 6.18 && dz < 11.18 && (dx > 5.82 || dz > 10.82)) return false;
   }

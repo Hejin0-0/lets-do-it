@@ -23,3 +23,14 @@ test('the lip stops a fall and the basin wall blocks climbing out through tile',
   assert.ok(walk({ x: 0, z: -6 }, 0.1) < 6);
   assert.ok(walk({ x: 8, z: -6 }, 0.1) < 10);
 });
+
+test('the starting platforms and ladder rails have a solid footprint', () => {
+  function approach(x, z, dx, dz) {
+    let p = { x, z };
+    for (let i = 0; i < 20; i++) p = move(p, dx, dz);
+    return p;
+  }
+  assert.ok(approach(1.5, -13, 0, 0.09).z < -11.8);
+  assert.ok(approach(7.6, 7.3, -0.09, 0).x > 6.4);
+  assert.ok(approach(-4.6, -6.6, -0.09, 0).x > -5.75);
+});
