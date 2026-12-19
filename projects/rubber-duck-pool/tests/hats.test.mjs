@@ -9,6 +9,7 @@ import { buildScene, poseScene } from '../src/pool/scene.js';
 import * as rendererMod from '../src/pool/renderer.js';
 import { duckBase, fxBase, propBase } from '../src/pool/renderer.js';
 import { habit } from '../src/pool/habits.js';
+import { daylight } from '../src/pool/daylight.js';
 
 test('HAT_MESH builds each wearable once and its index ranges partition the mesh without 40x per-slot baking', () => {
   const { mesh } = buildScene();
@@ -82,7 +83,7 @@ test('poseScene writes hat instances ordered by hat with head transforms, spun b
   });
 
   // the duck as drawn: its body's transform, and its design's habit (habits.js) where it has one; the hat sits on that
-  const bodyM = (d) => habit(d, A.q(d.body.q, W.floaters.origin(d.body, [0, 0, 0]), 1), W);
+  const bodyM = (d) => habit(d, A.q(d.body.q, W.floaters.origin(d.body, [0, 0, 0]), 1), W, daylight(W.day.hour));
   const n = poseScene(buf, parts, W);
   assert.equal(n, 8);
 

@@ -6,6 +6,7 @@ import { buildStill, buildGlass, buildSandTop, buildSandHeap } from './scenery.j
 import { HAT_MESH, PROPELLER, headTransform, bladeTransform, DESIGNS } from './ducks.js';
 import { DUCK_SHAPE } from './duck-shape.js';
 import { habit } from './habits.js';
+import { daylight } from './daylight.js';
 import { duckBase, hatBase, HAT_FLOATS } from './renderer.js';
 import { P } from './layout.js';
 
@@ -32,10 +33,10 @@ export function buildScene() {
 
 /** Pose everything that moves, write each duck's instance data for the duck layer ordered by design, and write one hat
  * instance per duck that wears something ordered by hat (plus one blade instance per propeller wearer). Populates
- * parts.duckRuns and parts.hatRuns. Returns how many ducks. */
-export function poseScene(buf, parts, W) {
+ * parts.duckRuns and parts.hatRuns. L: this frame's daylight (daylight.js), the page's own. Returns how many ducks. */
+export function poseScene(buf, parts, W, L = daylight(W.day.hour)) {
   const F = W.floaters, o = [0, 0, 0];
-  const posed = W.ducks.map((d) => ({ d, m: habit(d, A.q(d.body.q, F.origin(d.body, o), 1), W) }));   // three designs have a habit (habits.js)
+  const posed = W.ducks.map((d) => ({ d, m: habit(d, A.q(d.body.q, F.origin(d.body, o), 1), W, L) }));   // three designs have a habit (habits.js)
   const active = posed.slice().sort((a, b) => a.d.colour - b.d.colour);
   const runs = [];
   for (let i = 0; i < active.length; i++) {

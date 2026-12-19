@@ -322,7 +322,7 @@ export async function mount(ctx) {
       if (!(d && ((d.body.state === 'held' && d.state === 'float') || (d.state === 'tube' && d.body.p[1] < P.terrainH(d.body.p[0], d.body.p[2])))))
         Object.assign(cam, gaze(cam, world.block.toWorld(s.eye), world.block.toWorld(d ? d.body.p : s.look), reduced ? 1 : 1 - Math.exp(-dt * GAZE_RATE)));
     }
-    const nDucks = poseScene(inst, parts, world);
+    const nDucks = poseScene(inst, parts, world, L);
     for (const e of world.events) {
       if (e.type === 'voice') fx.burst([e.x, e.y, e.z], e.colour);
       else if (e.type === 'splash' && (e.speed ?? 1) >= 0.5) fx.splash([e.x, world.water.surface(e.x, e.z), e.z], e.speed ?? 1);
