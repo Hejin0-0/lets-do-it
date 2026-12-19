@@ -274,7 +274,14 @@ void main(){
   if(p.y<clipY) discard;
   vec3 normal=normalize(gl_FrontFacing?n:-n);
   vec3 view=normalize(cameraPosition-p);
-  if(kind==MAT_ROSE){gl_FragColor=vec4(texture2D(rose,st).rgb*1.63,1.);return;}
+  if(kind==MAT_CANOPY){
+    vec3 leaves=texture2D(yard,vec2(.43,.52)+p.xy*vec2(.012,.034)+p.z*.001).rgb;
+    float mottled=texture2D(dirt,p.xy*1.58).g;
+    float sunward=sat(dot(normal,sun));
+    gl_FragColor=vec4((base+leaves*vec3(.52,.75,.34))*(.23+1.4*mottled)*(.64+1.2*sunward),1.);
+    return;
+  }
+  if(kind==MAT_ROSE){gl_FragColor=vec4(texture2D(rose,st).rgb*1.41,1.);return;}
   if(kind==MAT_LIGHT){gl_FragColor=vec4(base*3.4,1.);return;}
   float h,rough,metal;
   vec3 color=materialColor(normal,h,rough,metal);
@@ -292,7 +299,7 @@ void main(){
   float sky=aperture*(.10+.22*sat(nn.y)+.32*sat(-nn.x)+.16*sat(-nn.x-nn.y*.32))*(1.12-.041*p.x);
   vec3 shade=mix(vec3(.019,.04,.074),vec3(.024,.038,.064),aperture);
   shade+=sky*vec3(.28,.405,.583)*(.63+.37*corner);
-  shade+=vec3(.136,.173,.204)*lido;
+  shade+=vec3(.021,.042,.093)*lido;
   if(spa>0.) shade+=spa*galleryLight(nn);
   if(room>.01){
     float corners=min(10.-abs(p.x),15.-abs(p.z));

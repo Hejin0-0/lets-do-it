@@ -172,7 +172,7 @@ test('loose plaster scatters underfoot and each tied sack can be pushed aside se
   const down = new Raycaster(new Vector3(7.34, 1.6, -5), new Vector3(0, -1, 0));
   const mark = down.intersectObject(scene)[0];
   assert.ok(mark.point.y > 0.018, 'nothing loose on the deck');
-  const debris = objects.find(({root}) => root.getObjectById(mark.object.id));
+  const debris = objects.find(({ root }) => root.getObjectById(mark.object.id));
   assert.ok(debris?.animate, 'the loose pieces are fixed to the floor');
   const before = mark.object.getWorldPosition(new Vector3());
   debris.animate(1);
@@ -301,4 +301,23 @@ test('the visitor can relight the dark first aid ward and switch off individual 
     assert.equal(count(first) > 0, !lit);
     assert.equal(count(other) > 0, lit);
   }
+});
+
+test('the end window opens onto the courtyard above the covered passage', async () => {
+  const { scene, objects } = await baths();
+  const origin = new Vector3(0, 1.61, -36.2);
+  const direction = new Vector3(2.07, 4.34, -62).sub(origin).normalize();
+  const sight = new Raycaster(origin, direction);
+  const hits = sight.intersectObject(scene);
+  const glass = hits.find((h) => h.object.material.name === 'glass');
+  assert.ok(glass && Math.abs(glass.point.z + 62) < 0.05, 'missing courtyard pane');
+  const past = hits.find((h) => h.point.z < -62.25 && h.object.material.name !== 'glass');
+  assert.ok(past && past.point.z > -68.75, 'the view ends at the back of the next room');
+  const sash = objects.find(({ root }) => root.getObjectById(glass.object.id));
+  assert.ok(sash?.animate, 'no opening in the end window');
+  const pos = glass.object.getWorldPosition(new Vector3());
+  sash.animate(1);
+  assert.ok(glass.object.getWorldPosition(new Vector3()).z > pos.z + 0.36);
+  sash.animate(0);
+  assert.ok(glass.object.getWorldPosition(new Vector3()).distanceTo(pos) < 0.001);
 });

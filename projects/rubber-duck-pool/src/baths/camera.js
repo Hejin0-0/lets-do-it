@@ -86,13 +86,13 @@ vec3 water(vec2 uv,vec3 p,vec3 ray,vec3 scene){
   vec3 reflected=texture2D(reflection,clamp(projected+slope*.29,.002,.998)).rgb;
   vec3 transmitted=textureLod(picture,uv+slope*.092,0.).rgb;
   float depth=max(0.,length(p-eye)-dist);
-  vec3 medium=mix(vec3(.012,.016,.011), vec3(.028,.19,.188),play);
+  vec3 medium=mix(vec3(.012,.016,.011), vec3(.008,.084,.119),play);
   if(hit.z< -65.) medium=vec3(.013,.057,.038);
-  vec3 extinction=exp(-depth*mix(vec3(5.41,4.31,3.28),vec3(.68,.29,.21),play));
+  vec3 extinction=exp(-depth*mix(vec3(5.41,4.31,3.28),vec3(1.16,.60,.475),play));
   vec3 under=mix(medium,transmitted,extinction);
-  if(play<.5) under*=.57;
-  if(hit.z< -65.) under=mix(under,medium,.56);
-  float f=.042+.94*pow(1.-sat(dot(n,-ray)),hit.z< -65.?3.05:4.35);
+  if(play<.5) under*=.57;else if(hit.z> -65.) under*=.67;
+  if(hit.z< -65.) under=mix(under,medium,.72);
+  float f=.042+.94*pow(1.-sat(dot(n,-ray)),hit.z< -65.?2.51:mix(4.35,3.82,play));
   return mix(under,reflected,f*smoothstep(.024,.20,toWall));
 }
 vec3 film(vec3 v){
@@ -128,7 +128,7 @@ void main(){
   float vignette=1.-.97*r2;
   float veil=1.-smoothstep(15.,19.,-eye.z);
   float day=smoothstep(32.,36.,-eye.z)*(1.-smoothstep(60.,65.,-eye.z));
-  hdr*=1.-.281*veil-.127*day;
+  hdr*=1.-.281*veil-.442*day;
   hdr*=mix(vec3(1.),vec3(1.05,.972,.926),veil);
   vec3 color=film(hdr*vignette);
   color+=.014*(noise(gl_FragCoord.xy+fract(time))-.5);

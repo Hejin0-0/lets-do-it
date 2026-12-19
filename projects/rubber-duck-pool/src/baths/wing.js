@@ -6,6 +6,7 @@ import { clinic, lido, hall, passage, playPool, spa } from './plan.js';
 import { door, flags, wall } from './building.js';
 import { colonnade, vessel } from './masonry.js';
 import { infirmary } from './possessions.js';
+import { garden } from './garden.js';
 import { glassBaths } from './glass-baths.js';
 
 const ivory = 0xd4c69e, slate = 0x2e3d3c, wood = 0x75513c;
@@ -124,6 +125,9 @@ function vault(parent, use, z, span) {
 function sunburst(parent, use) {
   const pane = group(parent, 0, 0, lido.end);
   const sill = 3.62, span = lido.half, spring = lido.height;
+  const height = (spring - sill) / 3;
+  const sash = group(pane, 0, sill + height, 0);
+  use({ id: 'garden-window', root: pane, kind: 'fanlight', animate(t) { sash.rotation.x = -1.08 * t; } });
   const low = { ...lido, height: sill };
   const frame = wall(parent, low, low.end, opening);
   placard(frame, use, 'glass-sign', 0, 3.14, 0.31, 2.38, 0.45, 'GLASS BATHS', slate, ivory);
@@ -132,10 +136,17 @@ function sunburst(parent, use) {
     const y = vaultHeight(x);
     rod(pane, [x, sill, 0], [x, spring, 0], 0.047, slate, 'iron');
     rod(pane, [0, spring, 0], [x, y, 0], 0.034, slate, 'iron');
-    if (i < 8) box(pane, x + span / 16, (sill + spring) / 2, 0, span / 8, spring - sill, 0.014, 0xb6c4c4, 'glass');
+    if (i === 8) continue;
+    const center = x + span / 16;
+    box(pane, center, spring - height, 0, span / 8, 2 * height, 0.014, 0xb6c4c4, 'glass');
+    box(sash, center, -height / 2, 0, span / 8 - 0.1, height, 0.014, 0xb6c4c4, 'glass');
+    for (const edge of [-1, 1]) {
+      box(sash, center + edge * (span / 16 - 0.062), -height / 2, 0, 0.036, height, 0.05, slate, 'iron');
+    }
+    box(sash, center, -height + 0.052, 0, span / 8 - 0.1, 0.045, 0.05, slate, 'iron');
   }
   for (let i = 0; i <= 3; i++) {
-    box(pane, 0, sill + i * (spring - sill) / 3, 0, span * 2, 0.08, 0.09, slate, 'iron');
+    box(pane, 0, sill + i * height, 0, span * 2, 0.08, 0.09, slate, 'iron');
   }
   for (const r of [0.76, 1.26, 2.06]) {
     const arc = Array.from({ length: 21 }, (_, n) => [r * Math.cos(n * Math.PI / 20), spring + r * Math.sin(n * Math.PI / 20), 0]);
@@ -168,6 +179,7 @@ export function adjoining(use) {
   firstAid(ward, use);
   passageway(ward, use, clinic, lido);
   recreation(leisure, use);
+  garden(leisure);
   play(leisure, use);
   passageway(gallery, use, lido, spa);
   threshold(gallery, use, spa, spa.start, 'LIDO', 'GLASS BATHS');
