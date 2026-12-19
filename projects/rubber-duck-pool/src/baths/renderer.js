@@ -20,40 +20,37 @@ async function surfaces() {
 }
 
 function drawables(sections, uniforms) {
-  const solid = new T.Scene();
-  const glass = new T.Scene();
+  const scene = new T.Scene();
   const mat = new T.ShaderMaterial({ vertexShader: worldVertex, fragmentShader: surfaceFragment,
     defines, side: T.DoubleSide, uniforms });
   const clear = new T.ShaderMaterial({ vertexShader: worldVertex, fragmentShader: surfaceFragment,
     defines, side: T.DoubleSide, uniforms, transparent: true, depthWrite: false, forceSinglePass: true });
-  for (const s of sections) {
-    const fixed = new T.Mesh(s.solid, mat);
-    fixed.frustumCulled = false;
-    solid.add(fixed);
-    if (s.glass) {
-      const panes = new T.Mesh(s.glass, clear);
-      panes.frustumCulled = false;
-      glass.add(panes);
-    }
+  function add(geometry, material, layer) {
+    const mesh = new T.Mesh(geometry, material);
+    mesh.frustumCulled = false;
+    mesh.layers.set(layer);
+    scene.add(mesh);
   }
-  const sky = new T.Scene();
+  for (const section of sections) {
+    add(section.solid, mat, 0);
+    if (section.mobile) add(section.mobile, mat, 1);
+    if (section.glass) add(section.glass, clear, 2);
+  }
   const dome = new T.Mesh(new T.SphereGeometry(1, 24, 16), new T.ShaderMaterial({
     uniforms, side: T.BackSide, depthWrite: false, depthTest: false,
     vertexShader: 'varying vec3 direction;void main(){direction=position;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);}',
     fragmentShader: skyFragment,
   }));
   dome.frustumCulled = false;
-  sky.add(dome);
-  return { solid, glass, sky };
+  dome.layers.set(2);
+  dome.renderOrder = -1;
+  scene.add(dome);
+  return scene;
 }
 
-function capture(device, scenes, eye, target) {
+function capture(device, scene, eye, target) {
   device.setRenderTarget(target);
-  device.render(scenes.sky, eye);
-  device.autoClear = false;
-  device.render(scenes.solid, eye);
-  device.render(scenes.glass, eye);
-  device.autoClear = true;
+  device.render(scene, eye);
 }
 
 function mirrorEye(camera, mirrored, height) {
@@ -83,8 +80,8 @@ export async function renderer(canvas, groups, items) {
     const position = root.localToWorld(new T.Vector3(0, 0.22, 0.42));
     return new T.Vector4(position.x, position.y, position.z, 0);
   }) };
-  const scenes = drawables(sections, uniforms);
-  const sun = daylight(device, scenes.solid, uniforms, type);
+  const scene = drawables(sections, uniforms);
+  const sun = daylight(device, scene, uniforms, type);
   Object.assign(uniforms, sun.u);
   const picture = new T.WebGLRenderTarget(1, 1, {
     type, depthTexture: new T.DepthTexture(1, 1), generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter,
@@ -105,6 +102,8 @@ export async function renderer(canvas, groups, items) {
     const density = Math.min(devicePixelRatio, 1.65, Math.sqrt(2050000 / (w * h)));
     const width = Math.round(w * density), height = Math.round(h * density);
     device.setSize(width, height, false);
+    camera.layers.enable(1);
+    camera.layers.enable(2);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     picture.setSize(width, height);
@@ -137,9 +136,9 @@ export async function renderer(canvas, groups, items) {
     mirrorEye(camera, mirrored, pool.level);
     post.mirrorVP.value.multiplyMatrices(mirrored.projectionMatrix, mirrored.matrixWorldInverse);
     uniforms.clipY.value = pool.level - 0.18;
-    capture(device, scenes, mirrored, reflection);
+    capture(device, scene, mirrored, reflection);
     uniforms.clipY.value = -10;
-    capture(device, scenes, camera, picture);
+    capture(device, scene, camera, picture);
     mist(device, vapor);
     finish(device, null);
   }

@@ -73,20 +73,24 @@ export function pack(groups, items) {
   const atlas = paperAtlas();
   const owner = new Map(items.map((item, i) => [item.root, i + 1]));
   for (const root of groups) {
-    const opaque = [], glass = [];
+    const opaque = [], mobile = [], glass = [];
     root.updateMatrixWorld(true);
     function collect(node, id) {
       id = owner.get(node) ?? id;
       if (node.isMesh) {
         const item = items[id - 1];
         const row = item && (item.animate || item.mobile) ? moving.push(node) : 0;
-        const list = node.material.name === 'glass' ? glass : opaque;
+        const list = node.material.name === 'glass' ? glass : item?.mobile ? mobile : opaque;
         list.push({ mesh: node, id, row });
       }
       for (const child of node.children) collect(child, id);
     }
     collect(root, 0);
-    sections.push({ solid: combine(opaque, atlas), glass: glass.length ? combine(glass, atlas) : null });
+    sections.push({
+      solid: combine(opaque, atlas),
+      mobile: mobile.length ? combine(mobile, atlas) : null,
+      glass: glass.length ? combine(glass, atlas) : null,
+    });
   }
   const paper = new T.CanvasTexture(atlas.sheet);
   paper.colorSpace = T.SRGBColorSpace;

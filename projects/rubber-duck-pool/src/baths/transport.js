@@ -106,7 +106,7 @@ void main(){
 
 export const sunshine = `
 uniform mat4 lightVP;
-uniform sampler2D sunDepth;
+uniform sampler2D sunDepth, movingDepth;
 uniform vec3 sun;
 float visibleSun(vec3 at){
   vec3 tc=(lightVP*vec4(at,1.)).xyz*.5+.5;
@@ -122,7 +122,16 @@ float sunMask(vec3 at,vec3 normal){
     vec2 w=max(vec2(0.),1.-abs(offset)*.5);
     v+=w.x*w.y*step(tc.z-.00017,texture2D(sunDepth,tc.xy+offset*pixel).r);
   }
-  return v*.25;
+  vec2 size=vec2(textureSize(movingDepth,0));
+  vec2 coords=tc.xy*size-.5;
+  vec2 weight=fract(coords);
+  vec2 uv=(floor(coords)+.5)/size;
+  vec2 stepUV=1./size;
+  vec4 depths=vec4(texture2D(movingDepth,uv).r,texture2D(movingDepth,uv+vec2(stepUV.x,0.)).r,
+    texture2D(movingDepth,uv+vec2(0.,stepUV.y)).r,texture2D(movingDepth,uv+stepUV).r);
+  vec4 light=step(vec4(tc.z-.0003),depths);
+  vec2 row=mix(light.xz,light.yw,weight.x);
+  return v*.25*mix(row.x,row.y,weight.y);
 }
 `;
 
@@ -149,17 +158,32 @@ export function daylight(renderer, solid, uniforms, type) {
     type, minFilter: T.NearestFilter, magFilter: T.NearestFilter,
     depthTexture: new T.DepthTexture(size, height),
   });
+  const mobile = new T.WebGLRenderTarget(size / 2, Math.ceil(height / 2), {
+    format: T.RedFormat, depthTexture: new T.DepthTexture(size / 2, Math.ceil(height / 2)),
+  });
   const u = {
+    movingDepth: { value: mobile.depthTexture },
     sunDepth: { value: map.depthTexture }, flux: { value: map.texture },
     lightVP: { value: new T.Matrix4() }, inverseLight: { value: new T.Matrix4() },
     levels: { value: type === T.HalfFloatType ? 32 : 8 },
     sun: { value: sunlight }, center: { value: 0 }, probes: { value: null }, bounce: { value: 1 },
   };
   const flux = new T.ShaderMaterial({ uniforms, defines, vertexShader: worldVertex, fragmentShader: fluxFragment, side: T.DoubleSide });
+  const depth = new T.ShaderMaterial({
+    uniforms, vertexShader: worldVertex, fragmentShader: 'void main(){gl_FragColor=vec4(0.);}',
+    side: T.DoubleSide, colorWrite: false,
+  });
+  function capture(target, material, layer) {
+    renderer.setRenderTarget(target);
+    light.layers.set(layer);
+    solid.overrideMaterial = material;
+    renderer.render(solid, light);
+    solid.overrideMaterial = null;
+  }
   const bake = quad(transfer, u);
   const volumes = new Map();
   let current;
-  function update(z, changed) {
+  function fixed(z, changed) {
     const room = z < -25 ? lido : hall;
     const moved = current !== room;
     if (!moved && !changed) return;
@@ -171,16 +195,17 @@ export function daylight(renderer, solid, uniforms, type) {
     light.updateMatrixWorld();
     u.lightVP.value.multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse);
     u.inverseLight.value.copy(u.lightVP.value).invert();
-    renderer.setRenderTarget(map);
-    solid.overrideMaterial = flux;
-    renderer.render(solid, light);
-    solid.overrideMaterial = null;
+    capture(map, flux, 0);
     if (!volumes.has(room)) {
       const volume = new T.WebGLRenderTarget(512, 264, { type, depthBuffer: false });
       bake(renderer, volume);
       volumes.set(room, volume);
     }
     u.probes.value = volumes.get(room).texture;
+  }
+  function update(z, changed) {
+    fixed(z, changed);
+    capture(mobile, depth, 1);
     renderer.setRenderTarget(null);
   }
   return { u, update };
