@@ -93,3 +93,23 @@ test('a kicked ball leaves the deck, bounces into the deep water and stays on th
   assert.ok(inPool(p) && Math.abs(p.y - main.level) < ball.radius);
   assert.equal(splashes, 1);
 });
+
+test('a seated rider sees over the outer lip of the spiral without a snap turn', async () => {
+  const flume = build().find((o) => o.kind === 'slide');
+  const { trip } = await import('../src/baths/interaction.js');
+  const from = { x: 8.67, y: 0, z: -47.54, yaw: 0, pitch: 0 };
+  const ride = trip(flume, from);
+  flume.root.updateMatrixWorld(true);
+  let prior = ride.at(0);
+  for (let i = 1; i <= 420; i++) {
+    const pose = ride.at(i / 420);
+    const turn = Math.atan2(Math.sin(pose.yaw - prior.yaw), Math.cos(pose.yaw - prior.yaw));
+    assert.ok(Math.abs(turn) < 0.2, 'sudden camera turn by ' + turn + ' at frame ' + i);
+    prior = pose;
+    if (i < 226 || i > 365) continue;
+    const eye = new Vector3(pose.x, pose.y + 1.61, pose.z);
+    const ray = new Raycaster(eye, new Vector3(0,-1,0), 0, 1.2);
+    const [seat] = ray.intersectObject(flume.root);
+    assert.ok(seat?.distance > 0.83 && seat.distance < 1.02, 'eye level against the sidewall at ' + seat?.distance);
+  }
+});

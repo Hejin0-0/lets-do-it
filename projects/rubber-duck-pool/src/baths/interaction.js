@@ -56,7 +56,7 @@ function waterSlide(item, from) {
     const entry = Math.min(1, t / 0.09);
     const k = Math.max(0, (t - 0.09) / 0.91);
     const p = item.ride(k);
-    const next = item.ride(Math.min(k + 0.023, 1));
+    const next = item.ride(Math.min(k + 0.041, 1));
     const look = Math.atan2(p.x - next.x, p.z - next.z);
     const blend = clamp((k - 0.373) / 0.08, 0, 1);
     const forward = Math.atan2(Math.sin(from.yaw), Math.cos(from.yaw)) * (1 - entry);
@@ -64,7 +64,7 @@ function waterSlide(item, from) {
     return {
       x: from.x + entry * (p.x - from.x), z: from.z + entry * (p.z - from.z), y: p.y - 1.61,
       yaw: forward + towards * blend,
-      pitch: (1 - entry) * from.pitch + entry * (0.26 - 0.555 * blend + 0.29 * clamp((k - 0.86) * 7, 0, 1)),
+      pitch: (1 - entry) * from.pitch + entry * (0.26 - 0.518 * blend + 0.25 * clamp((k - 0.86) * 7, 0, 1)),
     };
   }
   return { at, duration: 8.4, sliding: true };

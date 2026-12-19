@@ -58,7 +58,7 @@ function trough(root, path) {
   }
 }
 
-const landing = 8.67;
+const landing = 8.67, seated = 0.902;
 function stairs(root) {
   rod(root, [center, 0, axis], [center, 3.98, axis], 0.224, rail, 'metal', 28);
   rod(root, [center, 0, axis], [center, 0.14, axis], 0.387, dark, 'metal', 28);
@@ -92,14 +92,14 @@ function ride(path, t) {
   if (t < 0.45) {
     const k = (t - 0.32) / 0.13;
     return new T.Vector3(landing - (landing - center) * Math.max(0, k - 0.54) / 0.46,
-      deck + 1.61 - 0.93 * Math.max(0, k - 0.34) / 0.66, front + 1.36 * Math.max(0, 1 - k / 0.53));
+      deck + 1.61 - (1.61 - seated) * Math.max(0, k - 0.34) / 0.66, front + 1.36 * Math.max(0, 1 - k / 0.53));
   }
   const fraction = (t - 0.45) / 0.46;
-  if (t <= 0.91) return path.getPointAt(fraction * (0.38 + 0.62 * fraction)).add(new T.Vector3(0, 0.68, 0));
+  if (t <= 0.91) return path.getPointAt(fraction * (0.38 + 0.62 * fraction)).add(new T.Vector3(0, seated, 0));
   const end = path.getPointAt(1);
   const s = (t - 0.91) / 0.09;
   end.x -= s * (2.66 - 1.189 * s);
-  end.y += 0.68 + (floorAt(end) + 1.61 - end.y - 0.68) * Math.min(1, s * s * 5.2);
+  end.y += seated + (floorAt(end) + 1.61 - end.y - seated) * Math.min(1, s * s * 5.2);
   return end;
 }
 
