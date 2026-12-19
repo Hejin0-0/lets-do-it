@@ -7,7 +7,7 @@ import { bath, main, playPool } from './plan.js';
 
 async function surfaces() {
   const load = new T.TextureLoader();
-  const files = { yard: 'courtyard', tags: 'graffiti', dolphins: 'dolphins', rose: 'clerestory', lime: 'limewash', dirt: 'spall' };
+  const files = { yard: 'courtyard', tags: 'graffiti', faience: 'faience', scrawl: 'scrawl', dolphins: 'dolphins', rose: 'clerestory', lime: 'limewash', dirt: 'spall' };
   const textures = {};
   await Promise.all(Object.entries(files).map(async ([key, name]) => {
     const tex = await load.loadAsync(import.meta.env.BASE_URL + 'baths/' + name + '.webp');
@@ -136,7 +136,7 @@ export async function renderer(canvas, groups, items) {
     sun.update(z, changed);
     mirrorEye(camera, mirrored, pool.level);
     post.mirrorVP.value.multiplyMatrices(mirrored.projectionMatrix, mirrored.matrixWorldInverse);
-    uniforms.clipY.value = pool.level - 0.005;
+    uniforms.clipY.value = pool.level - 0.18;
     capture(device, scenes, mirrored, reflection);
     uniforms.clipY.value = -10;
     capture(device, scenes, camera, picture);

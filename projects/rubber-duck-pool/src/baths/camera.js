@@ -26,7 +26,7 @@ void main(){
   }
   float lit=scattering*lengthInAir/36.;
   float phase=pow(max(0.,dot(normalize(ray),sun)),6.);
-  vec3 fog=vec3(1.,.666,.341)*lit*(.019+.095*phase);
+  vec3 fog=vec3(1.,.666,.341)*lit*(.0044+.043*phase);
   gl_FragColor=vec4(fog,lengthInAir/34.);
 }`;
 
@@ -77,19 +77,23 @@ vec3 water(vec2 uv,vec3 p,vec3 ray,vec3 scene){
   float t=time-ring.z;
   float pulse=length(arrival)-1.42*t;
   slope+=normalize(arrival+vec2(.00001))*.13*sin(27.*pulse)*exp(-5.*abs(pulse)-t*1.55);
+  float toWall=min(pool.x-abs(hit.x),min(hit.z-pool.y,pool.z-hit.z));
+  float edge=smoothstep(.01,.31,toWall);
+  slope*=edge;
   vec3 n=normalize(vec3(slope.x,1.,slope.y));
   vec4 clip=mirrorVP*vec4(hit,1.);
   vec2 projected=clip.xy/clip.w*.5+.5;
   vec3 reflected=texture2D(reflection,clamp(projected+slope*.29,.002,.998)).rgb;
-  vec3 transmitted=texture2D(picture,uv+slope*.092).rgb;
+  vec3 transmitted=textureLod(picture,uv+slope*.092,0.).rgb;
   float depth=max(0.,length(p-eye)-dist);
-  vec3 medium=mix(vec3(.028,.037,.027), vec3(.028,.19,.188),play);
+  vec3 medium=mix(vec3(.012,.016,.011), vec3(.028,.19,.188),play);
   if(hit.z< -65.) medium=vec3(.013,.057,.038);
-  vec3 extinction=exp(-depth*mix(vec3(2.7,2.3,2.1),vec3(.68,.29,.21),play));
+  vec3 extinction=exp(-depth*mix(vec3(5.41,4.31,3.28),vec3(.68,.29,.21),play));
   vec3 under=mix(medium,transmitted,extinction);
+  if(play<.5) under*=.57;
   if(hit.z< -65.) under=mix(under,medium,.56);
   float f=.042+.94*pow(1.-sat(dot(n,-ray)),hit.z< -65.?3.05:4.35);
-  return mix(under,reflected,f);
+  return mix(under,reflected,f*smoothstep(.024,.20,toWall));
 }
 vec3 film(vec3 v){
   vec3 a=(v*(2.51*v+.03))/(v*(2.43*v+.59)+.14);
@@ -99,19 +103,30 @@ void main(){
   vec2 screen=vUv-.5;
   float r2=dot(screen,screen);
   vec2 uv=.5+screen*(.965+.07*r2);
-  vec3 p=world(uv);
+  // Lens distortion can send two adjacent screen pixels to the same depth texel.
+  vec2 center=(floor(uv*frame)+.5)/frame;
+  vec3 p=world(center);
   vec3 ray=normalize(p-eye);
   float d=length(p-eye);
-  vec3 normal=normalize(cross(dFdx(p),dFdy(p)));
+  vec2 dx=vec2(1./frame.x,0.), dy=vec2(0.,1./frame.y);
+  vec3 right=world(center+dx)-p, left=p-world(center-dx);
+  vec3 up=world(center+dy)-p, down=p-world(center-dy);
+  vec3 tangent=dot(right,right)<dot(left,left)?right:left;
+  vec3 vertical=dot(up,up)<dot(down,down)?up:down;
+  vec3 normal=normalize(cross(tangent,vertical));
   vec3 hdr=texture2D(picture,uv).rgb;
-  float occ=occlusion(uv,p,normal,d);
+  float occ=occlusion(center,p,normal,d);
   hdr*=mix(1.,occ,1.-smoothstep(18.,27.,d));
   hdr=water(uv,p,ray,hdr);
   vec4 fog=texture2D(vapor,uv);
-  hdr=mix(hdr,vec3(.147,.172,.196),1.-exp(-fog.a*.33))+fog.rgb;
+  hdr=mix(hdr,vec3(.096,.121,.169),1.-exp(-fog.a*.184))+fog.rgb;
   vec3 bloom=textureLod(picture,uv,4.).rgb*.56+textureLod(picture,uv,6.).rgb*.44;
-  hdr+=.094*max(vec3(0.),bloom-.59);
-  float vignette=1.-.7*r2;
+  hdr+=.057*max(vec3(0.),bloom-.89);
+  float vignette=1.-.97*r2;
+  float veil=1.-smoothstep(15.,19.,-eye.z);
+  float day=smoothstep(32.,36.,-eye.z)*(1.-smoothstep(60.,65.,-eye.z));
+  hdr*=1.-.281*veil-.127*day;
+  hdr*=mix(vec3(1.),vec3(1.05,.972,.926),veil);
   vec3 color=film(hdr*exposureScale*vignette);
   color+=.014*(noise(gl_FragCoord.xy+fract(time))-.5);
   gl_FragColor=vec4(color,1.);

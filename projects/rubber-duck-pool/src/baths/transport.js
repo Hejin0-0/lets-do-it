@@ -2,7 +2,7 @@ import * as T from 'three';
 import { defines, inputs, worldVertex } from './batch.js';
 import { hall, lido, main } from './plan.js';
 
-export const sunlight = new T.Vector3(-1, 0.385, -0.48).normalize();
+export const sunlight = new T.Vector3(-1, 0.324, -0.308).normalize();
 
 export function quad(fragmentShader, uniforms) {
   const mat = new T.ShaderMaterial({
@@ -18,29 +18,48 @@ export function quad(fragmentShader, uniforms) {
   };
 }
 
+export const moisture = `
+float moisture(vec2 pos){
+  float film=texture2D(dirt,pos*.38).g*.65+texture2D(dirt,pos.yx*.129).g*.35;
+  return max(1.-smoothstep(-2.28,-2.04,p.y),smoothstep(.44,.67,1.-film));
+}`;
+
 const fluxFragment = inputs + `
-uniform sampler2D dirt;
+uniform sampler2D dirt, faience;
+uniform float levels;
+${moisture}
 void main(){
+  if(kind == MAT_TAG || kind == MAT_PRINT) discard;
   vec3 normal = normalize(gl_FrontFacing ? n : -n);
   vec3 albedo = base;
-  if(kind == MAT_POOL || kind == MAT_DECK){
-    vec2 coord = p.xz + p.y;
-    albedo *= mix(.4,1.,texture2D(dirt,coord*.28).g);
+  float wet=0.;
+  if(kind == MAT_POOL || kind == MAT_DECK || kind == MAT_TILE){
+    vec2 coord=abs(normal.y)>.62?p.xz:abs(normal.x)>.62?p.zy:p.xy;
+    float mineral=texture2D(dirt,coord*.38).g;
+    if(p.z>-16.){
+      float size=kind==MAT_DECK?.256:kind==MAT_POOL?.151:.164;
+      vec3 enamel=texture2D(faience,(coord+vec2(.02,.012))/(12.*size)).rgb;
+      vec3 ceramic=kind==MAT_DECK?vec3(.75,.69,.56):mix(vec3(.74),enamel*3.48,.72);
+      albedo*=ceramic*(.38+.694*mineral);
+      wet=step(.5,moisture(coord));
+    }
   }
-  // The alpha channel of RGBA16F can store all 1024 octahedral normal codes exactly.
+  // The high bit selects the wet BRDF. Keep all codes representable even on RGBA8 targets.
   vec3 d = normal / dot(abs(normal),vec3(1.));
   vec2 oct = d.z < 0. ? (1.-abs(d.yx))*mix(vec2(-1.),vec2(1.),step(0.,d.xy)) : d.xy;
-  vec2 code = floor((oct*.5+.5)*31.+.5);
-  gl_FragColor = vec4(albedo,code.x+32.*code.y);
+  vec2 code=floor((oct*.5+.5)*(levels-1.)+.5);
+  float bins=levels*levels;
+  gl_FragColor=vec4(albedo,(code.x+levels*code.y+bins*wet)/(bins*2.-1.));
 }`;
 
 const transfer = `
 uniform mat4 inverseLight;
 uniform sampler2D flux, sunDepth;
-uniform float center;
+uniform float center, levels;
+uniform vec3 sun;
 const vec2 poolSize = vec2(${main.half}.,${main.start}.);
 vec3 decode(float code){
-  vec2 f=vec2(mod(code,32.),floor(code/32.))/31.*2.-1.;
+  vec2 f=vec2(mod(code,levels),floor(code/levels))/(levels-1.)*2.-1.;
   vec3 d=vec3(f,1.-abs(f.x)-abs(f.y));
   d.xy -= sign(d.xy)*max(0.,-d.z);
   return normalize(d);
@@ -67,9 +86,19 @@ void main(){
       if(any(greaterThan(abs(edge),poolSize))) continue;
     }
     vec4 source=texture2D(flux,uv);
-    float emit=max(0.,dot(decode(source.a),-delta));
+    float bins=levels*levels;
+    float packedN=floor(source.a*(bins*2.-1.)+.5);
+    vec3 normal=decode(mod(packedN,bins));
+    float emit=dot(normal,-delta);
+    if(emit<=0.) continue;
+    vec3 light=source.rgb;
+    if(packedN>=bins){
+      float fresnel=.034+.966*pow(1.-clamp(dot(normal,sun),0.,1.),5.);
+      float alignment=max(0.,dot(reflect(-sun,normal),normalize(-delta)));
+      light=mix(source.rgb,vec3(9.*pow(alignment,16.)),fresnel);
+    }
     float dd=dot(delta,delta)+1.36;
-    sum+=source.rgb*receive*emit/(dd*dd);
+    sum+=light*receive*emit/(dd*dd);
   }
   // The sun map samples projected area, already weighted by the incidence cosine.
   gl_FragColor=vec4(sum*40.*24./(1024.*3.14159265),1.);
@@ -123,6 +152,7 @@ export function daylight(renderer, solid, uniforms, type) {
   const u = {
     sunDepth: { value: map.depthTexture }, flux: { value: map.texture },
     lightVP: { value: new T.Matrix4() }, inverseLight: { value: new T.Matrix4() },
+    levels: { value: type === T.HalfFloatType ? 32 : 8 },
     sun: { value: sunlight }, center: { value: 0 }, probes: { value: null }, bounce: { value: 1 },
   };
   const flux = new T.ShaderMaterial({ uniforms, defines, vertexShader: worldVertex, fragmentShader: fluxFragment, side: T.DoubleSide });

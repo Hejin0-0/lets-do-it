@@ -1,5 +1,5 @@
 import { inputs } from './batch.js';
-import { diffuse, sunshine } from './transport.js';
+import { diffuse, moisture, sunshine } from './transport.js';
 
 const shared = `
 uniform sampler2D yard;
@@ -22,7 +22,8 @@ void main(){gl_FragColor = vec4(exterior(normalize(direction)),1.);}
 `;
 
 export const surfaceFragment = inputs + sunshine + diffuse + shared + `
-uniform sampler2D lime, dirt, paper, dolphins, tags, rose;
+uniform sampler2D lime, dirt, paper, dolphins, tags, rose, faience, scrawl;
+${moisture}
 uniform float clipY, target;
 uniform vec4 sconces[10];
 const vec3 gold=vec3(1.,.731,.435);
@@ -55,32 +56,74 @@ vec3 bump(vec3 nn,float h){
   vec3 gradient=sign(det)*(dFdx(h)*s+dFdy(h)*t);
   return normalize(max(abs(det),.000000001)*nn-gradient);
 }
-vec3 tilework(vec2 coord,vec3 normal,vec3 albedo,float age, float damp, out float height,out float rough){
+vec3 writing(vec3 paint,vec2 uv,float index){
+  vec2 offset=vec2(mod(index,2.),floor(index*.5));
+  vec4 dye=texture2D(scrawl,(offset+uv)*.5);
+  float edge=1.-smoothstep(.405,.49,max(abs(uv.x-.5),abs(uv.y-.5)));
+  float opacity=edge*smoothstep(.089,.64,dye.a);
+  return mix(paint,dye.rgb*(.33+.85*paint),opacity*.91);
+}
+vec3 graffiti(vec3 paint,vec2 coord){
+  float u=coord.x;
+  float cell=floor((u+1.5)/3.);
+  float v=coord.y;
+  float seed=hash(vec2(cell,4.26+floor(p.z*.01)));
+  vec2 uv=vec2(fract((u+1.5)/3.)-.5,v+1.56);
+  uv.y+=uv.x*(seed-.5)*.7;
+  uv*=vec2(1.2+seed*.95,.65+seed*.42);
+  float index=mod(2.+cell*3.,4.);
+  return writing(paint,uv+.5,index);
+}
+vec3 ceramics(vec2 uv,vec3 tint,float lip,out float glaze){
+  vec2 block=floor(uv/vec2(3.,5.));
+  vec2 offset=floor(12.*vec2(hash(block),hash(block+.487)));
+  vec3 enamel=textureGrad(faience,(uv+offset)/12.,dFdx(uv/12.),dFdy(uv/12.)).rgb;
+  glaze=smoothstep(.027,.24,enamel.g)*lip;
+  return enamel*tint*vec3(2.72,1.91,2.84);
+}
+vec3 tilework(vec2 coord,vec3 normal,vec3 albedo,float age,float damp,out float height,out float rough){
   bool deck=kind==MAT_DECK;
   bool pool=kind==MAT_POOL;
-  float size=deck?.307:pool?.148:.164;
+  float size=deck?.256:pool?.151:.164;
   vec2 uv=(coord+vec2(.02,.012))/size;
   vec2 i=floor(uv);
   float rng=hash(i), lip=bevel(uv);
   float stain=texture2D(lime,coord/3.34).g;
-  float chip=hash(i+.172);
-  float damage=age*sat(.76*(.5-stain)+.85*(.42-damp));
-  float gone=step(.962,chip+damage*.058)*age;
-  float edge=1.-smoothstep(0.,.046,lip);
+  float scar=texture2D(dirt,coord*1.3).g;
+  float glaze=lip;
+  if(age>.01){
+    vec3 worn=ceramics(uv,albedo,lip,glaze);
+    if(deck){
+      float value=(.23+worn.g*1.48);
+      worn=vec3(.51,.422,.32)*value*(.23+1.37*damp)*(.56+scar);
+    }
+    albedo=mix(albedo,worn,age);
+  }
+  float damage=age*sat(1.94*(.63-stain)+1.8*(.416-damp));
+  float gone=step(.982,hash(i+.172)+damage*.15)*age;
   if(pool && p.z>-16.){
     float line=abs(mod(p.x,3.)-1.5);
-    if(abs(normal.x)<.6 && (line<.135 || (line<.69 && abs(p.y+.59)<.121 && normal.z>.68))) albedo*=vec3(.15,.225,.26);
-    if(abs(normal.y)<.4 && abs(p.y+.223)<.069) albedo*=vec3(.17,.38,.41);
+    if(abs(normal.x)<.6 && (line<.145 || (line<.711 && abs(p.y+.59)<.132 && normal.z>.68))) albedo*=vec3(.056,.119,.144);
+    if(abs(normal.y)<.4 && abs(p.y+.223)<.077) albedo*=vec3(.086,.18,.209);
+    if(abs(normal.y)<.4) albedo=graffiti(albedo,coord);
+    float runoff=texture2D(dirt,coord*vec2(2.12,.124)).g;
+    float band=1.-smoothstep(.01,.312,abs(p.y+2.24+scar*.13));
+    float dirt=1.-smoothstep(-2.31,-1.61,p.y+runoff*.63+scar*.175-.28);
+    albedo*=mix(vec3(1.),vec3(.148,.193,.109),sat(dirt+band*.54+.48*(1.-smoothstep(.21,.46,runoff))));
   }
-  float dirtLine=age*(1.-smoothstep(.0,.65,abs(p.y)))*step(.3,abs(normal.y-1.));
-  float wear=sat(gone+(1.-lip)*.85+damage*.34);
-  albedo*=.89+.17*rng;
-  albedo*=mix(1.,.56+.81*damp,age);
-  albedo=mix(albedo,vec3(.089,.084,.07)*(.5+damp),wear);
-  albedo*=1.-.42*dirtLine;
-  float wet=smoothstep(.39,.63,1.-damp)*age;
-  height=lip*.0035+stain*age*.0012+.002*rng-gone*.008;
-  rough=mix(deck?.57:.36,.17,wet)+wear*.28;
+  float wear=sat(gone+(1.-lip)*.8+damage*.62);
+  albedo*=.74+.37*rng;
+  albedo*=mix(1.,.072+1.64*damp,age);
+  albedo=mix(albedo,vec3(.097,.079,.064)*(.51+damp),wear);
+  float rim=1.-smoothstep(.0,.54,abs(p.y))*(1.-step(.65,normal.y));
+  float wet=moisture(coord)*age;
+  if(deck){
+    float wallDist=min(10.-abs(p.x),15.-abs(p.z));
+    float edge=smoothstep(.015,1.27,wallDist+.5*damp-.32);
+    albedo*=mix(.19,1.,mix(1.,edge,age));
+  } else if(!pool) albedo*=1.-.64*rim*age;
+  height=lip*.0025+age*(.0027*glaze+.002*scar)+.0012*rng-gone*.012;
+  rough=mix(deck?.54:.281,.151,wet)*(.82+.26*glaze)+wear*.313;
   return albedo;
 }
 vec3 materialColor(vec3 normal,out float height,out float rough,out float metal){
@@ -91,7 +134,7 @@ vec3 materialColor(vec3 normal,out float height,out float rough,out float metal)
   float damp=patina.g*.65+texture2D(dirt,coord.yx*.129).g*.35;
   float erode=texture2D(lime,coord*.212).g;
   float pits=texture2D(dirt,coord*1.4).g;
-  float rust=smoothstep(.14,.42,.47-damp*.64+.25*(.52-erode)+.13*(.42-pits));
+  float rust=smoothstep(.24,.397,.754-damp*.823+.64*(.52-erode)+.43*(.42-pits));
   height=.00065*patina.g;
   rough=.58;
   metal=0.;
@@ -110,20 +153,27 @@ vec3 materialColor(vec3 normal,out float height,out float rough,out float metal)
   }
   if(kind==MAT_TAG){
     vec3 ink=texture2D(tags,st).rgb;
-    float fade=1.-smoothstep(.25,.5,max(abs(st.y-.5),abs(st.x-.5)));
-    float weight=smoothstep(.038,.192,abs(ink.b-ink.r)+abs(ink.g-.32)*.73);
-    vec3 wall=mix(vec3(.071,.152,.118),vec3(.39,.32,.25),step(1.52,p.y));
+    float fade=1.-smoothstep(.35,.493,max(abs(st.y-.5),abs(st.x-.5)));
+    float weight=smoothstep(.036,.126,abs(ink.b-ink.r)+abs(ink.g-.237)*.5);
+    if(fade*weight<.28) discard;
+
     height=.0035*erode;
-    return mix(wall*(.33+erode),ink*.72,weight*fade);
+    return pow(ink,vec3(1.26))*(.37+1.23*damp);
   }
   if(kind==MAT_PLASTER){
     vec3 flake=texture2D(lime,coord*.212).rgb;
-    float low=exp(-max(.01,p.y)*2.);
-    float mold=age*sat(.64*low+rust*.74+.12);
+    float low=exp(-max(.01,p.y-1.41)*1.67);
+    float mold=age*sat(.51*low+rust*.92+.206);
     height=age*(flake.g*.0034+pits*.00048);
     rough=.91;
     vec3 finish=mix(base*.9,base*(flake*.97+.16),age);
-    return finish*mix(vec3(1),patina*.6+.05,mold);
+    finish*=mix(vec3(1.),patina*.48+.019,mold);
+    if(p.z< -14.7 && p.z> -15.2 && abs(p.x)>1.62 && p.y<3.51){
+      float left=step(p.x,0.);
+      vec2 uv=(vec2(p.x,p.y)-vec2(left>.5?-4.45:4.23,2.129))/vec2(4.14,2.37)+.5;
+      finish=writing(finish,uv,2.+left);
+    }
+    return finish;
   }
   if(kind==MAT_WOOD){
     float sp=coord.x+sin(coord.y*5.)*.008;
@@ -146,14 +196,14 @@ vec3 materialColor(vec3 normal,out float height,out float rough,out float metal)
   if(kind==MAT_STONE){
     rough=.82;
     height=age*(.0026*patina.g+.0012*pits);
-    return base*mix(vec3(.84),patina*1.22+.22,age);
+    return base*mix(vec3(.84),patina*1.13+.061,age)*mix(1.,.305,age*rust);
   }
   if(kind==MAT_METAL||kind==MAT_IRON||kind==MAT_BRASS){
     float oxide=age*rust*(kind==MAT_IRON?1.:.18);
     height=(.0028*oxide+.00024)*pits;
     metal=.92-.83*oxide;
-    rough=.245+.44*oxide+.095*pits;
-    return mix(base,vec3(.21,.068,.019)*(.23+patina.r),oxide);
+    rough=.145+.515*oxide+.153*pits;
+    return mix(base,vec3(.315,.081,.014)*(.14+patina.r)*(.39+pits),oxide);
   }
   if(kind==MAT_CLOTH){
     float thread=texture2D(dirt,coord*6.).g;
@@ -214,14 +264,20 @@ void main(){
   float spa=smoothstep(67.5,71.,-p.z);
   float aperture=room+lido;
   float direct=nl>0. && aperture>.01 ? sunMask(p,normal)*aperture:0.;
-  vec3 beam=vec3(9.2,6.89,4.43);
+  vec3 beam=vec3(8.42,5.77,3.32);
   vec3 bounceLight=indirect(p,normal)*beam*aperture;
   float corner=smoothstep(.0,1.8,10.-abs(p.x));
   float sky=aperture*(.10+.22*sat(nn.y)+.32*sat(-nn.x)+.16*sat(-nn.x-nn.y*.32))*(1.12-.041*p.x);
-  vec3 shade=mix(vec3(.027,.045,.071),vec3(.071,.08,.099),aperture);
-  shade+=sky*vec3(.43,.59,.79)*(.79+.21*corner);
-  shade+=vec3(.23,.26,.27)*lido;
+  vec3 shade=mix(vec3(.019,.04,.074),vec3(.024,.038,.064),aperture);
+  shade+=sky*vec3(.28,.405,.583)*(.63+.37*corner);
+  shade+=vec3(.136,.173,.204)*lido;
   if(spa>0.) shade+=spa*galleryLight(nn);
+  if(room>.01){
+    float corners=min(10.-abs(p.x),15.-abs(p.z));
+    float base=smoothstep(-.12,.65,p.y);
+    float clearance=mix(smoothstep(-.1,.81,corners),1.,base);
+    shade*=.316+.684*clearance;
+  }
   vec3 halfv=normalize(view+sun);
   vec3 f0=mix(vec3(.038),color,metal);
   vec3 spec=f0+(1.-f0)*pow(1.-sat(dot(view,halfv)),5.);
@@ -232,7 +288,15 @@ void main(){
   vec3 ref=reflect(-view,nn);
   vec3 env=mix(vec3(.05,.051,.044),vec3(.28,.34,.41),sat(ref.y+.42));
   float through=smoothstep(.0,.46,-ref.x)*smoothstep(-.32,.16,ref.y);
-  env+=vec3(1.35,1.05,.66)*through*aperture;
+  env+=vec3(1.1,.881,.567)*through*aperture;
+  if(metal>.19 || kind==MAT_RUBBER){
+    float window=step(.01,-ref.x);
+    vec3 projected=p+ref*(-10.-p.x)/min(-.01,ref.x);
+    vec2 bay=vec2(mod(projected.z,5.)-2.5,projected.y);
+    float panes=smoothstep(.024,.07,abs(fract(bay.x/.856)-.5))*smoothstep(.028,.091,abs(fract((bay.y-1.18)/.71)-.5));
+    float viewWindow=window*step(abs(projected.z),15.)*step(1.14,bay.y)*step(length(vec2(bay.x,max(bay.y-5.43,0.))),2.1);
+    env+=room*viewWindow*vec3(5.9,4.26,2.7)*panes;
+  }
   if(spa>.0){
     vec2 projected=p.xz+ref.xz*(8.8-p.y)/max(ref.y,.014);
     vec2 uv=(projected+vec2(0.,80.))/vec2(12.32,22.)+.5;
