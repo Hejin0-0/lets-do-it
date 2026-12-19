@@ -2,6 +2,7 @@ import * as T from 'three';
 import { drained } from './building.js';
 import { adjoining } from './wing.js';
 import { acoustics } from './acoustics.js';
+import { toysInMotion } from './motion.js';
 import { body } from './body.js';
 import { controls } from './controls.js';
 import { frame, selection, trip } from './interaction.js';
@@ -33,6 +34,7 @@ async function visit() {
   const camera = new T.PerspectiveCamera(64, 1, 0.035, 130);
   const view = await renderer(canvas, groups, items);
   const select = selection(camera, groups, items);
+  const toys = toysInMotion(items, audio, view.ring);
   view.resize(camera);
   window.addEventListener('resize', () => view.resize(camera));
 
@@ -70,10 +72,14 @@ async function visit() {
   }
   function engage(item) {
     if (!item) return false;
+    if (item.velocity) {
+      toys.push(item, player, performance.now() * 0.001);
+      return true;
+    }
     const path = trip(item, { ...player });
     if (path) {
       ride = { elapsed: 0, ...path };
-    } else if (['read', 'inspect', 'rest'].includes(item.kind) || item.climb) {
+    } else if (['read', 'inspect', 'rest', 'slide'].includes(item.kind) || item.climb) {
       focus = item;
       if (item.id === 'guide' && camera.aspect < 1) card = 2;
       item.open = true;
@@ -117,7 +123,7 @@ async function visit() {
     if (ride) {
       ride.elapsed += dt;
       const t = Math.min(ride.elapsed / ride.duration, 1);
-      Object.assign(player, ride.at(ease(t)));
+      Object.assign(player, ride.at(ride.sliding ? t : ease(t)));
       if (t === 1) {
         if (ride.perch) perch = ride;
         ride = null;
@@ -151,7 +157,7 @@ async function visit() {
     pace += (speed - pace) * (1 - Math.exp(-dt * 15));
     phase += distance * 4.35;
     const sway = reduced.matches ? 0 : pace;
-    const wet = player.y < (poolAt(player.z)?.level ?? -3);
+    const wet = player.y < (poolAt(player.z)?.level ?? -3) && (!ride?.sliding || ride.elapsed / ride.duration > 0.936);
     const height = focus?.kind === 'rest' ? 0.81 : 1.61;
     eyeY += (player.y + height - eyeY) * (1 - Math.exp(-dt * 19));
     camera.position.set(player.x, eyeY + sway * 0.023 * Math.sin(phase * 2), player.z);
@@ -173,6 +179,7 @@ async function visit() {
     last = now;
     const changed = animate(dt);
     observe(dt, now * 0.001);
+    toys.update(dt, now * 0.001, player);
     for (const root of groups) root.updateMatrixWorld();
     target = select(0, 0);
     canvas.style.cursor = target ? 'pointer' : 'grab';
@@ -180,6 +187,7 @@ async function visit() {
     requestAnimationFrame(tick);
   }
   window.__pool = {
+    position: (id) => items.find((item) => item.id === id)?.root.getWorldPosition(new T.Vector3()),
     state: () => ({ ...player, eye: eyeY, torch, muted, target: target?.id, view: focus?.id, card: cards[card]?.[0],
       climbing: !!ride, standing: perch?.perch, active: items.filter((i) => i.open).map((i) => i.id) }),
   };

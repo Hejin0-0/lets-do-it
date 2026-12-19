@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { clamp, ladderRide, stairRide } from './plan.js';
+import { clamp, inPool, ladderRide, stairRide } from './plan.js';
 
 const reach = { read: 8, stairs: 3.35, ladder: 3.55, slide: 3.55, float: 4.2, fountain: 4.5 };
 const tall = { clock: 8, dolphins: 11, 'rose-window': 15 };
@@ -48,7 +48,30 @@ export function selection(camera, groups, items) {
   };
 }
 
+function waterSlide(item, from) {
+  const start = item.ride(0);
+  const approach = Math.hypot(start.x - from.x, start.z - from.z);
+  if (inPool(from) || approach > 4.3) return;
+  function at(t) {
+    const entry = Math.min(1, t / 0.09);
+    const k = Math.max(0, (t - 0.09) / 0.91);
+    const p = item.ride(k);
+    const next = item.ride(Math.min(k + 0.023, 1));
+    const look = Math.atan2(p.x - next.x, p.z - next.z);
+    const blend = clamp((k - 0.373) / 0.08, 0, 1);
+    const forward = Math.atan2(Math.sin(from.yaw), Math.cos(from.yaw)) * (1 - entry);
+    const towards = k < 0.446 || k > 0.91 ? Math.PI / 2 : look;
+    return {
+      x: from.x + entry * (p.x - from.x), z: from.z + entry * (p.z - from.z), y: p.y - 1.61,
+      yaw: forward + towards * blend,
+      pitch: (1 - entry) * from.pitch + entry * (0.26 - 0.555 * blend + 0.29 * clamp((k - 0.86) * 7, 0, 1)),
+    };
+  }
+  return { at, duration: 8.4, sliding: true };
+}
+
 export function trip(item, from) {
+  if (item.kind === 'slide') return waterSlide(item, from);
   if (item.kind === 'ladder') return { duration: 1.38, at: (t) => ladderRide(from, item.side, item.z, t) };
   if (item.kind === 'stairs') return { duration: 1.75, at: stairRide(from, item.side) };
   if (item.climb && from.y > -0.3) {

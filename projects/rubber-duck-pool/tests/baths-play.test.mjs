@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Box3, Group, Raycaster, Vector3 } from 'three';
+import { adjoining } from '../src/baths/wing.js';
+import { drained } from '../src/baths/building.js';
+import { floorAt, inPool, main, playPool } from '../src/baths/plan.js';
+
+function build() {
+  const objects = [];
+  const use = (o) => objects.push(o);
+  drained(new Group(), use);
+  adjoining(use);
+  return objects;
+}
+
+test('the water park has separate floating toys placed on water, clear of the walls and each other', () => {
+  const toys = build().filter((o) => o.kind === 'float');
+  assert.ok(toys.length > 15, 'only ' + toys.length + ' floating toys');
+  const visited = [];
+  for (const toy of toys) {
+    const { x, y, z } = toy.root.position;
+    assert.ok(Math.abs(x) + toy.radius <= playPool.half);
+    assert.ok(z - toy.radius > playPool.end && z + toy.radius < playPool.start);
+    assert.ok(Math.abs(y - playPool.level) < 0.08);
+    const shape = new Box3().setFromObject(toy.root);
+    assert.ok(shape.max.y > y + 0.05 && shape.min.y < y + 0.03, toy.id + ' should sit in the water');
+    for (const other of visited) {
+      const p = other.root.position;
+      assert.ok(Math.hypot(p.x - x, p.z - z) >= toy.radius + other.radius, toy.id + ' overlaps ' + other.id);
+    }
+    visited.push(toy);
+  }
+});
+
+test('pushes transfer momentum, bounce off coping and settle without a frame rate dependency', async () => {
+  const objects = build();
+  const balls = objects.filter((o) => o.kind === 'float' && o.id.includes('ball')).slice(0, 2);
+  assert.equal(balls.length, 2);
+  const { knock, drift } = await import('../src/baths/motion.js');
+  const [a, b] = balls;
+  for (const hz of [30, 90]) {
+    a.root.position.set(0, playPool.level, -49);
+    b.root.position.set(1, playPool.level, -49);
+    knock(a, { x: -1, z: -49 });
+    for (let i = 0; i < hz; i++) drift(balls, 1 / hz);
+    assert.ok(b.root.position.x > 1.3, 'second ball stayed at ' + b.root.position.x);
+    b.root.position.x = playPool.half - b.radius - 0.002;
+    knock(b, { x: 0, z: -49 });
+    drift(balls, 1 / hz);
+    assert.ok(b.root.position.x <= playPool.half - b.radius && b.velocity.x < 0);
+    for (let i = 0; i < hz * 10; i++) drift(balls, 1 / hz);
+    assert.ok(b.velocity.length() < 0.04);
+  }
+});
+
+test('the flume carries a visitor up above the deck and down an open trough into swimming depth', () => {
+  const flume = build().find((o) => o.kind === 'slide');
+  assert.ok(flume, 'no slide');
+  const start = flume.ride(0);
+  assert.ok(!inPool(start) && start.x > 6.5 && Math.abs(start.y - 1.61) < 0.02);
+  flume.root.updateMatrixWorld(true);
+  let high = 0, last = start, run = 0;
+  for (let i = 1; i <= 300; i++) {
+    const p = flume.ride(i / 300);
+    assert.ok(last.distanceTo(p) < 0.29, 'jump on flume at ' + i);
+    assert.ok(Math.abs(p.x) < 10.9);
+    high = Math.max(high, p.y);
+    if (i >= 150 && i < 264) {
+      const down = new Raycaster(p, new Vector3(0, -1, 0), 0, 1.2);
+      const floor = down.intersectObject(flume.root)[0];
+      assert.ok(floor && floor.distance > 0.33, 'missing or obstructed trough under visitor at ' + i);
+      run += last.distanceTo(p);
+    }
+    last = p;
+  }
+  assert.ok(high > 4.6 && run > 9);
+  assert.ok(inPool(last) && Math.abs(last.y - floorAt(last) - 1.61) < 0.001);
+});
+
+test('a kicked ball leaves the deck, bounces into the deep water and stays on the surface', async () => {
+  const ball = build().find((o) => o.kind === 'ball');
+  assert.ok(ball, 'no loose ball on the pool deck');
+  const { knock, roll } = await import('../src/baths/motion.js');
+  const start = ball.root.position.clone();
+  knock(ball, { x: start.x + 1, z: start.z });
+  let high = start.y, splashes = 0;
+  for (let i = 0; i < 600; i++) {
+    if (roll(ball, 1 / 60)) splashes++;
+    high = Math.max(high, ball.root.position.y);
+  }
+  const p = ball.root.position;
+  assert.ok(high > start.y + 0.13);
+  assert.ok(inPool(p) && Math.abs(p.y - main.level) < ball.radius);
+  assert.equal(splashes, 1);
+});

@@ -1,3 +1,4 @@
+import { lostToys } from './play.js';
 import * as T from 'three';
 import { box, group, orb, panel, piece, pipe, print, rng, rod } from './kit.js';
 import { ascent, blocks, exits, hall, main, passage } from './plan.js';
@@ -201,6 +202,7 @@ export function drained(parent, use) {
   flags(parent, 7, 20, 5.21, true);
   divingTower(parent, use);
   shelter(parent, use);
+  lostToys(parent, use);
   for (const [i, x] of blocks.entries()) {
     const root = group(parent, x, 0, main.end - 0.43);
     box(root, 0, 0.28, 0, 0.59, 0.56, 0.52, 0xc8b080, 'stone');

@@ -1,3 +1,4 @@
+import { play } from './play.js';
 import * as T from 'three';
 import { box, group, panel, pipe, print, rod } from './kit.js';
 import { clinic, lido, hall, passage, playPool, spa } from './plan.js';
@@ -156,6 +157,7 @@ export function adjoining(use) {
   firstAid(ward, use);
   passageway(ward, clinic, lido);
   recreation(leisure, use);
+  play(leisure, use);
   passageway(gallery, lido, spa);
   threshold(gallery, use, spa, spa.start, 'LIDO', 'GLASS BATHS');
   glassBaths(gallery, use);
