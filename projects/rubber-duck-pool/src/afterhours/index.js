@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { engine } from './engine.js';
 import { hall } from './room.js';
-import { floorAt, move } from './walk.js';
+import { floorAt, move, doorCrossed } from './walk.js';
 
 const canvas = document.querySelector('canvas');
 const camera = new T.PerspectiveCamera(66, 1, 0.035, 110);
@@ -101,6 +101,11 @@ function start() {
       c = Math.cos(yaw),
       s = Math.sin(yaw);
     const q = move(p, d * (c * x + s * z), d * (c * z - s * x));
+    const destination = doorCrossed(p, q);
+    if (destination) {
+      document.exitPointerLock?.();
+      location.assign(destination);
+    }
     const distance = Math.hypot(q.x - p.x, q.z - p.z);
     phase += distance * 4.5;
     p = q;

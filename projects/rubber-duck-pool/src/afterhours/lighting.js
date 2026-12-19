@@ -39,7 +39,7 @@ float sunAt(vec3 p,vec3 n){
   q.z-=.00016;
   float v=0.;
   for(int i=-1;i<=1;i++) for(int j=-1;j<=1;j++)
-    v+=clearSky(q+vec3(float(i),float(j),0.)/2048.);
+    v+=clearSky(q+vec3(vec2(i,j)/vec2(textureSize(sunDepth,0)),0.));
   return v/9.;
 }`;
 
@@ -51,13 +51,14 @@ uniform mat4 worldFromLight;
 const float golden=0.618033989;
 void main(){
   float layer=floor(gl_FragCoord.x/41.);
-  vec3 p=vec3(mod(gl_FragCoord.x,41.)-.5,layer,gl_FragCoord.y-.5)*.5-vec3(10.,2.5,15.);
+  float center=gl_FragCoord.y>61.?-48.:0.;
+  vec3 p=vec3(mod(gl_FragCoord.x,41.)-.5,layer,mod(gl_FragCoord.y,61.)-.5)*.5-vec3(10.,2.5,15.-center);
   vec3 sum=vec3(0.);
-  for (int i=0;i<1024;i++){
-    vec2 uv=vec2(fract((float(i)+.5)*golden),(float(i)+.5)/1024.);
+  for (int i=0;i<2048;i++){
+    vec2 uv=vec2(fract((float(i)+.5)*golden),(float(i)+.5)/2048.);
     vec3 reflected=texture2D(flux,uv).rgb;
     vec3 q=(worldFromLight*vec4(vec3(uv,texture2D(sunDepth,uv).r)*2.-1.,1.)).xyz;
-    if (abs(q.x)>9.94 || abs(q.z)>15.01 || q.y>6.) continue;
+    if (abs(q.x)>9.94 || abs(q.z-center)>15.01 || q.y>6.) continue;
     vec3 delta=q-p;
     float d2=dot(delta,delta)+1.3;
     if(q.y<-.35 && p.y>0.){
@@ -66,31 +67,34 @@ void main(){
     }
     sum+=reflected*(.25+.75*abs(delta.y)*inversesqrt(d2))/d2;
   }
-  gl_FragColor=vec4(sum*(40.*26./(1024.*3.14159)),1.);
+  gl_FragColor=vec4(sum*(116.*40./(2048.*3.14159)),1.);
 }`;
 
 export const irradiance = `
 uniform sampler2D volume;
 vec3 indirect(vec3 p){
+  float section=p.z< -29.?1.:0.;
+  p.z+=48.*section;
   vec3 v=clamp((p+vec3(10.,2.5,15.))*2.,vec3(0.),vec3(40.,25.,60.));
-  vec2 uv=(v.xz+.5+vec2(41.*floor(v.y),0.))/vec2(1066.,61.);
+  vec2 uv=(v.xz+.5+vec2(41.*floor(v.y),61.*section))/vec2(1066.,122.);
   return mix(texture2D(volume,uv).rgb,texture2D(volume,uv+vec2(1./26.,0.)).rgb,fract(v.y));
 }`;
 
 export function bake(renderer, geometry, material, type) {
-  const sun = new T.OrthographicCamera(-20, 20, 13, -13, 1, 70);
-  sun.position.copy(sunlight).multiplyScalar(32);
-  sun.lookAt(0, 0, 0);
+  const sun = new T.OrthographicCamera(-58, 58, 23, -17, 1, 110);
+  sun.position.copy(sunlight).multiplyScalar(54);
+  sun.position.z -= 38;
+  sun.lookAt(0, 0, -38);
   sun.updateMatrixWorld();
   const lightSpace = new T.Matrix4().multiplyMatrices(sun.projectionMatrix, sun.matrixWorldInverse);
-  const map = new T.WebGLRenderTarget(2048, 2048, {
-    depthTexture: new T.DepthTexture(2048, 2048),
+  const map = new T.WebGLRenderTarget(4096, 1536, {
+    depthTexture: new T.DepthTexture(4096, 1536),
     minFilter: T.NearestFilter,
     magFilter: T.NearestFilter,
   });
   renderer.setRenderTarget(map);
   renderer.render(new T.Mesh(geometry, material), sun);
-  const volume = new T.WebGLRenderTarget(41 * 26, 61, { type, depthBuffer: false });
+  const volume = new T.WebGLRenderTarget(41 * 26, 122, { type, depthBuffer: false });
   const sunDepth = { value: map.depthTexture };
   pass(
     renderer,

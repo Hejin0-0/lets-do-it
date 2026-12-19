@@ -1,3 +1,6 @@
+import { decal } from './paint.js';
+import { passage } from './layout.js';
+import { wing } from './wing.js';
 import { windows } from './windows.js';
 import { fittings } from './fittings.js';
 import { remnants } from './remnants.js';
@@ -26,13 +29,21 @@ export function hall() {
     const m = mesh(new T.CylinderGeometry(r, r, from.distanceTo(to), 10), color, 'metal', ...from.clone().lerp(to, 0.5));
     m.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), to.sub(from).normalize());
   }
+  function print(key, x, y, z, w, h, rotation = 0, kind = 'sign') {
+    mesh(decal(key, w, h), 0xffffff, kind, x, y, z).rotation.y = rotation;
+  }
+  const kit = { box, mesh, bar, print };
+  box(0, 5.35, 15.18, 20, 10.7, 0.36, plaster, 'wall');
+  box(0, 1, 14.97, 20, 2, 0.1, enamel, 'tile');
+  box(0, 6.7, -15.18, 20, 8, 0.36, plaster, 'wall');
   for (const s of [-1, 1]) {
     box(8 * s, -0.16, 0, 4, 0.32, 30, ivory, 'deck');
     box(0, -0.16, 13 * s, 12, 0.32, 4, ivory, 'deck');
     box(6.12 * s, -1.42, 0, 0.24, 2.2, 22, enamel, 'pool');
     box(0, -1.42, 11.12 * s, 12, 2.2, 0.24, enamel, 'pool');
-    box(0, 5.35, 15.18 * s, 20, 10.7, 0.36, plaster, 'wall');
-    box(0, 1, 14.97 * s, 20, 2, 0.1, enamel, 'tile');
+    const jamb = (s * (10 + passage)) / 2;
+    box(jamb, 1.35, -15.18, 10 - passage, 2.7, 0.36, plaster, 'wall');
+    box(jamb, 1, -14.97, 10 - passage, 2, 0.1, enamel, 'tile');
     box(s * 10.16, 0.57, 0, 0.32, 1.14, 30, enamel, 'tile');
   }
   box(0, deep - 0.1, -8.5, 12, 0.2, 5, enamel, 'pool');
@@ -93,7 +104,8 @@ export function hall() {
     }
   }
   windows({ box, mesh, bar });
-  fittings({ box, mesh, bar });
+  fittings(kit);
+  wing(kit);
   room.add(remnants());
   return room;
 }

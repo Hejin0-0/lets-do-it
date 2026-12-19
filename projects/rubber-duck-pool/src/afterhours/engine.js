@@ -1,3 +1,5 @@
+import { roseWindow } from './rose.js';
+import { level } from './layout.js';
 import { walker } from './boots.js';
 import { paint } from './paint.js';
 import * as T from 'three';
@@ -131,10 +133,12 @@ void main(){
     scatter+=clearSky(q);
     q+=stride;
   }
-  float haze=exp(-.015*dist);
+  float clinic=smoothstep(14.,18.,-eye.z)*(1.-smoothstep(29.,34.,-eye.z));
+  float haze=exp(-(.015-.01*clinic)*dist);
   c=c*haze+vec3(.103,.134,.15)*(1.-haze);
   c+=vec3(1.,.66,.34)*scatter*dist*.000245*(1.+5.*pow(max(0.,dot(dir,sun)),4.));
   c*=4.*texture2D(meter,vec2(.5)).r*(1.06-.99*dot(r,r));
+  c*=1.-clinic*.63*smoothstep(.06,.47,dot(r,r));
   c=max(c-.006,0.);
   c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14);
   c=pow(c,vec3(.4545));
@@ -146,7 +150,12 @@ export function engine(canvas, room) {
   const renderer = new T.WebGLRenderer({ canvas, powerPreference: 'high-performance' });
   const type = renderer.extensions.has('EXT_color_buffer_float') ? T.HalfFloatType : T.UnsignedByteType;
   const geometry = batch(room);
-  const uniforms = { grain: { value: randomField() }, sun: { value: sunlight }, painted: { value: paint() } };
+  const uniforms = {
+    grain: { value: randomField() },
+    sun: { value: sunlight },
+    painted: { value: paint() },
+    rose: { value: roseWindow() },
+  };
   const shared = { vertexShader: vertex, fragmentShader: fragment, uniforms, side: T.DoubleSide };
   const lighting = bake(renderer, geometry, new T.ShaderMaterial({ ...shared, defines: { BAKE: 1 } }), type);
   const mirror = new T.WebGLRenderTarget(1, 1, { type });
@@ -196,7 +205,7 @@ export function engine(canvas, room) {
     eye.copy(camera.position);
     world.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
     reflected.copy(camera);
-    reflected.position.y = 2 * waterline - camera.position.y;
+    reflected.position.y = 2 * (eye.z < -25 ? level : waterline) - camera.position.y;
     reflected.rotation.set(-camera.rotation.x, camera.rotation.y, -camera.rotation.z, 'YXZ');
     reflected.updateMatrixWorld();
     reflection.multiplyMatrices(reflected.projectionMatrix, reflected.matrixWorldInverse);

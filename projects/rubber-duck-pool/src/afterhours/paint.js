@@ -1,3 +1,4 @@
+import { gates } from './layout.js';
 import * as T from 'three';
 
 const ink = '#143949',
@@ -8,8 +9,14 @@ const areas = {
   mural: [0, 0, 2048, 768],
   deep: [0, 768, 1024, 512],
   tide: [1024, 768, 1024, 512],
-  exit: [0, 1280, 512, 128],
-  baths: [512, 1280, 1024, 128],
+  gate0: [0, 1280, 512, 128],
+  gate1: [1024, 1920, 512, 128],
+  eyes: [1536, 1536, 256, 512],
+  infirmary: [1792, 1536, 256, 112],
+  park: [1792, 1664, 256, 112],
+  shrine: [1792, 1792, 256, 112],
+  back: [1792, 1920, 256, 112],
+  clinic: [512, 1280, 1024, 128],
   depth: [1536, 1280, 512, 128],
   one: [0, 1408, 256, 256],
   two: [256, 1408, 256, 256],
@@ -154,8 +161,13 @@ export function paint() {
   c.textAlign = 'center';
   c.textBaseline = 'middle';
   for (const [name, title] of Object.entries({
-    exit: 'E X I T',
-    baths: 'R U B B E R   D U C K    •    B A T H S',
+    gate0: gates[0].label,
+    gate1: gates[1].label,
+    clinic: '의 무 실    ·    I N F I R M A R Y',
+    infirmary: '의무실',
+    park: '유희 풀',
+    shrine: '유리 욕탕',
+    back: '본관',
     depth: '2.40 M',
     shallow: '1.08 M',
     one: '1',
@@ -170,7 +182,17 @@ export function paint() {
     c.lineWidth = 6;
     c.strokeRect(x + 9, y + 9, w - 18, h - 18);
     c.font = 'bold ' + Math.round(h * 0.77) + 'px Georgia,serif';
-    c.fillText(title, x + w / 2, y + h * 0.55, w - 65);
+    c.fillText(title, x + w / 2, y + h * 0.55, w - 48);
+  }
+  c.fillStyle = '#eee3ca';
+  c.fillRect(...areas.eyes);
+  c.fillStyle = '#19202a';
+  let line = 1610;
+  for (const text of ['E', 'F P', 'T O Z', 'L P E D', 'P E C F D', 'E D F C Z P', 'F E L O P Z D']) {
+    const size = 108 / Math.sqrt(text.length);
+    c.font = 'bold ' + size + 'px serif';
+    c.fillText(text, 1664, line, 210);
+    line += size * 1.28;
   }
   c.translate(1280, 1664);
   c.fillStyle = cream;

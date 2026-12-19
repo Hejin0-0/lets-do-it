@@ -1,21 +1,18 @@
 import * as T from 'three';
-import { decal } from './paint.js';
+import { gates, passage } from './layout.js';
 import { stairs, blocks, ladders } from './walk.js';
 
 const cream = 0xd1c5a5,
   iron = 0x533b31,
   dark = 0x1e2828,
   rail = 0xbba17e;
-export function fittings({ box, mesh, bar }) {
-  function print(key, x, y, z, w, h, rotation = 0, kind = 'sign') {
-    mesh(decal(key, w, h), 0xffffff, kind, x, y, z).rotation.y = rotation;
-  }
+export function fittings({ box, mesh, bar, print }) {
   function curve(points, r, color = rail) {
     const line = new T.CatmullRomCurve3(points.map((p) => new T.Vector3(...p)));
     mesh(new T.TubeGeometry(line, 32, r, 9, false), color, 'metal', 0, 0, 0);
   }
   print('mural', 0, 5.94, -14.94, 13.9, 5.21, 0, 'mural');
-  print('baths', 0, 3.16, -14.76, 5.9, 0.69);
+  print('clinic', 0, 3.04, -14.75, 2.92, 0.54);
   print('clock', 0, 5.35, 14.76, 2.2, 2.2, Math.PI);
   mesh(new T.CylinderGeometry(1.16, 1.16, 0.19, 48), iron, 'metal', 0, 5.35, 14.88).rotation.x = Math.PI / 2;
   for (const h of [2.3, 2.47, 6.17]) bar([9.41, h, -15], [9.41, h, 15], h > 5 ? 0.13 : 0.048);
@@ -31,8 +28,11 @@ export function fittings({ box, mesh, bar }) {
     }
   }
   for (const s of [-1, 1]) {
-    box(0, 2.11, 14.89 * s, 20, 0.14, 0.19, iron, 'wood');
-    for (const x of [-7.24, 0, 7.24]) {
+    if (s === 1) box(0, 2.11, 14.89, 20, 0.14, 0.19, iron, 'wood');
+    else
+      for (const side of [-1, 1]) box((side * (10 + passage)) / 2, 2.11, -14.89, 10 - passage, 0.14, 0.19, iron, 'wood');
+    const doors = s === 1 ? gates.map((g) => g.x) : [-7.24, 7.24];
+    for (const [index, x] of doors.entries()) {
       const z = 14.81 * s;
       box(x, 1.36, z, 2.2, 2.72, 0.25, iron, 'wood');
       box(x, 1.32, z - s * 0.14, 1.91, 2.64, 0.05, dark, 'wood');
@@ -42,8 +42,12 @@ export function fittings({ box, mesh, bar }) {
         box(x + d * 0.46, 1.86, z - s * 0.26, 0.7, 0.045, 0.03, iron);
         bar([x + d * 0.13, 1.02, z - s * 0.27], [x + d * 0.13, 1.36, z - s * 0.27], 0.025, rail);
       }
-      if (s === 1) print('exit', x, 2.98, 14.72, 1.32, 0.36, Math.PI);
-      if (x !== 0 || s === 1) {
+      if (s === 1) {
+        print('gate' + index, x, 2.99, 14.64, 2.16, 0.54, Math.PI);
+        box(x, 2.76, 14.71, 2.18, 0.065, 0.15, rail, 'metal');
+        for (const side of [-1, 1])
+          box(x + side * 0.97, 1.33, 14.55, 0.042, 2.64, 0.04, index ? 0x80ddf6 : 0xffce65, 'lamp');
+      } else {
         for (let j = 0; j < 3; j++)
           box(x, 1 + j * 0.48, z - s * (0.3 + j * 0.04), 2.18, 0.18, 0.054, 0x976644, 'wood').rotation.z =
             0.27 * Math.sin(x + j * 16);
@@ -111,8 +115,8 @@ export function fittings({ box, mesh, bar }) {
   for (const [key, x, y, z, w, r] of [
     ['deep', -4.1, 1.64, -14.9, 3.66, 0],
     ['tide', 4, 1.49, -14.9, 3.8, 0],
-    ['tag', -3.8, 1.36, 14.9, 4, Math.PI],
-    ['deep', 4.15, 1.75, 14.9, 3.78, Math.PI],
+    ['tag', -7.1, 1.36, 14.9, 3.5, Math.PI],
+    ['deep', 7.1, 1.75, 14.9, 3.5, Math.PI],
     ['tag', -5.99, -1.04, -2.2, 3.35, Math.PI / 2],
     ['tide', 5.99, -1.1, -6, 3.46, -Math.PI / 2],
     ['deep', 2.43, -1, -10.98, 3.57, 0],
