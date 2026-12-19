@@ -104,7 +104,8 @@ async function visit() {
   }
   const read = controls(canvas, act, look, audio.wake);
   function animate(dt) {
-    let changed = false, doorMoved = false;
+    const changed = { depth: false, bounce: false };
+    let doorMoved = false;
     for (const item of items) {
       if (!item.animate) continue;
       const end = Number(item.open);
@@ -112,7 +113,8 @@ async function visit() {
       if (diff === 0) continue;
       item.fraction += Math.sign(diff) * Math.min(Math.abs(diff), dt * 1.83);
       item.animate(ease(item.fraction));
-      changed = true;
+      changed.depth = true;
+      if (item.kind === 'shutter' && item.fraction === end) changed.bounce = true;
       if (item.leaf) doorMoved = true;
     }
     if (doorMoved) solids = footprints(items);

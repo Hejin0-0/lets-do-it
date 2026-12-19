@@ -186,7 +186,7 @@ export function daylight(renderer, solid, uniforms, type) {
   function fixed(z, changed) {
     const room = z < -25 ? lido : hall;
     const moved = current !== room;
-    if (!moved && !changed) return;
+    if (!moved && !changed.depth) return;
     current = room;
     const center = (room.start + room.end) * 0.5;
     u.center.value = center;
@@ -196,12 +196,10 @@ export function daylight(renderer, solid, uniforms, type) {
     u.lightVP.value.multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse);
     u.inverseLight.value.copy(u.lightVP.value).invert();
     capture(map, flux, 0);
-    if (!volumes.has(room)) {
-      const volume = new T.WebGLRenderTarget(512, 264, { type, depthBuffer: false });
-      bake(renderer, volume);
-      volumes.set(room, volume);
-    }
-    u.probes.value = volumes.get(room).texture;
+    const volume = volumes.get(room) ?? new T.WebGLRenderTarget(512, 264, { type, depthBuffer: false });
+    if (!volumes.has(room) || changed.bounce) bake(renderer, volume);
+    volumes.set(room, volume);
+    u.probes.value = volume.texture;
   }
   function update(z, changed) {
     fixed(z, changed);
