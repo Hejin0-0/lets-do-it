@@ -68,6 +68,11 @@ export function print(parent, x, y, z, width, height, text, background, foregrou
   return panel(parent, x, y, z, width, height, { text, background, foreground, aspect: width / height }, yaw);
 }
 
+export function placard(parent, use, id, x, y, z, width, height, text, background, foreground) {
+  const root = print(parent, x, y, z, width, height, text, background, foreground);
+  use({ id, root, kind: 'read' });
+}
+
 export function rng(seed) {
   return () => {
     seed = (Math.imul(22695477, seed) + 1) >>> 0;

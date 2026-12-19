@@ -1,7 +1,7 @@
 import { wardFloor } from './remains.js';
 import { play } from './play.js';
 import * as T from 'three';
-import { box, group, panel, pipe, print, rod } from './kit.js';
+import { box, group, panel, pipe, placard, rod } from './kit.js';
 import { clinic, lido, hall, passage, playPool, spa } from './plan.js';
 import { door, flags, wall } from './building.js';
 import { colonnade, vessel } from './masonry.js';
@@ -33,7 +33,7 @@ function passageway(parent, near, far) {
 
 function threshold(parent, use, room, z, label, reverse) {
   const end = wall(parent, room, z, opening);
-  print(end, 0, 3.16, 0.32, 2.45, 0.46, label, 0x203539, 0xe3d6ad);
+  placard(end, use, 'passage-sign-' + z, 0, 3.16, 0.32, 2.45, 0.46, label, 0x203539, 0xe3d6ad);
   if (reverse) {
     for (const side of [-1, 1]) {
       const id = reverse.toLowerCase().replaceAll(' ', '-') + (side < 0 ? '-left' : '-right');
@@ -112,12 +112,12 @@ function vault(parent, z, span) {
   }
 }
 
-function sunburst(parent) {
+function sunburst(parent, use) {
   const pane = group(parent, 0, 0, lido.end);
   const sill = 3.62, span = lido.half, spring = lido.height;
   const low = { ...lido, height: sill };
   const frame = wall(parent, low, low.end, opening);
-  print(frame, 0, 3.14, 0.31, 2.38, 0.45, 'GLASS BATHS', slate, ivory);
+  placard(frame, use, 'glass-sign', 0, 3.14, 0.31, 2.38, 0.45, 'GLASS BATHS', slate, ivory);
   for (let i = -8; i <= 8; i++) {
     const x = i * span / 8;
     const y = vaultHeight(x);
@@ -138,7 +138,7 @@ function recreation(parent, use) {
   const z = (lido.end + lido.start) / 2;
   vessel(parent, use, lido, playPool);
   for (const side of [-1, 1]) {
-    colonnade(parent, lido, side, 7, true);
+    colonnade(parent, use, lido, side, 7, true);
     const x = side * (lido.half - 0.61);
     rod(parent, [x, 7.21, lido.start], [x, 7.21, lido.end], 0.179, 0x6f7776, 'metal', 24);
     for (let i = 0; i < 14; i++) {
@@ -148,9 +148,9 @@ function recreation(parent, use) {
   }
   vault(parent, z, lido.start - lido.end);
   threshold(parent, use, { ...lido, height: vaultHeight(0) }, lido.start, 'FIRST AID');
-  sunburst(parent);
-  flags(parent, -42.7, 22, 6.72, false);
-  flags(parent, -54.6, 22, 6.61, false);
+  sunburst(parent, use);
+  flags(parent, use, -42.7, 22, 6.72, false);
+  flags(parent, use, -54.6, 22, 6.61, false);
 }
 
 export function adjoining(use) {

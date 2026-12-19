@@ -229,3 +229,54 @@ test('a trolley moved onto the visitor can be backed away from without walking t
   assert.ok(move(feet, 0, 0.6, solids).z > feet.z + 0.56, 'trapped against a moved object');
   assert.equal(move(feet, 0, -1.2, solids).z, feet.z);
 });
+
+test('each overhead sign and pool depth plate can be read at close range', async () => {
+  const { scene, objects } = await baths();
+  const { PerspectiveCamera } = await import('three');
+  const { selection, frame } = await import('../src/baths/interaction.js');
+  const camera = new PerspectiveCamera(64, 1.6, 0.035, 130);
+  const select = selection(camera, [scene], objects);
+  const plates = [];
+  scene.traverse((node) => {
+    const label = node.userData.image?.text;
+    if (!label || node.position.y < 3 && !label.endsWith(' m')) return;
+    plates.push(node);
+  });
+  assert.ok(plates.length >= 10);
+  for (const plate of plates) {
+    const point = plate.getWorldPosition(new Vector3());
+    camera.position.copy(plate.localToWorld(new Vector3(0, 0, 1.8)));
+    camera.position.y = point.y < 0 ? (point.z > 0 ? 0.56 : -0.94) : 1.61;
+    camera.lookAt(point);
+    camera.updateMatrixWorld();
+    const sign = select(0, 0);
+    assert.equal(sign?.kind, 'read', 'unreadable ' + plate.userData.image.text + ' near ' + point.z);
+    frame(camera, sign);
+    camera.updateMatrixWorld();
+    assert.ok(point.project(camera).length() <= 1);
+  }
+});
+
+test('a window swing clears its opening and each line of pennants can be lowered and raised', async () => {
+  const { objects } = await baths();
+  const windows = objects.filter((i) => i.kind === 'casement');
+  assert.ok(windows.length >= 20, 'the windows are sealed');
+  for (const item of windows) {
+    const depth = () => new Box3().setFromObject(item.root).getSize(new Vector3()).x;
+    const shut = depth();
+    item.animate(1);
+    assert.ok(depth() > shut + 0.31, 'stuck sash at ' + item.id);
+    item.animate(0);
+    assert.equal(depth(), shut);
+  }
+  const lines = objects.filter((i) => i.kind === 'pennants');
+  assert.equal(lines.length, 4);
+  for (const item of lines) {
+    const bottom = () => new Box3().setFromObject(item.root).min.y;
+    const high = bottom();
+    item.animate(1);
+    assert.ok(bottom() < high - 0.66);
+    item.animate(0);
+    assert.equal(bottom(), high);
+  }
+});

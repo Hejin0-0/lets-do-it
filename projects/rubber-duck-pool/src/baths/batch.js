@@ -53,8 +53,9 @@ function combine(entries, atlas) {
 }
 
 function matrices(objects) {
-  const values = new Float32Array(16 * (objects.length + 1));
-  const map = new T.DataTexture(values, 4, objects.length + 1, T.RGBAFormat, T.FloatType);
+  const width = 1024, height = Math.ceil(4 * (objects.length + 1) / width);
+  const values = new Float32Array(4 * width * height);
+  const map = new T.DataTexture(values, width, height, T.RGBAFormat, T.FloatType);
   const update = () => {
     for (let i = 0; i < objects.length; i++) {
       const m = objects[i];
@@ -114,8 +115,10 @@ void main(){
   st = uv;
   int i = int(surface.y);
   if(i > 0){
-    mat4 m = mat4(texelFetch(transforms,ivec2(0,i),0),texelFetch(transforms,ivec2(1,i),0),
-                  texelFetch(transforms,ivec2(2,i),0),texelFetch(transforms,ivec2(3,i),0));
+    int width = textureSize(transforms,0).x;
+    ivec2 start = ivec2((4*i)%width,4*i/width);
+    mat4 m = mat4(texelFetch(transforms,start,0),texelFetch(transforms,start+ivec2(1,0),0),
+                  texelFetch(transforms,start+ivec2(2,0),0),texelFetch(transforms,start+ivec2(3,0),0));
     if(m[3].w == 0.) { gl_Position = vec4(2.,2.,2.,1.); return; }
     p = (m * vec4(p,1.)).xyz;
     mat3 a = mat3(m);

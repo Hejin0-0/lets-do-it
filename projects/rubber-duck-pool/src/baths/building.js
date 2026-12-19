@@ -2,7 +2,7 @@ import { litter } from './remains.js';
 import { fittings } from './fixtures.js';
 import { lostToys } from './play.js';
 import * as T from 'three';
-import { box, group, orb, panel, piece, pipe, print, rng, rod } from './kit.js';
+import { box, group, orb, panel, piece, pipe, placard, print, rng, rod } from './kit.js';
 import { ascent, blocks, exits, hall, main, passage } from './plan.js';
 import { colonnade, vessel } from './masonry.js';
 import { shelter } from './possessions.js';
@@ -89,12 +89,12 @@ function headwalls(parent, use) {
     if (side === -1) tag.geometry.scale(-1, 1, 1);
     door(end, use, side < 0 ? 'ward-left' : 'ward-right', side * 0.7, 1.385, 'BASIN', side, 'passage');
   }
-  print(end, 0, 3.14, 0.32, 2.15, 0.39, 'FIRST AID', 0x213435, 0xefe4c7);
+  placard(end, use, 'aid-sign', 0, 3.14, 0.32, 2.15, 0.39, 'FIRST AID', 0x213435, 0xefe4c7);
   const entry = wall(parent, hall, hall.start, exits.map((e) => [-e.x, 1]));
   clock(entry, use);
   for (const e of exits) {
     const side = -Math.sign(e.x);
-    print(entry, -e.x, 3.18, 0.297, 2.34, 0.5, e.name, teal, 0xfde2aa);
+    placard(entry, use, 'exit-sign-' + e.x, -e.x, 3.18, 0.297, 2.34, 0.5, e.name, teal, 0xfde2aa);
     door(entry, use, e.href.includes('index') ? 'island' : 'sanctuary', -e.x, 1.96, e.name, side, 'exit');
     box(entry, -e.x, 1.4, -0.72, 2.12, 3, 0.11, 0xffedb5, 'light');
   }
@@ -171,12 +171,14 @@ function trusses(parent) {
   }
 }
 
-export function flags(parent, z, width, y, torn) {
-  const random = rng(12);
+export function flags(parent, use, z, width, y, torn) {
+  const line = group(parent);
+  const random = rng(Math.round(693 + 10 * z));
+  const drift = [];
   const colors = [0xb98a35, 0x903623, 0x264743, 0xdbbf7e, 0x354354];
   const sag = (t) => y - 1.11 * Math.sin(t * Math.PI);
   const point = (t) => [(t - 0.5) * width, sag(t), z + Math.sin(t * 4.2) * 0.23];
-  pipe(parent, Array.from({ length: 12 }, (_, i) => point(i / 11)), 0.014, 0x664935, 'cloth');
+  pipe(line, Array.from({ length: 12 }, (_, i) => point(i / 11)), 0.014, 0x664935, 'cloth');
   for (let i = 1; i < 28; i++) {
     if (torn && random() < 0.19) continue;
     const t = i / 28;
@@ -188,20 +190,34 @@ export function flags(parent, z, width, y, torn) {
       shape.lineTo(0.09, -0.18);
     }
     shape.lineTo(0.008, -0.69 + (torn ? random() * 0.24 : 0));
-    const flag = piece(parent, new T.ShapeGeometry(shape), colors[i % colors.length], 'cloth');
+    const flag = piece(line, new T.ShapeGeometry(shape), colors[i % colors.length], 'cloth');
     flag.position.set(...point(t));
-    flag.rotation.set(random() * 0.48 - 0.3, random() * 0.36, -0.16 * Math.cos(t * Math.PI));
+    const angle = random() * 0.48 - 0.3;
+    flag.rotation.set(angle, random() * 0.36, -0.16 * Math.cos(t * Math.PI));
+    drift.push((time) => {
+      flag.rotation.x = angle + (torn ? 0.14 : 0.065) * Math.sin(1.45 * time + i * 0.65) * Math.sin(0.69 * time - t);
+    });
   }
+  for (const side of [-1, 1]) {
+    const x = side * (width / 2 - 0.08);
+    const end = point(side > 0 ? 1 : 0)[2];
+    rod(parent, [x, y - 1.19, end], [x, y + 0.16, end], 0.018, 0x62513b, 'cloth');
+    orb(line, x, y, end, 0.076, 0.088, 0.056, 0xb69568, 'brass');
+  }
+  use({ root: line, id: 'line-' + z, kind: 'pennants', mobile: true,
+    animate(t) { line.position.y = -1.1 * t; },
+    flutter(time) { for (const turn of drift) turn(time); },
+  });
 }
 
 export function drained(parent, use) {
   vessel(parent, use, hall, main);
-  colonnade(parent, hall, -1, 6, true);
-  colonnade(parent, hall, 1, 6, false);
+  colonnade(parent, use, hall, -1, 6, true);
+  colonnade(parent, use, hall, 1, 6, false);
   headwalls(parent, use);
   trusses(parent);
-  flags(parent, -7.6, 20, 5.62, true);
-  flags(parent, 7, 20, 5.21, true);
+  flags(parent, use, -7.6, 20, 5.62, true);
+  flags(parent, use, 7, 20, 5.21, true);
   divingTower(parent, use);
   shelter(parent, use);
   lostToys(parent, use);

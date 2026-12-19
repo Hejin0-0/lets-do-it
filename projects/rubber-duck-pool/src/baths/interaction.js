@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { clamp, inPool, ladderRide, stairRide } from './plan.js';
 
-const reach = { read: 8, stairs: 3.35, ladder: 3.55, slide: 3.55, float: 4.2, fountain: 4.5 };
+const reach = { casement: 5.5, pennants: 9.5, read: 8, stairs: 3.35, ladder: 3.55, slide: 3.55, float: 4.2, fountain: 4.5 };
 const tall = { clock: 8, dolphins: 11, 'rose-window': 15 };
 const handholds = new Set(['ladder', 'stairs']);
 
@@ -91,7 +91,7 @@ export function frame(camera, item, card) {
   const size = bounds.getSize(new T.Vector3());
   if (item.kind === 'read') {
     const { root } = item;
-    const distance = root.isMesh ? 0.55 : item.id === 'guide' ? 2.26 : 1.38;
+    const distance = root.isMesh ? Math.max(0.55, root.geometry.parameters.width * 0.96) : item.id === 'guide' ? 2.26 : 1.38;
     const narrow = card !== undefined && camera.aspect < 1;
     const offset = narrow ? 1.236 * (card - 1) : 0;
     camera.position.copy(root.localToWorld(new T.Vector3(offset, 0, distance)));

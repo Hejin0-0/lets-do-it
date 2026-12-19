@@ -30,6 +30,7 @@ async function visit() {
   groups.push(...adjoining(use));
   const stride = body(groups[0], use);
   let solids = footprints(items);
+  const pennants = items.filter((item) => item.flutter);
   const exits = items.filter((item) => item.kind === 'exit');
   const camera = new T.PerspectiveCamera(64, 1, 0.035, 130);
   const view = await renderer(canvas, groups, items);
@@ -182,6 +183,7 @@ async function visit() {
     const changed = animate(dt);
     observe(dt, now * 0.001);
     toys.update(dt, now * 0.001, player);
+    if (!reduced.matches) for (const line of pennants) line.flutter(now * 0.001);
     for (const root of groups) root.updateMatrixWorld();
     target = select(0, 0);
     canvas.style.cursor = target ? 'pointer' : 'grab';

@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { box, group, panel, piece, pipe, print, rng, rod } from './kit.js';
+import { box, group, panel, piece, pipe, placard, rng, rod } from './kit.js';
 import { basin, bottom, hall, ladderSides, main, risers, shallow, slope } from './plan.js';
 
 const bone = 0xe5d5af, blue = 0x276766, oxide = 0x806042, steel = 0xa1a09c;
@@ -64,7 +64,7 @@ export function vessel(parent, use, room, pool) {
     if (z === start && pool === main) {
       for (const side of [-1, 1]) coping(group(wall, side * (half + risers.width / 2) / 2, 0, -0.13), half - risers.width / 2);
     } else coping(group(wall, 0, 0, -0.13), half * 2);
-    if (pool === main) print(wall, 0, -0.36, 0.008, 0.8, 0.255, sign === 1 ? '2.55 m' : '1.05 m', bone, 0x283a38);
+    if (pool === main) placard(wall, use, 'depth-' + z, sign === 1 ? 0 : 3.18, -0.36, 0.008, 0.8, 0.255, sign === 1 ? '2.55 m' : '1.05 m', bone, 0x283a38);
   }
   if (pool === main) {
     const span = slope.high - slope.low;
@@ -110,7 +110,8 @@ function sash(parent, x, y, w, h, random, broken) {
   }
 }
 
-export function fanlight(parent, width, height, sill, broken, random) {
+function fanlight(bay, use, id, width, height, sill, broken, random) {
+  const parent = group(bay);
   const r = width / 2;
   const bar = (a, b, radius = 0.022) => rod(parent, a, b, radius, 0x484332, 'iron', 6);
   rim(parent, height, r, 0, 0.065, 0x504435, 'iron');
@@ -123,16 +124,28 @@ export function fanlight(parent, width, height, sill, broken, random) {
   for (let col = 0; col <= 5; col++) {
     const x = -r + col * w;
     bar([x, sill, 0], [x, height, 0], col % 2 ? 0.026 : 0.037);
-    if (col < 5) for (let j = 0; j < 6; j++) sash(parent, x + w / 2, sill + h * (j + 0.5), w, h, random, broken);
+    if (col < 5) for (let j = 0; j < 6; j++) {
+      if (col === 4 && j === 1) continue;
+      sash(parent, x + w / 2, sill + h * (j + 0.5), w, h, random, broken);
+    }
   }
   for (let i = 0; i <= 6; i++) {
     const y = sill + h * i;
     box(parent, 0, y, 0, width, i === 6 ? 0.09 : 0.042, 0.072, 0x4d4336, 'iron');
   }
   box(parent, 0, sill, 0.15, width + 0.22, 0.145, 0.46, bone, 'stone');
+  const hinge = group(parent, 2*w, sill + 2*h, 0.048);
+  sash(hinge, 0, -h/2, w-0.058, h-0.07, random, false);
+  for (const side of [-1, 1]) {
+    box(hinge, side*(w/2-.048), -h/2, 0.024, .046, h-.052, .048, 0x595045, 'iron');
+    box(hinge, 0, -h/2+side*(h/2-.045), .024, w-.068, .058, .05, 0x595045, 'iron');
+  }
+  rod(hinge, [-.102, .05-h, .089], [.102, .05-h, .089], .018, 0xa18a53, 'brass');
+  for (const x of [-.09, .09]) rod(hinge, [x, .05-h, .024], [x, .05-h, .089], .016, 0x9d8059, 'brass');
+  use({ id, root: parent, kind: 'casement', animate(t) { hinge.rotation.x = -1.09*t; } });
 }
 
-export function colonnade(parent, room, side, count, windows) {
+export function colonnade(parent, use, room, side, count, windows) {
   const wall = group(parent, side * room.half, 0, (room.start + room.end) / 2, -side * right);
   const step = (room.start - room.end) / count;
   const random = rng(side + 131);
@@ -147,7 +160,7 @@ export function colonnade(parent, room, side, count, windows) {
     if (windows) {
       const sill = ruined ? 1.18 : 0.63;
       box(bay, 0, sill / 2, 0, step, sill, 0.4, 0x678e80, 'tile');
-      fanlight(bay, 2 * r, spring, sill, ruined, random);
+      fanlight(bay, use, 'sash-' + room.start + '-' + side + '-' + i, 2 * r, spring, sill, ruined, random);
     } else {
       box(bay, 0, room.height / 2, -0.36, step, room.height, 0.26, 0x908573, 'plaster');
       box(bay, 0, 0.93, -0.206, step, 1.86, 0.06, 0x446a61, 'tile');
