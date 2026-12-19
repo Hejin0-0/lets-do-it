@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>폐장 후 · Rubber Duck Pool</title>
+<link rel="icon" href="data:,">
+<style>
+  body { margin:0; overflow:hidden; background:#101416; color:#fffbea; font:500 13px system-ui,sans-serif }
+  canvas { display:block; width:100vw; height:100dvh; touch-action:none; cursor:grab; outline:none }
+  nav,aside { position:fixed; display:flex; align-items:center; gap:18px; text-shadow:0 1px 4px #000; transition:opacity .35s }
+  nav { top:0; left:0; right:0; padding:22px 24px 40px; background:linear-gradient(#07090798,transparent) }
+  b { margin-right:auto; font-size:15px; letter-spacing:.1em }
+  a { color:inherit; text-underline-offset:5px; text-decoration-color:#fff6 }
+  aside { bottom:0; left:0; right:0; justify-content:center; padding:45px 12px 24px; background:linear-gradient(transparent,#070907b0); pointer-events:none; text-align:center }
+  .walking nav:not(:focus-within), .walking aside { opacity:0; pointer-events:none }
+  @media (pointer:coarse) { .desktop {display:none} }
+  @media (pointer:fine) { .touch {display:none} }
+</style>
+</head>
+<body>
+<canvas tabindex="0" aria-label="폐장된 수영장. WASD로 이동하고 방향키로 둘러보세요."></canvas>
+<nav><b>03　폐장 후</b><a href="./index.html">클래식 풀</a><a href="./sanctuary.html">수안보 온천 성소</a></nav>
+<aside><span class="desktop">WASD　걷기　 ·　 클릭 후 마우스 또는 방향키　둘러보기　 ·　 R　처음 위치　 ·　 Esc　메뉴</span><span class="touch">왼쪽 드래그로 걷기　 ·　 오른쪽 드래그로 둘러보기　 ·　 탭으로 메뉴</span></aside>
+<script type="module" src="./src/afterhours/index.js"></script>
+</body>
+</html>
