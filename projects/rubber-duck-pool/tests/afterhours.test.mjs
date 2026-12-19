@@ -34,3 +34,75 @@ test('the starting platforms and ladder rails have a solid footprint', () => {
   assert.ok(approach(7.6, 7.3, -0.09, 0).x > 6.4);
   assert.ok(approach(-4.6, -6.6, -0.09, 0).x > -5.75);
 });
+
+function walkTo(p, axis, end) {
+  const sign = Math.sign(end - p[axis]);
+  while ((end - p[axis]) * sign > 0.05) {
+    const step = sign * 0.1;
+    const q = move(p, axis === 'x' ? step : 0, axis === 'z' ? step : 0);
+    if (q[axis] === p[axis]) break;
+    p = q;
+  }
+  return p;
+}
+
+test('a continuous round trip leads through the clinic and around both filled pools', () => {
+  const route = [
+    [0, -13],
+    [0, -25],
+    [0, -36],
+    [-8, -36],
+    [-8, -60],
+    [0, -60],
+    [0, -71],
+    [-5, -71],
+    [-5, -88],
+  ];
+  let p = { x: 0, z: -13 };
+  for (const [x, z] of [...route, ...route.reverse()]) {
+    p = walkTo(walkTo(p, 'x', x), 'z', z);
+    assert.ok(Math.hypot(p.x - x, p.z - z) < 0.08, 'blocked at ' + JSON.stringify(p) + ' heading to ' + [x, z]);
+    assert.equal(floorAt(p), 0);
+  }
+});
+
+test('passage walls, furniture and pools keep walkers on the deck', () => {
+  for (const [z, edge] of [
+    [-17, 1.4],
+    [-25, 1.65],
+    [-31, 1.4],
+    [-65, 1.4],
+  ]) {
+    const { x } = walkTo({ x: 0, z }, 'x', 6);
+    assert.ok(x > 0.8 && x < edge, 'wall at ' + z + ' stopped at ' + x);
+  }
+  for (const [z, edge] of [
+    [-36, -38],
+    [-71, -73],
+    [-88, -91],
+  ]) {
+    const stop = walkTo({ x: z === -88 ? -5 : 0, z }, 'z', edge - 2).z;
+    assert.ok(stop > edge && stop < edge + 1, 'edge ' + edge + ' stopped at ' + stop);
+  }
+});
+
+test('only walking into the labelled doors leaves the building, left for island, right for Sanctuary', async () => {
+  const { doorCrossed } = await import('../src/afterhours/walk.js');
+  for (const [x, destination] of [
+    [3.4, './index.html'],
+    [-3.4, './sanctuary.html'],
+    [0, undefined],
+  ]) {
+    const start = { x, z: 14.18 };
+    const end = move(start, 0, 0.12);
+    assert.equal(doorCrossed(start, end), destination);
+    assert.equal(doorCrossed(end, start), undefined);
+  }
+});
+
+test('a walker can pass behind the slide and cannot walk through its ladder or the pool handrails', () => {
+  assert.ok(walkTo({ x: 10.26, z: -36 }, 'z', -60).z < -59.9);
+  assert.ok(walkTo({ x: 9, z: -45 }, 'z', -52).z > -50);
+  assert.ok(walkTo({ x: -8, z: -42 }, 'x', -6).x < -7);
+  assert.ok(walkTo({ x: 5, z: -75 }, 'x', 4).x > 4.5);
+});

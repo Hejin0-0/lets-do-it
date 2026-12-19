@@ -1,3 +1,4 @@
+import { gates, inWing } from './layout.js';
 export const ladders = [-6.6, 7.3];
 export const blocks = [-4.5, -1.5, 1.5, 4.5];
 
@@ -18,7 +19,8 @@ export function floorAt({ x, z }) {
 
 function clear(p, q) {
   const { x, z } = q;
-  if (Math.abs(x) > 9.35 || Math.abs(z) > 14.55) return false;
+  if (z < -14.55) return inWing(x, z);
+  if (Math.abs(x) > 9.35 || z > 14.4) return false;
   if (x > 7.45 && Math.abs(z - 3.5) < 2.2) return false;
   const dx = Math.abs(x),
     dz = Math.abs(z);
@@ -36,4 +38,8 @@ export function move(p, dx, dz) {
   const side = clear(p, x) ? x : p;
   const z = { x: side.x, z: p.z + dz };
   return clear(side, z) ? z : side;
+}
+
+export function doorCrossed(p, q) {
+  if (p.z < 14.24 && q.z >= 14.24) return gates.find((g) => Math.abs(q.x - g.x) < 0.88)?.href;
 }
