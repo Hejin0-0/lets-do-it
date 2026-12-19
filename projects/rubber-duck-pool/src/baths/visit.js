@@ -4,37 +4,15 @@ import { adjoining } from './wing.js';
 import { acoustics } from './acoustics.js';
 import { body } from './body.js';
 import { controls } from './controls.js';
-import { clamp, doorCrossed, floorAt, footprints, ladderRide, main, move, poolAt } from './plan.js';
+import { frame, selection, trip } from './interaction.js';
+import { clamp, doorCrossed, floorAt, footprints, move, poolAt } from './plan.js';
+import { cards } from './signs.js';
 import { renderer } from './renderer.js';
 
 const canvas = document.querySelector('canvas');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const entrance = { x: 6.82, z: -2.67, yaw: 0.647, pitch: -0.024 };
 const ease = (t) => t * t * (3 - 2 * t);
-
-function selection(camera, groups, items) {
-  const ray = new T.Raycaster();
-  const registry = new Map(items.map((item) => [item.root, item]));
-  function owner(mesh) {
-    for (let m = mesh; m; m = m.parent) {
-      if (!m.visible) return;
-      if (registry.has(m)) return registry.get(m);
-    }
-  }
-  return (x, y) => {
-    ray.setFromCamera({ x, y }, camera);
-    ray.far = 8;
-    for (const hit of ray.intersectObjects(groups, true)) {
-      if (!hit.object.visible) continue;
-      const item = owner(hit.object);
-      if (item?.kind === 'body') continue;
-      if (!item) return;
-      const range = item.kind === 'ladder' ? 3.3 : ['clock','dolphins','guide'].includes(item.id) ? 8 : 2.85;
-      if (hit.distance <= range) return item;
-      return;
-    }
-  };
-}
 
 async function visit() {
   const audio = acoustics();
@@ -50,44 +28,59 @@ async function visit() {
   drained(groups[0], use);
   groups.push(...adjoining(use));
   const stride = body(groups[0], use);
-  const solids = footprints(items);
+  let solids = footprints(items);
+  const exits = items.filter((item) => item.kind === 'exit');
   const camera = new T.PerspectiveCamera(64, 1, 0.035, 130);
   const view = await renderer(canvas, groups, items);
   const select = selection(camera, groups, items);
   view.resize(camera);
   window.addEventListener('resize', () => view.resize(camera));
 
-  let player, eyeY, phase, ride, focus, pace, torch = false, muted = false;
+  let player, eyeY, phase, ride, perch, focus, pace, torch = false, muted = false;
+  let card;
   function reset() {
+    if (focus) focus.open = false;
+    card = undefined;
     player = { ...entrance, y: 0 };
     eyeY = 1.61;
     phase = pace = 0;
-    ride = focus = null;
+    ride = perch = focus = null;
     camera.fov = 64;
     camera.updateProjectionMatrix();
   }
   reset();
 
   function leave() {
+    card = undefined;
+    if (focus) focus.open = false;
+    if (perch) {
+      const { at, duration } = perch;
+      ride = { elapsed: 0, duration, at: (t) => at(1 - t) };
+      perch = null;
+    }
     focus = null;
     camera.fov = 64;
     camera.updateProjectionMatrix();
   }
   function look(dx, dy) {
     if (ride || !(dx || dy)) return;
-    if (focus) leave();
+    if (focus && focus.kind !== 'rest') leave();
     player.yaw -= dx;
     player.pitch = clamp(player.pitch - dy, -1.566, 1.54);
   }
   function engage(item) {
     if (!item) return false;
-    if (item.kind === 'ladder') {
-      const from = { ...player };
-      ride = { elapsed: 0, duration: 1.27, at: (t) => ladderRide(from, item.side, item.z, t) };
-    } else if (item.kind === 'read' || item.kind === 'inspect') {
+    const path = trip(item, { ...player });
+    if (path) {
+      ride = { elapsed: 0, ...path };
+    } else if (['read', 'inspect', 'rest'].includes(item.kind) || item.climb) {
       focus = item;
+      if (item.id === 'guide' && camera.aspect < 1) card = 2;
+      item.open = true;
+    } else {
       item.open = !item.open;
-    } else item.open = !item.open;
+      if (item.kind === 'fountain') audio.play('splash', item.root.position.x, item.root.position.z);
+    }
     return true;
   }
   function act(key, x = 0, y = 0) {
@@ -96,12 +89,16 @@ async function visit() {
     if (key === 'torch') return torch = !torch;
     if (key === 'mute') return muted = audio.mute();
     if (ride) return;
-    if (focus) { leave(); return true; }
+    if (card !== undefined && card !== 1 && camera.aspect < 1) {
+      card = (card + 1) % cards.length;
+      return true;
+    }
+    if (focus || perch) { leave(); return true; }
     return engage(select(x, y));
   }
   const read = controls(canvas, act, look, audio.wake);
   function animate(dt) {
-    let changed = false;
+    let changed = false, doorMoved = false;
     for (const item of items) {
       if (!item.animate) continue;
       const end = Number(item.open);
@@ -110,7 +107,9 @@ async function visit() {
       item.fraction += Math.sign(diff) * Math.min(Math.abs(diff), dt * 1.83);
       item.animate(ease(item.fraction));
       changed = true;
+      if (item.leaf) doorMoved = true;
     }
+    if (doorMoved) solids = footprints(items);
     return changed;
   }
   function walk(dt) {
@@ -119,14 +118,23 @@ async function visit() {
       ride.elapsed += dt;
       const t = Math.min(ride.elapsed / ride.duration, 1);
       Object.assign(player, ride.at(ease(t)));
-      if (t === 1) ride = null;
+      if (t === 1) {
+        if (ride.perch) perch = ride;
+        ride = null;
+      }
       return 0;
     }
     if (!input.x && !input.z) return 0;
+    if (perch) {
+      leave();
+      return 0;
+    }
     if (focus) leave();
     const s = Math.sin(player.yaw), c = Math.cos(player.yaw);
     const step = dt * 2.65 / Math.max(1, Math.hypot(input.x, input.z));
     const q = move(player, (c * input.x + s * input.z) * step, (c * input.z - s * input.x) * step, solids);
+    const exit = exits.find((item) => Math.abs(item.root.matrixWorld.elements[12] - q.x) < 0.84);
+    if (exit && q.z > 12.52 && q.z > player.z) exit.open = true;
     const destination = doorCrossed(player, q);
     if (destination) {
       document.exitPointerLock?.();
@@ -144,18 +152,11 @@ async function visit() {
     phase += distance * 4.35;
     const sway = reduced.matches ? 0 : pace;
     const wet = player.y < (poolAt(player.z)?.level ?? -3);
-    eyeY += (player.y + 1.61 - eyeY) * (1 - Math.exp(-dt * 19));
+    const height = focus?.kind === 'rest' ? 0.81 : 1.61;
+    eyeY += (player.y + height - eyeY) * (1 - Math.exp(-dt * 19));
     camera.position.set(player.x, eyeY + sway * 0.023 * Math.sin(phase * 2), player.z);
     camera.rotation.set(player.pitch, player.yaw, sway * 0.009 * Math.cos(phase), 'YXZ');
-    if (focus) {
-      const bounds = new T.Box3().setFromObject(focus.root);
-      const at = bounds.getCenter(new T.Vector3());
-      const size = bounds.getSize(new T.Vector3());
-      const half = 0.57 * Math.max(size.y, size.x / camera.aspect, size.z / camera.aspect);
-      camera.lookAt(at);
-      camera.fov = clamp(Math.atan2(half, camera.position.distanceTo(at)) * 360 / Math.PI, 15, 94);
-      camera.updateProjectionMatrix();
-    }
+    if (focus && focus.kind !== 'rest') frame(camera, focus, card);
     camera.updateMatrixWorld();
     stride(player, player.yaw, phase, pace);
     audio.frame({ x: player.x, z: player.z, yaw: player.yaw, wet, distance }, dt);
@@ -179,8 +180,8 @@ async function visit() {
     requestAnimationFrame(tick);
   }
   window.__pool = {
-    state: () => ({ ...player, eye: eyeY, torch, muted, target: target?.id, view: focus?.id,
-      climbing: !!ride, active: items.filter((i) => i.open).map((i) => i.id) }),
+    state: () => ({ ...player, eye: eyeY, torch, muted, target: target?.id, view: focus?.id, card: cards[card]?.[0],
+      climbing: !!ride, standing: perch?.perch, active: items.filter((i) => i.open).map((i) => i.id) }),
   };
   requestAnimationFrame(tick);
 }

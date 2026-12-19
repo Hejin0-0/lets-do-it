@@ -39,7 +39,7 @@ function entryStair(parent, use) {
     const rail = group(parent, sign * width / 2, 0, main.start);
     pipe(rail, [[0, 0, 0.46], [0, 0.8, 0.46], [0, 0.96, 0.3], [0, 0.95, -0.1],
       [0, -0.12, -2.09], [0, -0.18, -2.34], [0, shallow, -2.34]], 0.037, steel, 'iron', 36);
-    use({ root: rail, id: 'handrail-' + sign, kind: 'stairs' });
+    use({ root: rail, id: 'handrail-' + sign, kind: 'stairs', side: sign });
   }
 }
 

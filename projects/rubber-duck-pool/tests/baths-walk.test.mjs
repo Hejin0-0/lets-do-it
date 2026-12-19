@@ -92,3 +92,46 @@ test('the glass baths have a working fountain and separately switched sconces', 
     assert.equal(luminous(item.root), count);
   }
 });
+
+test('a closed pair stops passage until one leaf opens', async () => {
+  const { objects } = await baths();
+  const doors = objects.filter((item) => item.id.startsWith('ward-'));
+  const reach = () => move({ x: -0.6, z: -13.5 }, 0, -3.5, footprints(doors)).z;
+  for (const door of doors) door.animate(0);
+  assert.ok(reach() > -15, 'walked through a closed door to ' + reach());
+  doors[0].animate(1);
+  assert.ok(reach() < -16.9, 'open doorway still blocked at ' + reach());
+});
+
+test('the individual block and tower have a way up and back down without a fall', async () => {
+  const { objects } = await baths();
+  for (const item of objects.filter((item) => ['tower', 'block'].includes(item.kind))) {
+    const opening = item.kind === 'tower' ? { x: -4.2, z: -13.7, y: 0 } : { x: item.root.position.x, z: -13, y: 0 };
+    const trip = item.climb(opening);
+    const top = trip(1);
+    assert.ok(top.y > (item.kind === 'tower' ? 3.2 : 0.55));
+    assert.ok(Math.abs(top.x - item.root.position.x) < 0.24);
+    assert.equal(trip(0).y, opening.y);
+    assert.equal(trip(0).x, opening.x);
+    assert.equal(trip(0).z, opening.z);
+    for (let n = 0; n < 100; n++) {
+      const a = trip(n / 100), b = trip((n + 1) / 100);
+      assert.ok(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 0.34, 'discontinuous climb at ' + n);
+      assert.ok(b.y >= 0);
+    }
+  }
+});
+
+test('looking down shows a continuous lower body between the coat hem and both boots', async () => {
+  const { body } = await import('../src/baths/body.js');
+  const scene = new Group();
+  const stride = body(scene, () => {});
+  stride({ x: 0, y: 0, z: 0 }, 0, 0, 0);
+  scene.updateMatrixWorld(true);
+  for (const side of [-1, 1]) {
+    for (let z = -0.09; z <= 0.61; z += 0.045) {
+      const ray = new Raycaster(new Vector3(0.13 * side, 1.61, 0), new Vector3(0, -1.61, z).normalize());
+      assert.ok(ray.intersectObject(scene).length, 'exposed floor over leg at ' + z);
+    }
+  }
+});

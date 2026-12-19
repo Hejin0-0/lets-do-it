@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { box, group, orb, panel, piece, pipe, print, rng, rod } from './kit.js';
-import { blocks, exits, hall, main, passage } from './plan.js';
+import { ascent, blocks, exits, hall, main, passage } from './plan.js';
 import { colonnade, vessel } from './masonry.js';
 import { shelter } from './possessions.js';
 
@@ -68,7 +68,7 @@ export function door(parent, use, id, center, w, label, side, kind) {
     box(pane, 0, 0.26, d * 0.09, w - 0.14, 0.29, 0.03, 0x99816a, 'brass');
   }
   print(pane, 0, 1.91, -0.118, w - 0.25, 0.45, label, 0xebe1bf, teal, Math.PI);
-  use({ id, root: door, kind, open: kind === 'passage', animate(t) { leaf.rotation.y = -side * t * 1.52; } });
+  use({ id, root: door, kind, leaf: { panel: pane, width: w }, open: kind === 'passage', animate(t) { leaf.rotation.y = -side * t * 1.52; } });
 }
 
 function headwalls(parent, use) {
@@ -126,7 +126,16 @@ function divingTower(parent, use) {
     pipe(tower, [[a, 0, -1.32], [a, 3.97, -1.32], [a, 4.18, -1.1], [a, 3.35, -0.69]], 0.037, 0xab9579, 'iron');
   }
   for (let i = 1; i <= 11; i++) rod(tower, [-0.3, i * 0.296, -1.32], [0.3, i * 0.296, -1.32], 0.028, rust, 'iron');
-  use({ root: tower, id: 'diving-tower', kind: 'tower' });
+  const climb = (from) => {
+    const { x, z } = tower.position;
+    const side = x + (from.x > x ? 1.43 : -1.43);
+    const path = [from];
+    if (from.z > z - 1.08) path.push({ x: side, y: 0, z: from.z }, { x: side, y: 0, z: z - 1.64 });
+    path.push({ x, y: 0, z: z - 1.64 }, { x, y: 3.38, z: z - 1.64 }, { x, y: 3.35, z: z + 0.16 },
+      { x: x + 0.23, y: 3.445, z: z + 2.72 });
+    return ascent(path);
+  };
+  use({ root: tower, id: 'diving-tower', kind: 'tower', climb });
 }
 
 function trusses(parent) {
@@ -199,6 +208,8 @@ export function drained(parent, use) {
     box(root, 0, 0.615, 0, 0.73, 0.038, 0.72, 0x74654f, 'rubber').rotation.x = 0.08;
     for (const s of [-1, 1]) print(root, 0, 0.256, s * 0.265, 0.51, 0.408, String(i + 1), cream, 0x242e29, s === 1 ? 0 : Math.PI);
     pipe(root, [[-0.26, 0.49, 0.31], [-0.27, 0.14, 0.39], [0.27, 0.14, 0.39], [0.26, 0.49, 0.31]], 0.019, rust, 'iron');
-    use({ root, id: 'block-' + (i + 1), kind: 'block' });
+    const climb = (from) => ascent([from, { x: (x + from.x) / 2, y: 0.73, z: (from.z + root.position.z) / 2 },
+      { x, y: 0.63, z: root.position.z }]);
+    use({ root, id: 'block-' + (i + 1), kind: 'block', climb });
   }
 }

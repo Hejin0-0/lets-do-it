@@ -26,7 +26,7 @@ export function controls(canvas, act, look, wake) {
     if (locked()) return act('use');
     canvas.setPointerCapture(e.pointerId);
     hands.set(e.pointerId, {
-      x: e.clientX, y: e.clientY, dx: 0, dy: 0, moved: false,
+      x: e.clientX, y: e.clientY, time: e.timeStamp, dx: 0, dy: 0, moved: false,
       walk: e.pointerType === 'touch' && e.clientX < canvas.clientWidth / 2,
     });
   });
@@ -52,11 +52,13 @@ export function controls(canvas, act, look, wake) {
     if (!hand) return;
     if (hand.walk) stick.x = stick.z = 0;
     if (hand.moved || e.type !== 'pointerup') return;
+    if (e.pointerType === 'touch' && e.timeStamp - hand.time >= 530) return act('torch');
     const hit = act('tap', e.clientX / canvas.clientWidth * 2 - 1, 1 - e.clientY / canvas.clientHeight * 2);
     if (!hit && e.pointerType === 'mouse' && canvas.requestPointerLock) {
       canvas.requestPointerLock()?.catch(() => { canvas.style.cursor = 'grab'; });
     }
   }
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('pointerup', release);
   canvas.addEventListener('pointercancel', release);
   return (dt) => {

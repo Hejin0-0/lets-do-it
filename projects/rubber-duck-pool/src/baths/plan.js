@@ -51,16 +51,65 @@ export function ladderRide(start, side, z, t) {
   return { x, y, z: start.z + (z - start.z) * Math.min(t * 3, 1) };
 }
 
+export function ascent(points) {
+  const legs = points.slice(1).map((p, i) => {
+    const a = points[i];
+    const dx = p.x - a.x, dy = p.y - a.y, dz = p.z - a.z;
+    return { a, dx, dy, dz, length: Math.hypot(dx, dy, dz) };
+  });
+  const length = legs.reduce((sum, leg) => sum + leg.length, 0);
+  return (t) => {
+    let remaining = t * length;
+    for (const leg of legs) {
+      if (remaining < leg.length) {
+        const k = remaining / leg.length;
+        return { x: leg.a.x + k * leg.dx, y: leg.a.y + k * leg.dy, z: leg.a.z + k * leg.dz };
+      }
+      remaining -= leg.length;
+    }
+    const { x, y, z } = points.at(-1);
+    return { x, y, z };
+  };
+}
+
+export function stairRide(start, side) {
+  const deck = { x: side * (risers.width / 2 - 0.54), y: 0, z: main.start + 0.87 };
+  const wet = { ...deck, z: main.start - risers.depth * risers.count - 0.62, y: shallow };
+  const up = start.z < main.start - risers.depth * risers.count / 2;
+  const route = up ? [wet, deck] : [deck, wet];
+  const way = [start];
+  if (side * start.x > risers.width / 2) way.push({ ...route[0], x: start.x });
+  const travel = ascent([...way, ...route]);
+  return (t) => {
+    const p = travel(t);
+    p.y = floorAt(p);
+    return p;
+  };
+}
+
 const radius = 0.23;
 const footprint = (x, z, w, d) => ({ x, z, w: w / 2 + radius, d: d / 2 + radius });
 export function footprints(objects) {
-  return objects.filter((item) => item.solid).map(({ root, solid }) => {
-    root.updateWorldMatrix(true, false);
-    const world = root.matrixWorld.elements;
-    return footprint(world[12], world[14], ...solid);
-  });
+  const solids = [];
+  for (const { root, solid, leaf } of objects) {
+    if (leaf) {
+      const { panel, width } = leaf;
+      panel.updateWorldMatrix(true, false);
+      const m = panel.matrixWorld.elements;
+      // Three short spans follow a swinging door more closely than its diagonal bounding box.
+      for (const i of [-1, 0, 1]) {
+        const w = width / 3;
+        solids.push(footprint(m[12] + i * w * m[0], m[14] + i * w * m[2],
+          Math.abs(m[0]) * w + 0.102, Math.abs(m[2]) * w + 0.102));
+      }
+    } else if (solid) {
+      root.updateWorldMatrix(true, false);
+      const m = root.matrixWorld.elements;
+      solids.push(footprint(m[12], m[14], ...solid));
+    }
+  }
+  return solids;
 }
-
 const fixtures = [
   ...blocks.map((x) => footprint(x, main.end - 0.43, 0.78, 0.8)),
   ...[-1, 1].map((s) => footprint(s * risers.width / 2, 10.2, 0.07, 2.8)),

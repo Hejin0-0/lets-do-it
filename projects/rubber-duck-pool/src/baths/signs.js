@@ -14,6 +14,12 @@ function type(c, string, x, y, size, color = ink, max = 1800) {
   c.fillText(string, x, y, max);
 }
 
+export const cards = [
+  ['WALK', 'W A S D', 'Walk or swim', 'MOUSE  /  ARROWS', 'Look around', 'CLICK  /  ESC', 'Lock or free the view'],
+  ['USE', 'E  /  CLICK', 'Use or step down', 'F', 'Toggle your torch', 'R   /   M', 'Reset view  /  Mute'],
+  ['TOUCH', 'DRAG LEFT  /  RIGHT', 'Move  /  Look', 'TAP  /  HOLD', 'Use  /  Torch', 'TAP THE GUIDE', 'Read the next card'],
+];
+
 function board(c) {
   const noise = rng(66);
   paint(c, '#755039', 0, 0, 2048, 912);
@@ -25,11 +31,6 @@ function board(c) {
   c.textAlign = 'right';
   type(c, 'VISITOR  GUIDE     /     03', 1972, 121, 46, paper);
   c.textAlign = 'left';
-  const cards = [
-    ['WALK', 'W A S D', 'Walk the decks', 'MOUSE  /  ARROWS', 'Look around', 'CLICK  /  ESC', 'Lock or free the view'],
-    ['USE', 'E  /  CLICK', 'Use what you face', 'F', 'Toggle your torch', 'R   /   M', 'Reset view  /  Mute'],
-    ['TOUCH', 'DRAG LEFT SIDE', 'Walk or swim', 'DRAG RIGHT SIDE', 'Look around', 'TAP AN OBJECT', 'Use it or read it'],
-  ];
   for (const [i, [title, ...lines]] of cards.entries()) {
     c.save();
     c.translate(40 + 666 * i, 211);
@@ -53,7 +54,7 @@ function board(c) {
   paint(c, '#eee1b9', 38, 777, 1972, 102);
   type(c, '01   ISLAND', 82, 844, 43);
   c.textAlign = 'center';
-  type(c, 'MURAL    /    FIRST AID    /    LIDO    /    GLASS BATHS', 1024, 844, 41, red);
+  type(c, 'FIRST AID   /   LIDO   /   GLASS BATHS', 1024, 844, 39, red, 628);
   c.textAlign = 'right';
   type(c, '02   SANCTUARY', 1964, 844, 43);
 }
