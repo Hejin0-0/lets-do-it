@@ -1,3 +1,4 @@
+import { litter } from './remains.js';
 import { fittings } from './fixtures.js';
 import { lostToys } from './play.js';
 import * as T from 'three';
@@ -205,6 +206,7 @@ export function drained(parent, use) {
   shelter(parent, use);
   lostToys(parent, use);
   fittings(parent, use);
+  litter(parent, use);
   for (const [i, x] of blocks.entries()) {
     const root = group(parent, x, 0, main.end - 0.43);
     box(root, 0, 0.28, 0, 0.59, 0.56, 0.52, 0xc8b080, 'stone');

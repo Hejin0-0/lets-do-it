@@ -72,7 +72,7 @@ export async function renderer(canvas, groups, items) {
   const { sections, transforms, paper } = pack(groups, items);
   const uniforms = {
     ...await assets, transforms: { value: transforms.map }, paper: { value: paper },
-    lamp: { value: new T.Vector4(0, 0, 0, 0) }, target: { value: 0 }, torch: { value: 0 },
+    reading: { value: 0 }, lamp: { value: new T.Vector4(0, 0, 0, 0) }, target: { value: 0 }, torch: { value: 0 },
     look: { value: new T.Vector3() }, time: { value: 0 }, clipY: { value: -10 },
   };
   const sconces = items.filter((item) => item.id.startsWith('sconce-'));
@@ -93,7 +93,7 @@ export async function renderer(canvas, groups, items) {
     ...sun.u, picture: { value: picture.texture }, reflection: { value: reflection.texture },
     vapor: { value: vapor.texture }, sceneDepth: { value: picture.depthTexture }, dirt: uniforms.dirt,
     eye: { value: new T.Vector3() }, time: uniforms.time, ring: { value: new T.Vector3(0, 0, -20) },
-    pool: { value: new T.Vector4() }, exposureScale: { value: 1 }, frame: { value: new T.Vector2() },
+    pool: { value: new T.Vector4() }, reading: uniforms.reading, frame: { value: new T.Vector2() },
     worldFromClip: { value: new T.Matrix4() }, mirrorVP: { value: new T.Matrix4() },
   };
   const mist = quad(atmosphere, post), finish = quad(lens, post);
@@ -119,7 +119,7 @@ export async function renderer(canvas, groups, items) {
       uniforms.lamp.value.w = light.intensity;
     }
   }
-  function draw(camera, time, target, torch, changed) {
+  function draw(camera, time, target, torch, changed, focus) {
     camera.updateMatrixWorld();
     const z = camera.position.z;
     const pool = z < -65 ? bath : z < -25 ? playPool : main;
@@ -128,8 +128,9 @@ export async function renderer(canvas, groups, items) {
     post.worldFromClip.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
     camera.getWorldDirection(uniforms.look.value);
     uniforms.time.value = time;
-    uniforms.target.value = target;
+    uniforms.target.value = focus ? 0 : target;
     uniforms.torch.value = Number(torch);
+    post.reading.value = Number(focus?.kind === 'read');
     transforms.update();
     updateLight();
     sun.update(z, changed);

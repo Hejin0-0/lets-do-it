@@ -129,15 +129,20 @@ for (const pool of pools) {
   }
 }
 
-function contains(blocks, x, z) {
-  return blocks.some((b) => Math.abs(b.x - x) < b.w && Math.abs(b.z - z) < b.d);
+function blocked(blocks, from, x, z) {
+  return blocks.some((b) => {
+    const margin = Math.min(b.w - Math.abs(b.x - x), b.d - Math.abs(b.z - z));
+    if (margin <= 0) return false;
+    // A swinging door or a trolley can move into a stationary visitor's space.
+    return margin >= Math.min(b.w - Math.abs(b.x - from.x), b.d - Math.abs(b.z - from.z));
+  });
 }
 
-function clearDeck(x, z, solids) {
+function clearDeck(from, x, z, solids) {
   if (z > hall.start - 0.47 || z < spa.end + 0.46) return false;
   const room = rooms.find((r) => z < r.start - 0.38 && z > r.end + 0.38);
   if (Math.abs(x) > (room ? room.half - 0.48 : passage - radius)) return false;
-  if (contains(fixtures, x, z) || contains(solids, x, z)) return false;
+  if (blocked(fixtures, from, x, z) || blocked(solids, from, x, z)) return false;
   if (Math.abs(x) < risers.width / 2 && z >= main.start - risers.depth * risers.count) return true;
   return !pools.some((p) => {
     const edge = Math.max(Math.abs(x) - p.half, z - p.start, p.end - z);
@@ -150,7 +155,7 @@ function allowed(p, x, z, solids) {
   if (water && water !== main && Math.abs(p.x) < water.half) {
     return Math.abs(x) < water.half - radius && z > water.end + radius && z < water.start - radius;
   }
-  return clearDeck(x, z, solids) && Math.abs(floorAt(p) - floorAt({ x, z })) <= 0.2;
+  return clearDeck(p, x, z, solids) && Math.abs(floorAt(p) - floorAt({ x, z })) <= 0.2;
 }
 
 export function move(p, dx, dz, solids = []) {

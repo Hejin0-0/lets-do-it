@@ -105,7 +105,7 @@ async function visit() {
   const read = controls(canvas, act, look, audio.wake);
   function animate(dt) {
     const changed = { depth: false, bounce: false };
-    let doorMoved = false;
+    let obstacleMoved = false;
     for (const item of items) {
       if (!item.animate) continue;
       const end = Number(item.open);
@@ -115,9 +115,9 @@ async function visit() {
       item.animate(ease(item.fraction));
       changed.depth = true;
       if (item.kind === 'shutter' && item.fraction === end) changed.bounce = true;
-      if (item.leaf) doorMoved = true;
+      if (item.leaf || item.kind === 'push') obstacleMoved = true;
     }
-    if (doorMoved) solids = footprints(items);
+    if (obstacleMoved) solids = footprints(items);
     return changed;
   }
   function walk(dt) {
@@ -185,7 +185,7 @@ async function visit() {
     for (const root of groups) root.updateMatrixWorld();
     target = select(0, 0);
     canvas.style.cursor = target ? 'pointer' : 'grab';
-    view.draw(camera, now * 0.001, items.indexOf(target) + 1, torch, changed);
+    view.draw(camera, now * 0.001, items.indexOf(target) + 1, torch, changed, focus);
     requestAnimationFrame(tick);
   }
   window.__pool = {

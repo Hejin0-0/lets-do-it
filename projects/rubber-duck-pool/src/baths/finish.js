@@ -22,6 +22,7 @@ void main(){gl_FragColor = vec4(exterior(normalize(direction)),1.);}
 `;
 
 export const surfaceFragment = inputs + sunshine + diffuse + shared + `
+uniform float reading;
 uniform sampler2D lime, dirt, paper, dolphins, tags, rose, faience, scrawl;
 ${moisture}
 uniform float clipY, target;
@@ -297,6 +298,7 @@ void main(){
     float viewWindow=window*step(abs(projected.z),15.)*step(1.14,bay.y)*step(length(vec2(bay.x,max(bay.y-5.43,0.))),2.1);
     env+=room*viewWindow*vec3(5.9,4.26,2.7)*panes;
   }
+  env*=mix(.073,1.,aperture);
   if(spa>.0){
     vec2 projected=p.xz+ref.xz*(8.8-p.y)/max(ref.y,.014);
     vec2 uv=(projected+vec2(0.,80.))/vec2(12.32,22.)+.5;
@@ -306,6 +308,10 @@ void main(){
   vec3 fresnel=f0+(max(vec3(1.-rough),f0)-f0)*pow(1.-nv,5.);
   vec3 diffuseLight=shade+bounceLight+beam*nl*direct+endLights(nn);
   vec3 radiance=color*diffuseLight*(1.-metal)+sunGloss+env*fresnel*(1.-rough*.82);
+  if(kind==MAT_PRINT && reading>.5){
+    vec3 fill=sqrt(diffuseLight+.013);
+    radiance=color*fill;
+  }
   if(item==target && item>0.) radiance+=vec3(.065,.049,.023)*(.14+pow(1.-nv,1.8));
   if(kind==MAT_GLASS){
     float film=texture2D(lime,plane(p,nn)*.84).g;

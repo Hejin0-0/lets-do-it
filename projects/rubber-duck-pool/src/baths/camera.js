@@ -37,7 +37,7 @@ uniform mat4 worldFromClip, mirrorVP;
 uniform vec3 eye;
 uniform vec4 pool;
 uniform vec3 ring;
-uniform float time, exposureScale;
+uniform float time, reading;
 uniform vec2 frame;
 float sat(float v){return clamp(v,0.,1.);}
 float noise(vec2 x){
@@ -121,13 +121,16 @@ void main(){
   vec4 fog=texture2D(vapor,uv);
   hdr=mix(hdr,vec3(.096,.121,.169),1.-exp(-fog.a*.184))+fog.rgb;
   vec3 bloom=textureLod(picture,uv,4.).rgb*.56+textureLod(picture,uv,6.).rgb*.44;
-  hdr+=.057*max(vec3(0.),bloom-.89);
+  if(reading>.5){
+    float average=dot(textureLod(picture,vec2(.5),12.).rgb,vec3(.2126,.7152,.0722));
+    hdr*=clamp(.265/max(.001,average),.04,34.);
+  } else hdr+=.057*max(vec3(0.),bloom-.89);
   float vignette=1.-.97*r2;
   float veil=1.-smoothstep(15.,19.,-eye.z);
   float day=smoothstep(32.,36.,-eye.z)*(1.-smoothstep(60.,65.,-eye.z));
   hdr*=1.-.281*veil-.127*day;
   hdr*=mix(vec3(1.),vec3(1.05,.972,.926),veil);
-  vec3 color=film(hdr*exposureScale*vignette);
+  vec3 color=film(hdr*vignette);
   color+=.014*(noise(gl_FragCoord.xy+fract(time))-.5);
   gl_FragColor=vec4(color,1.);
 }`;

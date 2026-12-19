@@ -90,17 +90,22 @@ export function frame(camera, item, card) {
   const at = bounds.getCenter(new T.Vector3());
   const size = bounds.getSize(new T.Vector3());
   if (item.kind === 'read') {
-    const distance = item.id === 'guide' ? 2.26 : 1.38;
+    const { root } = item;
+    const distance = root.isMesh ? 0.55 : item.id === 'guide' ? 2.26 : 1.38;
     const narrow = card !== undefined && camera.aspect < 1;
     const offset = narrow ? 1.236 * (card - 1) : 0;
-    camera.position.copy(item.root.localToWorld(new T.Vector3(offset, 0, distance)));
+    camera.position.copy(root.localToWorld(new T.Vector3(offset, 0, distance)));
+    root.getWorldQuaternion(camera.quaternion);
+    if (root.isMesh) {
+      const { width, height } = root.geometry.parameters;
+      size.set(width, height, 0);
+    }
     if (narrow) {
-      at.copy(item.root.localToWorld(new T.Vector3(offset, 0, 0.08)));
+      at.copy(root.localToWorld(new T.Vector3(offset, 0, 0.08)));
       size.x = 1.24;
     }
-  }
+  } else camera.lookAt(at);
   const half = 0.56 * Math.max(size.y, size.x / camera.aspect, size.z / camera.aspect);
-  camera.lookAt(at);
   camera.fov = clamp(Math.atan2(half, camera.position.distanceTo(at)) * 360 / Math.PI, 8, 145);
   camera.updateProjectionMatrix();
 }

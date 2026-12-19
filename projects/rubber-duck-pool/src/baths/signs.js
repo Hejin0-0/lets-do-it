@@ -29,7 +29,7 @@ function board(c) {
   paint(c, ink, 22, 22, 2004, 162);
   type(c, 'MUNICIPAL  BATHS', 68, 131, 98, paper);
   c.textAlign = 'right';
-  type(c, 'VISITOR  GUIDE     /     03', 1972, 121, 46, paper);
+  type(c, 'VISITOR  GUIDE', 1972, 121, 46, paper);
   c.textAlign = 'left';
   for (const [i, [title, ...lines]] of cards.entries()) {
     c.save();
@@ -87,6 +87,28 @@ function lettering(c, { text, background, foreground, aspect }) {
   type(c, text, w / 2, 92, 80, foreground, w - 44);
 }
 
+const files = {
+  notice: ['NOTICE OF CLOSURE', '29 AUG 1996', 'The diving hall is closed.', 'Loose tiles have fallen', 'from the west wall.', 'Return keys to the desk.', 'Leave the pump running', 'until the deep end is dry.', 'BUILDING SERVICES'],
+  log: ['NIGHT REPORT', '16 SEP 1999', 'The roof is leaking again.', 'Someone sleeps beside', 'the lockers. Two blankets', 'and a tin of matches.', 'I left clean dressings', 'and water in the bag.', 'NORTH PIER WATCH'],
+};
+
+function record(c, [title, date, ...lines]) {
+  paint(c, '#c3b893', 0, 0, 432, 612);
+  paint(c, ink, 26, 24, 380, 56);
+  type(c, title, 42, 63, 29, paper, 344);
+  type(c, date, 38, 132, 23, red);
+  for (let i = 0; i < 10; i++) paint(c, '#78654580', 22, 158 + i * 45, 388, 2);
+  for (const [i, line] of lines.entries()) {
+    type(c, line, 34, 196 + i * 45, 26, '#293630', 363);
+  }
+  c.translate(247,515);
+  c.rotate(-.16);
+  c.lineWidth = 4;
+  c.strokeStyle = red;
+  c.strokeRect(-5,-32,143,48);
+  type(c, 'ARCHIVE', 7, 2, 26, red);
+}
+
 export function paperAtlas() {
   const sheet = document.createElement('canvas');
   sheet.width = 4096;
@@ -121,6 +143,7 @@ export function paperAtlas() {
       type(c, line, 240, y, height, '#1a2829', 400);
     }
   });
+  for (const [key, lines] of Object.entries(files)) put(key, 432, 612, (ctx) => record(ctx, lines));
   function locate(label) {
     const key = JSON.stringify(label);
     if (!entries.has(key)) put(key, Math.min(1024, Math.round(128 * label.aspect)), 128, (g) => lettering(g, label));

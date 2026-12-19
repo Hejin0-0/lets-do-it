@@ -408,8 +408,8 @@ function foldingScreen(parent, use) {
 }
 
 function rollingCart(parent, use) {
-  const root = group(parent, 2.03, 0, -25.00);
-  const cart = group(root);
+  const start = -25;
+  const cart = group(parent, 2.03, 0, start);
   const wheels = [];
   for (const x of [-0.29, 0.29]) {
     for (const z of [-0.36, 0.36]) {
@@ -427,10 +427,10 @@ function rollingCart(parent, use) {
     for (const z of [-0.38, 0.38]) box(cart, 0, y + 0.04, z, 0.60, 0.08, 0.025, 0x788679, 'enamel');
   }
   const animate = (fraction) => {
-    cart.position.z = 0.16 * fraction;
+    cart.position.z = start + 0.16 * fraction;
     for (const wheel of wheels) wheel.rotation.x = 2.13 * fraction;
   };
-  use({ id: 'infirmary-cart', root, kind: 'push', animate, solid: [0.70, 1.18] });
+  use({ id: 'infirmary-cart', root: cart, kind: 'push', animate, solid: [0.70, 1.18] });
   basin(cart, use);
   dressing(cart, use);
 }

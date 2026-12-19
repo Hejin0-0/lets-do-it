@@ -1,3 +1,4 @@
+import { wardFloor } from './remains.js';
 import { play } from './play.js';
 import * as T from 'three';
 import { box, group, panel, pipe, print, rod } from './kit.js';
@@ -70,6 +71,7 @@ function firstAid(parent, use) {
   threshold(parent, use, clinic, start, 'MAIN POOL');
   threshold(parent, use, clinic, end, 'LIDO', 'FIRST AID');
   infirmary(parent, use);
+  wardFloor(parent, use);
 }
 
 const vaultRise = 3.88;

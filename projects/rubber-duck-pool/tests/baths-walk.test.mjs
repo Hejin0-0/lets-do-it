@@ -166,3 +166,66 @@ test('the lost lane floats wind onto their drum and unwind again', async () => {
   reel.animate(0);
   assert.ok(Math.abs(extent() - long) < 0.002);
 });
+
+test('loose plaster scatters underfoot and each tied sack can be pushed aside separately', async () => {
+  const { scene, objects } = await baths();
+  const down = new Raycaster(new Vector3(7.34, 1.6, -5), new Vector3(0, -1, 0));
+  const mark = down.intersectObject(scene)[0];
+  assert.ok(mark.point.y > 0.018, 'nothing loose on the deck');
+  const debris = objects.find(({root}) => root.getObjectById(mark.object.id));
+  assert.ok(debris?.animate, 'the loose pieces are fixed to the floor');
+  const before = mark.object.getWorldPosition(new Vector3());
+  debris.animate(1);
+  assert.ok(mark.object.getWorldPosition(new Vector3()).distanceTo(before) > 0.08);
+  const bags = objects.filter(({root}) => root.position.z < -9.5 && root.position.z > -11 && root.position.x > 8);
+  assert.equal(bags.length, 2, 'both sacks can be moved');
+  const [a, b] = bags.map(({root}) => new Box3().setFromObject(root));
+  bags[0].animate(1);
+  assert.ok(new Box3().setFromObject(bags[0].root).max.x < a.max.x - 0.18);
+  assert.deepEqual(new Box3().setFromObject(bags[1].root), b);
+});
+
+test('a visitor can lift a readable record from the first aid floor without turning it upside down', async () => {
+  const { scene, objects } = await baths();
+  const { PerspectiveCamera } = await import('three');
+  const { selection, frame } = await import('../src/baths/interaction.js');
+  const camera = new PerspectiveCamera(64, 1.6, 0.035, 130);
+  camera.position.set(0, 1.61, -22.35);
+  camera.lookAt(0.36, 0.01, -23.4);
+  camera.updateMatrixWorld();
+  const note = selection(camera, [scene], objects)(0, 0);
+  assert.equal(note?.kind, 'read', 'no legible record on the floor');
+  frame(camera, note);
+  camera.updateMatrixWorld();
+  const top = note.root.localToWorld(new Vector3(0, 0.14, 0)).project(camera);
+  const lower = note.root.localToWorld(new Vector3(0, -0.14, 0)).project(camera);
+  assert.ok(top.y > 0.58 && top.y < 1 && lower.y < -0.58 && lower.y > -1, 'full page upright in the view');
+});
+
+
+test('pushing the first-aid trolley clears floor space at the handles and stops feet at its new location', async () => {
+  const { objects } = await baths();
+  const cart = objects.find(({ id }) => id === 'infirmary-cart');
+  const begin = cart.root.getWorldPosition(new Vector3());
+  const stop = (side) => {
+    const solids = footprints(objects);
+    let p = { x: begin.x, z: begin.z + side * 1.32 };
+    for (let i = 0; i < 100; i++) p = move(p, 0, -side * 0.01, solids);
+    return p.z;
+  };
+  const left = stop(-1), right = stop(1);
+  cart.animate(1);
+  assert.ok(stop(-1) - left > 0.12, 'the visitor still collides with the old handles');
+  assert.ok(stop(1) - right > 0.12, 'feet can pass through the moved cart');
+});
+
+
+test('a trolley moved onto the visitor can be backed away from without walking through it', async () => {
+  const { objects } = await baths();
+  const cart = objects.find(({ id }) => id === 'infirmary-cart');
+  const feet = { x: cart.root.position.x, z: cart.root.position.z + 0.85 };
+  cart.animate(1);
+  const solids = footprints(objects);
+  assert.ok(move(feet, 0, 0.6, solids).z > feet.z + 0.56, 'trapped against a moved object');
+  assert.equal(move(feet, 0, -1.2, solids).z, feet.z);
+});
