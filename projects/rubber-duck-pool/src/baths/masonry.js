@@ -48,10 +48,10 @@ export function vessel(parent, use, room, pool) {
   const length = start - end, middle = (start + end) / 2;
   const deck = (x, z, w, d) => box(parent, x, -0.13, z, w, 0.26, d, room === hall ? 0xb4a38b : 0xcebf9e, 'deck');
   const edge = room.half + 0.32;
-  deck(0, (room.start + start) / 2, edge * 2, room.start - start);
-  deck(0, (room.end + end) / 2, edge * 2, end - room.end);
+  deck(0, (room.start + start) / 2, half * 2, room.start - start);
+  deck(0, (room.end + end) / 2, half * 2, end - room.end);
   for (const side of [-1, 1]) {
-    deck(side * (half + edge) / 2, middle, edge - half, length);
+    deck(side * (half + edge) / 2, (room.end + room.start) / 2, edge - half, room.start - room.end);
     const cap = group(parent, side * (half + 0.13), 0, middle, -side * right);
     coping(cap, length + 0.66);
     box(parent, side * (half + 0.1), -1.51, middle, 0.2, 3, length, 0x8dbdb0, 'pool');

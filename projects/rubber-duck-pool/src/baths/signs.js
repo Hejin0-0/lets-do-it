@@ -110,6 +110,16 @@ export function paperAtlas() {
   }
   put('guide', 2048, 912, board);
   put('dial', 600, 600, dial);
+  put('vision', 480, 720, (c) => {
+    paint(c, paper, 0, 0, 480, 720);
+    c.textAlign = 'center';
+    let y = 0;
+    for (const [i, line] of ['E', 'F P', 'T O Z', 'L P E D', 'P E C F D', 'E D F C Z P', 'F E L O P Z D', 'D E F P O T E C'].entries()) {
+      const height = 150 * 0.756 ** i;
+      y += height + 19;
+      type(c, line, 240, y, height, '#1a2829', 400);
+    }
+  });
   function locate(label) {
     const key = JSON.stringify(label);
     if (!entries.has(key)) put(key, Math.min(1024, Math.round(128 * label.aspect)), 128, (g) => lettering(g, label));

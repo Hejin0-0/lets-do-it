@@ -67,8 +67,8 @@ export function door(parent, use, id, center, w, label, side, kind) {
     rod(pane, [-side * (w * 0.5 - 0.2), 0.93, d * 0.128], [-side * (w * 0.5 - 0.2), 1.32, d * 0.128], 0.029, bronze, 'brass');
     box(pane, 0, 0.26, d * 0.09, w - 0.14, 0.29, 0.03, 0x99816a, 'brass');
   }
-  print(door, 0, 1.91, -0.48, w - 0.25, 0.45, label, 0xebe1bf, teal, Math.PI);
-  use({ id, root: door, kind, animate(t) { leaf.rotation.y = -side * t * 1.52; } });
+  print(pane, 0, 1.91, -0.118, w - 0.25, 0.45, label, 0xebe1bf, teal, Math.PI);
+  use({ id, root: door, kind, open: kind === 'passage', animate(t) { leaf.rotation.y = -side * t * 1.52; } });
 }
 
 function headwalls(parent, use) {
@@ -84,7 +84,7 @@ function headwalls(parent, use) {
   for (const side of [-1, 1]) {
     const tag = panel(end, side * 5.48, 1.62, 0.231, 7.6, 3.1, null, 0, 'tag');
     if (side === -1) tag.geometry.scale(-1, 1, 1);
-    door(end, use, 'ward-' + side, side * 0.7, 1.385, 'BASIN', side, 'passage');
+    door(end, use, side < 0 ? 'ward-left' : 'ward-right', side * 0.7, 1.385, 'BASIN', side, 'passage');
   }
   print(end, 0, 3.14, 0.32, 2.15, 0.39, 'FIRST AID', 0x213435, 0xefe4c7);
   const entry = wall(parent, hall, hall.start, exits.map((e) => [-e.x, 1]));

@@ -24,6 +24,7 @@ void main(){gl_FragColor = vec4(exterior(normalize(direction)),1.);}
 export const surfaceFragment = inputs + sunshine + diffuse + shared + `
 uniform sampler2D lime, dirt, paper, dolphins, tags, rose;
 uniform float clipY, target;
+uniform vec4 sconces[10];
 const vec3 gold=vec3(1.,.731,.435);
 float sat(float x){return clamp(x,0.,1.);}
 float hash(vec2 i){
@@ -178,11 +179,30 @@ vec3 endLights(vec3 nn){
   float beam=smoothstep(.86,.99,cone)+smoothstep(.967,1.,cone)*.8;
   return local+vec3(.87,.91,1.)*torch*beam*sat(dot(nn,normalize(front)))*7./(1.+len*len*.37);
 }
+vec3 galleryLight(vec3 nn){
+  vec2 roof=p.xz+vec2(-.34,.165)*(8.8-p.y);
+  vec2 coords=(roof+vec2(0,80.))/vec2(12.32,22.)+.5;
+  vec3 filterColor=texture2D(rose,coords).rgb;
+  vec2 aperture=1.-smoothstep(vec2(.46,.415),vec2(.5,.469),abs(coords-.5));
+  float diffuse=sat(dot(nn,normalize(vec3(-.34,1.,.165))));
+  float center=1.-smoothstep(5.2,7.15,abs(p.x));
+  float opening=aperture.x*aperture.y*diffuse*center;
+  float depth=smoothstep(.0,2.2,9.-abs(p.x))*smoothstep(.0,3.,11.-abs(p.z+80.));
+  vec3 light=vec3(.047,.038,.032)+vec3(.17,.18,.172)*(.33+.67*nn.y)*depth;
+  light+=filterColor*2.33*opening;
+  for(int i=0;i<10;i++){
+    vec3 v=sconces[i].xyz-p;
+    float d2=dot(v,v);
+    float lambert=sat(dot(nn,normalize(v)));
+    light+=vec3(1.,.615,.262)*sconces[i].w*(.09+.91*lambert)/(.275+d2*(1.+.68*d2));
+  }
+  return light;
+}
 void main(){
   if(p.y<clipY) discard;
   vec3 normal=normalize(gl_FrontFacing?n:-n);
   vec3 view=normalize(cameraPosition-p);
-  if(kind==MAT_ROSE){gl_FragColor=vec4(texture2D(rose,st).rgb*2.65,1.);return;}
+  if(kind==MAT_ROSE){gl_FragColor=vec4(texture2D(rose,st).rgb*1.63,1.);return;}
   if(kind==MAT_LIGHT){gl_FragColor=vec4(base*3.4,1.);return;}
   float h,rough,metal;
   vec3 color=materialColor(normal,h,rough,metal);
@@ -201,11 +221,7 @@ void main(){
   vec3 shade=mix(vec3(.027,.045,.071),vec3(.071,.08,.099),aperture);
   shade+=sky*vec3(.43,.59,.79)*(.79+.21*corner);
   shade+=vec3(.23,.26,.27)*lido;
-  if(spa>.0){
-    vec2 uv=(p.xz+vec2(0,80)-vec2(3.,1.3)*(1.-p.y*.11))/vec2(15.,-20.)+.5;
-    vec3 glow=texture2D(rose,uv).rgb;
-    shade+=spa*(vec3(.27,.225,.159)+glow*(.4+1.05*sat(nn.y)));
-  }
+  if(spa>0.) shade+=spa*galleryLight(nn);
   vec3 halfv=normalize(view+sun);
   vec3 f0=mix(vec3(.038),color,metal);
   vec3 spec=f0+(1.-f0)*pow(1.-sat(dot(view,halfv)),5.);
@@ -217,6 +233,12 @@ void main(){
   vec3 env=mix(vec3(.05,.051,.044),vec3(.28,.34,.41),sat(ref.y+.42));
   float through=smoothstep(.0,.46,-ref.x)*smoothstep(-.32,.16,ref.y);
   env+=vec3(1.35,1.05,.66)*through*aperture;
+  if(spa>.0){
+    vec2 projected=p.xz+ref.xz*(8.8-p.y)/max(ref.y,.014);
+    vec2 uv=(projected+vec2(0.,80.))/vec2(12.32,22.)+.5;
+    float roof=1.-smoothstep(.43,.53,max(abs(uv.x-.5),abs(uv.y-.5)));
+    env=env*.28+vec3(.038,.024,.009)+1.63*texture2D(rose,uv).rgb*roof*step(.02,ref.y);
+  }
   vec3 fresnel=f0+(max(vec3(1.-rough),f0)-f0)*pow(1.-nv,5.);
   vec3 diffuseLight=shade+bounceLight+beam*nl*direct+endLights(nn);
   vec3 radiance=color*diffuseLight*(1.-metal)+sunGloss+env*fresnel*(1.-rough*.82);

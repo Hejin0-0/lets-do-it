@@ -67,7 +67,7 @@ vec3 water(vec2 uv,vec3 p,vec3 ray,vec3 scene){
   if(ray.y>-.0001 || p.y>=pool.w || abs(hit.x)>pool.x || hit.z<pool.y || hit.z>pool.z) return scene;
   vec2 q=hit.xz;
   float play=step(.0,-hit.z-32.);
-  float scale=.32+.65*play;
+  float scale=hit.z < -65. ? .64 : .32+.65*play;
   vec2 raw=texture2D(dirt,q*.16+time*vec2(.016,.012)).rg;
   float a=sin(dot(q,vec2(5.7,2.5))+time*1.34+raw.x*2.);
   float b=cos(dot(q,vec2(-4.2,7.8))-time*1.12+.6*a);
@@ -84,10 +84,11 @@ vec3 water(vec2 uv,vec3 p,vec3 ray,vec3 scene){
   vec3 transmitted=texture2D(picture,uv+slope*.092).rgb;
   float depth=max(0.,length(p-eye)-dist);
   vec3 medium=mix(vec3(.028,.037,.027), vec3(.028,.19,.188),play);
-  if(hit.z< -65.) medium=vec3(.029,.098,.073);
+  if(hit.z< -65.) medium=vec3(.013,.057,.038);
   vec3 extinction=exp(-depth*mix(vec3(2.7,2.3,2.1),vec3(.68,.29,.21),play));
   vec3 under=mix(medium,transmitted,extinction);
-  float f=.042+.94*pow(1.-sat(dot(n,-ray)),4.7);
+  if(hit.z< -65.) under=mix(under,medium,.56);
+  float f=.042+.94*pow(1.-sat(dot(n,-ray)),hit.z< -65.?3.05:4.35);
   return mix(under,reflected,f);
 }
 vec3 film(vec3 v){

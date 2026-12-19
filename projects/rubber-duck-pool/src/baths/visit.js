@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { drained } from './building.js';
+import { adjoining } from './wing.js';
 import { body } from './body.js';
 import { controls } from './controls.js';
 import { clamp, doorCrossed, floorAt, footprints, ladderRide, main, move, poolAt } from './plan.js';
@@ -37,13 +38,14 @@ function selection(camera, groups, items) {
 async function visit() {
   const items = [];
   const use = (item) => {
-    item.fraction = 0;
-    item.open = false;
-    item.animate?.(0);
+    item.open ??= false;
+    item.fraction = Number(item.open);
+    item.animate?.(item.fraction);
     items.push(item);
   };
   const groups = [new T.Group()];
   drained(groups[0], use);
+  groups.push(...adjoining(use));
   const stride = body(groups[0], use);
   const solids = footprints(items);
   const camera = new T.PerspectiveCamera(64, 1, 0.035, 130);

@@ -78,6 +78,11 @@ export async function renderer(canvas, groups, items) {
     lamp: { value: new T.Vector4(0, 0, 0, 0) }, target: { value: 0 }, torch: { value: 0 },
     look: { value: new T.Vector3() }, time: { value: 0 }, clipY: { value: -10 },
   };
+  const sconces = items.filter((item) => item.id.startsWith('sconce-'));
+  uniforms.sconces = { value: sconces.map(({ root }) => {
+    const position = root.localToWorld(new T.Vector3(0, 0.22, 0.42));
+    return new T.Vector4(position.x, position.y, position.z, 0);
+  }) };
   const scenes = drawables(sections, uniforms);
   const sun = daylight(device, scenes.solid, uniforms, type);
   Object.assign(uniforms, sun.u);
@@ -109,6 +114,7 @@ export async function renderer(canvas, groups, items) {
   }
   const light = items.find((a) => a.id === 'shelter-lantern')?.root.getObjectByProperty('isPointLight', true);
   function updateLight() {
+    for (const [i, sconce] of sconces.entries()) uniforms.sconces.value[i].w = sconce.fraction * 0.78;
     if (light) {
       uniforms.lamp.value.setFromMatrixPosition(light.matrixWorld);
       uniforms.lamp.value.w = light.intensity;

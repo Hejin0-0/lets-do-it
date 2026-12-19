@@ -1,0 +1,94 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Box3, Group, Raycaster, Vector3 } from 'three';
+import { drained } from '../src/baths/building.js';
+import { footprints, move, rooms } from '../src/baths/plan.js';
+
+async function baths() {
+  const scene = new Group(), objects = [];
+  function use(actor) {
+    actor.animate?.(Number(actor.open ?? false));
+    objects.push(actor);
+  }
+  drained(scene, use);
+  const { adjoining } = await import('../src/baths/wing.js');
+  for (const section of adjoining(use)) scene.add(section);
+  scene.updateMatrixWorld(true);
+  return { scene, objects };
+}
+
+test('a visitor can follow solid flooring through every threshold and return past all the furnishings', async () => {
+  const { scene, objects } = await baths();
+  const route = [[0, -13], [0, -36], [-8, -36], [-8, -60], [0, -60], [0, -71], [-5, -71], [-5, -88]];
+  const solids = footprints(objects);
+  let p = { x: 0, z: -13 };
+  const down = new Raycaster(new Vector3(), new Vector3(0, -1, 0), 0, 0.85);
+  for (const [x, z] of [...route, ...route.reverse()]) {
+    p = move(p, x - p.x, z - p.z, solids);
+    assert.ok(Math.hypot(p.x - x, p.z - z) < 0.001, 'obstacle at ' + JSON.stringify(p));
+  }
+  for (let z = -13; z > -72; z -= 0.5) {
+    down.ray.origin.set(z < -36 && z > -60 ? -8 : 0, 0.8, z);
+    const floor = down.intersectObject(scene).some((hit) => Math.abs(hit.point.y) < 0.01);
+    assert.ok(floor, 'missing floor at ' + z);
+  }
+  for (const [from, to] of [[-13, -36], [-60, -71]]) {
+    const gaze = new Raycaster(new Vector3(0, 1.58, from), new Vector3(0, 0, -1), 0, from - to);
+    const [hit] = gaze.intersectObject(scene);
+    assert.ok(!hit, 'blocked passage at ' + hit?.point.z);
+  }
+});
+
+test('rooms have overhead structure and cannot see the outside under a solid side wall', async () => {
+  const { scene } = await baths();
+  const look = new Raycaster();
+  for (const room of rooms) {
+    const z = (room.start + room.end) / 2 - 0.45;
+    look.ray.origin.set(3.1, 1.6, z);
+    look.ray.direction.set(0, 1, 0);
+    assert.ok(look.intersectObject(scene).some((hit) => hit.point.y > room.height - 0.5 && hit.point.y < room.height + 5), 'no roof near ' + z);
+    look.ray.origin.set(0, 0.37, z);
+    for (const side of [-1, 1]) {
+      look.ray.direction.set(side, 0, 0);
+      assert.ok(look.intersectObject(scene).some((hit) => Math.abs(hit.distance - room.half) < 0.55), 'no wall near ' + z);
+    }
+  }
+});
+
+test('opening a door does not operate another door with the same destination', async () => {
+  const { objects } = await baths();
+  const doors = objects.filter((object) => object.kind === 'passage');
+  const ids = new Set(doors.map((door) => door.id));
+  assert.equal(ids.size, doors.length, 'separate leaves share an identifier');
+  const positions = () => doors.map((door) => {
+    door.root.updateMatrixWorld(true);
+    return new Box3().setFromObject(door.root).getCenter(new Vector3());
+  });
+  const initial = positions();
+  doors[0].animate(0);
+  const travelled = positions().map((p, i) => p.distanceTo(initial[i]));
+  assert.ok(travelled[0] > 0.75);
+  assert.ok(travelled.slice(1).every((d) => d === 0));
+});
+
+test('the glass baths have a working fountain and separately switched sconces', async () => {
+  const { objects } = await baths();
+  const fixtures = objects.filter((item) => item.id.startsWith('sconce-') || item.id === 'swan-fountain');
+  assert.ok(fixtures.some((item) => item.id === 'swan-fountain'), 'no working fountain');
+  assert.ok(fixtures.length > 2, 'no independently lit sconces');
+  function luminous(root) {
+    let count = 0;
+    root.traverseVisible((part) => {
+      if (part.material?.name === 'light' || part.material?.name === 'glass') count++;
+    });
+    return count;
+  }
+  for (const item of fixtures) {
+    const count = luminous(item.root);
+    assert.ok(count > 0, item.id + ' has no visible light or water');
+    item.animate(0);
+    assert.equal(luminous(item.root), 0);
+    item.animate(1);
+    assert.equal(luminous(item.root), count);
+  }
+});

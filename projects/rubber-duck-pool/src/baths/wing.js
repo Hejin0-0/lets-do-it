@@ -1,0 +1,163 @@
+import * as T from 'three';
+import { box, group, panel, pipe, print, rod } from './kit.js';
+import { clinic, lido, hall, passage, playPool, spa } from './plan.js';
+import { door, flags, wall } from './building.js';
+import { colonnade, vessel } from './masonry.js';
+import { infirmary } from './possessions.js';
+import { glassBaths } from './glass-baths.js';
+
+const ivory = 0xd4c69e, slate = 0x2e3d3c, wood = 0x75513c;
+const opening = [[0, passage]];
+
+function passageway(parent, near, far) {
+  const length = near.end - far.start, width = 2 * passage;
+  const shell = group(parent, 0, 0, (near.end + far.start) / 2);
+  box(shell, 0, -0.08, 0, width, 0.16, length, 0xb4aa90, 'deck');
+  box(shell, 0, 3.14, 0, width, 0.3, length, ivory, 'plaster');
+  for (const s of [-1, 1]) {
+    box(shell, s * (passage + 0.15), 1.5, 0, 0.3, 3, length, ivory, 'plaster');
+    box(shell, s * passage, 0.8, 0, 0.043, 1.6, length, 0x447679, 'tile');
+    for (const y of [0.09, 1.62]) box(shell, s * passage, y, 0, 0.09, 0.1, length, slate, 'enamel');
+    for (const x of [0.98, 1.15]) {
+      rod(shell, [s * x, 2.76, -length / 2], [s * x, 2.76, length / 2], 0.058, 0x876247, 'iron');
+    }
+  }
+  for (const z of [-length * 0.37, 0, length * 0.37]) {
+    box(shell, 0, 2.83, z, width, 0.32, 0.19, 0x45514a, 'iron');
+    box(shell, 0, 2.66, z, 0.61, 0.056, 0.12, 0xffba6e, 'light');
+    box(shell, 0, 0.004, z, width, 0.016, 0.12, 0x6a6759, 'grate');
+  }
+}
+
+function threshold(parent, use, room, z, label, reverse) {
+  const end = wall(parent, room, z, opening);
+  print(end, 0, 3.16, 0.32, 2.45, 0.46, label, 0x203539, 0xe3d6ad);
+  if (reverse) {
+    for (const side of [-1, 1]) {
+      const id = reverse.toLowerCase().replaceAll(' ', '-') + (side < 0 ? '-left' : '-right');
+      door(end, use, id, side * passage / 2, passage - 0.016, reverse, side, 'passage');
+    }
+  }
+}
+
+function firstAid(parent, use) {
+  const { half, start, end, height } = clinic;
+  const ward = group(parent, 0, 0, (start + end) / 2);
+  const length = start - end;
+  box(ward, 0, -0.11, 0, half * 2, 0.22, length, 0x857e6d, 'deck');
+  box(ward, 0, height + 0.13, 0, half * 2, 0.26, length, 0x8e8976, 'plaster');
+  for (const side of [-1, 1]) {
+    const wall = group(ward, side * half, 0, 0, -side * Math.PI / 2);
+    box(wall, 0, height / 2, -0.12, length, height, 0.24, 0x8f8979, 'plaster');
+    box(wall, 0, 0.74, 0.02, length, 1.48, 0.04, 0x2b5a66, 'tile');
+    box(wall, 0, 1.48, 0.045, length, 0.1, 0.09, ivory, 'cap');
+    for (const x of [-3.8, 3.8]) {
+      pipe(wall, [[x, 0, 0.16], [x, 3.47, 0.16], [x, 3.6, 0.28], [x, 3.6, half]], 0.061, 0x645540, 'iron');
+      for (const y of [0.24, 1.96, 3.3]) rod(wall, [x, y, 0.16], [x, y + 0.075, 0.16], 0.098, slate, 'iron');
+    }
+    for (const z of [-2.5, 0, 2.5]) {
+      box(ward, side * 2.2, 3.72, z, 1.68, 0.14, 0.28, slate, 'iron');
+      for (const offset of [-0.065, 0.065]) {
+        rod(ward, [side * 2.2 - 0.78, 3.62, z + offset], [side * 2.2 + 0.78, 3.62, z + offset], 0.039, 0x9e9788, 'enamel');
+      }
+    }
+  }
+  const chart = group(ward, -half + 0.12, 1.9, 1.75, Math.PI / 2);
+  box(chart, 0, 0, 0, 0.87, 1.27, 0.08, wood, 'wood');
+  panel(chart, 0, 0, 0.042, 0.79, 1.19, 'vision');
+  use({ id: 'eye-chart', root: chart, kind: 'read' });
+  threshold(parent, use, clinic, start, 'MAIN POOL');
+  threshold(parent, use, clinic, end, 'LIDO', 'FIRST AID');
+  infirmary(parent, use);
+}
+
+const vaultRise = 3.88;
+const vaultRadius = (lido.half ** 2 + vaultRise ** 2) / (2 * vaultRise);
+const vaultHeight = (x) => lido.height + vaultRise - vaultRadius + Math.sqrt(vaultRadius ** 2 - x ** 2);
+
+function vault(parent, z, span) {
+  const width = lido.half * 2, boards = 40;
+  for (let i = 0; i < boards; i++) {
+    const a = (i / boards - 0.5) * width, b = a + width / boards;
+    const x = (a + b) / 2, y = (vaultHeight(a) + vaultHeight(b)) / 2;
+    const clear = Math.abs(x) < 1.65;
+    const dy = vaultHeight(b) - vaultHeight(a);
+    const plank = box(parent, x, y, z, Math.hypot(dy, b - a) + 0.01, clear ? 0.036 : 0.185, span,
+      clear ? 0xa5bac6 : 0xaf875c, clear ? 'glass' : 'wood');
+    plank.rotation.z = Math.atan2(dy, b - a);
+    box(parent, a, vaultHeight(a) - 0.1, z, 0.043, 0.088, span, slate, 'iron');
+  }
+  for (let i = 0; i <= span; i++) {
+    const pos = z - span / 2 + i;
+    box(parent, 0, vaultHeight(0) - 0.09, pos, 3.32, 0.1, 0.073, slate, 'iron');
+    if (i % 4) continue;
+    const curve = Array.from({ length: 25 }, (_, n) => {
+      const x = lido.half * (n / 12 - 1);
+      return [x, vaultHeight(x) - 0.32, pos];
+    });
+    pipe(parent, curve, 0.245, wood, 'wood', 40);
+    for (const side of [-1, 1]) {
+      const x = side * 6.1;
+      for (const offset of [-0.73, 0.73]) {
+        rod(parent, [x + offset, vaultHeight(x + offset) - 0.43, pos], [x + offset, 8.45, pos], 0.016, slate, 'iron');
+      }
+      box(parent, x, 8.43, pos, 1.83, 0.14, 0.32, slate, 'metal');
+      for (const offset of [-0.079, 0.079]) {
+        rod(parent, [x - 0.89, 8.35, pos + offset], [x + 0.89, 8.35, pos + offset], 0.031, 0x848783, 'light');
+      }
+    }
+  }
+}
+
+function sunburst(parent) {
+  const pane = group(parent, 0, 0, lido.end);
+  const sill = 3.62, span = lido.half, spring = lido.height;
+  const low = { ...lido, height: sill };
+  const frame = wall(parent, low, low.end, opening);
+  print(frame, 0, 3.14, 0.31, 2.38, 0.45, 'GLASS BATHS', slate, ivory);
+  for (let i = -8; i <= 8; i++) {
+    const x = i * span / 8;
+    const y = vaultHeight(x);
+    rod(pane, [x, sill, 0], [x, spring, 0], 0.047, slate, 'iron');
+    rod(pane, [0, spring, 0], [x, y, 0], 0.034, slate, 'iron');
+    if (i < 8) box(pane, x + span / 16, (sill + spring) / 2, 0, span / 8, spring - sill, 0.014, 0xb6c4c4, 'glass');
+  }
+  for (let i = 0; i <= 3; i++) {
+    box(pane, 0, sill + i * (spring - sill) / 3, 0, span * 2, 0.08, 0.09, slate, 'iron');
+  }
+  for (const r of [0.76, 1.26, 2.06]) {
+    const arc = Array.from({ length: 21 }, (_, n) => [r * Math.cos(n * Math.PI / 20), spring + r * Math.sin(n * Math.PI / 20), 0]);
+    pipe(pane, arc, 0.058, slate, 'iron', 24);
+  }
+}
+
+function recreation(parent, use) {
+  const z = (lido.end + lido.start) / 2;
+  vessel(parent, use, lido, playPool);
+  for (const side of [-1, 1]) {
+    colonnade(parent, lido, side, 7, true);
+    const x = side * (lido.half - 0.61);
+    rod(parent, [x, 7.21, lido.start], [x, 7.21, lido.end], 0.179, 0x6f7776, 'metal', 24);
+    for (let i = 0; i < 14; i++) {
+      const a = lido.end + 2 * i + 0.75;
+      rod(parent, [x, 7.21, a], [x, 7.21, a + 0.09], 0.211, 0x434743, 'iron', 24);
+    }
+  }
+  vault(parent, z, lido.start - lido.end);
+  threshold(parent, use, { ...lido, height: vaultHeight(0) }, lido.start, 'FIRST AID');
+  sunburst(parent);
+  flags(parent, -42.7, 22, 6.72, false);
+  flags(parent, -54.6, 22, 6.61, false);
+}
+
+export function adjoining(use) {
+  const ward = new T.Group(), leisure = new T.Group(), gallery = new T.Group();
+  passageway(ward, hall, clinic);
+  firstAid(ward, use);
+  passageway(ward, clinic, lido);
+  recreation(leisure, use);
+  passageway(gallery, lido, spa);
+  threshold(gallery, use, spa, spa.start, 'LIDO', 'GLASS BATHS');
+  glassBaths(gallery, use);
+  return [ward, leisure, gallery];
+}
