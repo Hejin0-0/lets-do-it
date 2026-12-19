@@ -135,3 +135,34 @@ test('looking down shows a continuous lower body between the coat hem and both b
     }
   }
 });
+
+test('a boarded window can be opened to let sunlight through and boarded up again', async () => {
+  const { objects, scene } = await baths();
+  const ray = new Raycaster(new Vector3(-8.32, 1.83, -7.41), new Vector3(-1, 0, 0), 0, 1.7);
+  const shutter = objects.find((item) => item.kind === 'shutter' && ray.intersectObject(item.root).length);
+  assert.ok(shutter, 'nothing covers this broken pane');
+  function covered() {
+    scene.updateMatrixWorld(true);
+    return ray.intersectObject(scene).some(({ object }) => object.material.name !== 'glass');
+  }
+  assert.ok(covered());
+  shutter.animate(1);
+  assert.equal(covered(), false);
+  shutter.animate(0);
+  assert.ok(covered());
+});
+
+test('the lost lane floats wind onto their drum and unwind again', async () => {
+  const { objects } = await baths();
+  const reel = objects.find((item) => item.kind === 'reel');
+  assert.ok(reel, 'no working lane line');
+  const extent = () => {
+    reel.root.updateMatrixWorld(true);
+    return new Box3().setFromObject(reel.root).getSize(new Vector3()).z;
+  };
+  const long = extent();
+  reel.animate(1);
+  assert.ok(extent() < long - 1, 'no change in the loose line');
+  reel.animate(0);
+  assert.ok(Math.abs(extent() - long) < 0.002);
+});
