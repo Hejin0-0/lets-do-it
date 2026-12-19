@@ -57,6 +57,7 @@ function start() {
   });
   document.addEventListener('pointerlockchange', () => walking(!!document.pointerLockElement));
   canvas.addEventListener('pointerdown', (e) => {
+    if (document.pointerLockElement === canvas) return;
     canvas.setPointerCapture(e.pointerId);
     fingers.set(e.pointerId, {
       x: e.clientX,
@@ -67,16 +68,18 @@ function start() {
     });
   });
   canvas.addEventListener('pointermove', (e) => {
+    if (document.pointerLockElement === canvas) {
+      look(e.movementX * 0.003, e.movementY * 0.003);
+      return;
+    }
     const finger = fingers.get(e.pointerId);
-    if (document.pointerLockElement || finger) {
-      walking(true);
-      if (finger?.move) stick = [(e.clientX - finger.x) / 55, (e.clientY - finger.y) / 55];
-      else if (document.pointerLockElement) look(e.movementX * 0.003, e.movementY * 0.003);
-      else {
-        look((e.clientX - finger.lastX) * 0.003, (e.clientY - finger.lastY) * 0.003);
-        finger.lastX = e.clientX;
-        finger.lastY = e.clientY;
-      }
+    if (!finger) return;
+    walking(true);
+    if (finger.move) stick = [(e.clientX - finger.x) / 55, (e.clientY - finger.y) / 55];
+    else {
+      look((e.clientX - finger.lastX) * 0.003, (e.clientY - finger.lastY) * 0.003);
+      finger.lastX = e.clientX;
+      finger.lastY = e.clientY;
     }
   });
   function release(e) {
