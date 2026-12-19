@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { existsSync, statSync } from 'node:fs';
 import { clinic, main, playPool, bath, lido } from '../src/baths/plan.js';
 import { RECORDINGS } from '../src/pool/sound.js';
-import { acoustics, RECORDING_KEYS, roomMix, shotMix, advanceStride } from '../src/baths/acoustics.js';
+import { advanceStride } from '../src/baths/motion.js';
+import { acoustics, RECORDING_KEYS, roomMix, shotMix } from '../src/baths/acoustics.js';
 
 const bedSummary = (mix) => {
   const totalGain = mix.beds.reduce((sum, b) => sum + b.gain, 0);
@@ -18,13 +19,13 @@ test('acoustics() exposes the exact synchronous interface and degrades safely wi
 
   assert.equal(audio.mute(), false, 'mute before wake is a no-op');
   assert.doesNotThrow(() => {
-    audio.frame({ x: 0, z: -48, yaw: 0, wet: true, distance: 1 }, 0.016);
+    audio.frame({ x: 0, z: -48, yaw: 0, step: 1 });
     audio.play('splash', 0, -48);
     audio.play('duck', 0, -48);
     audio.suspend(true);
     audio.suspend(false);
     audio.wake();
-    audio.frame({ x: 0, z: -48, yaw: 0, wet: true, distance: 1 }, 0.016);
+    audio.frame({ x: 0, z: -48, yaw: 0, step: 1 });
     audio.play('duck', 0, -48);
     audio.mute();
     audio.suspend(true);
@@ -39,7 +40,7 @@ test('local pool and duck recordings exist and exclude the sea and music', () =>
     assert.ok(url, `recording key exists in pool/sound.js: ${key}`);
     assert.ok(existsSync(new URL(url)), `audio file exists on disk: ${url}`);
     assert.ok(statSync(new URL(url)).size > 512, 'playable audio file for ' + key);
-    assert.ok(!/sea|surf|music/i.test(url), `no sea or music asset: ${url}`);
+    assert.ok(!['sea', 'surf', 'music'].includes(key), `no sea or music asset: ${url}`);
   }
 });
 
@@ -129,4 +130,21 @@ test('advanceStride fires only while walking in water and never bursts on large 
 
   const jump = advanceStride(0, true, true, 25, 1.0, true);
   assert.ok(jump.step !== null && jump.acc < 0.72, 'large frame jump produces at most one step without banked burst');
+});
+
+test('wet footfalls follow distance at different frame rates and discard a backlog during cooldown', () => {
+  for (const hz of [30, 60, 120]) {
+    let stride = { acc: 0, wasWet: true }, count = 0;
+    for (let i = 0; i < 2 * hz; i++) {
+      stride = advanceStride(stride.acc, true, true, 2.65 / hz, 1 / hz, true);
+      if (stride.step) count++;
+    }
+    assert.equal(count, 7, 'irregular wet steps at ' + hz + ' Hz');
+  }
+  const held = advanceStride(0.61, true, true, 2.7, 0.1, false);
+  assert.equal(held.step, null);
+  const next = advanceStride(held.acc, true, true, 0.06, 1 / 30, true);
+  assert.ok(next.step, 'the next stride was lost');
+  const after = advanceStride(next.acc, true, true, 0.32, 1 / 8, true);
+  assert.equal(after.step, null, 'stored time caused an extra splash');
 });

@@ -12,6 +12,7 @@ export const risers = { count: 6, width: 3.2, depth: 0.36, height: 0.175 };
 export const shallow = -risers.count * risers.height;
 export const bottom = -2.55;
 export const slope = { high: 4, low: -6.5 };
+export const wetStart = slope.low + (main.level - bottom) * (slope.high - slope.low) / (shallow - bottom);
 export const blocks = [-4.5, -1.5, 1.5, 4.5];
 export const posts = [-72, -77, -82, -87];
 export const exits = [

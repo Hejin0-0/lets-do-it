@@ -2,7 +2,7 @@ import * as T from 'three';
 import { drained } from './building.js';
 import { adjoining } from './wing.js';
 import { acoustics } from './acoustics.js';
-import { toysInMotion } from './motion.js';
+import { advanceStride, toysInMotion } from './motion.js';
 import { body } from './body.js';
 import { controls } from './controls.js';
 import { frame, selection, trip } from './interaction.js';
@@ -153,7 +153,7 @@ async function visit() {
     Object.assign(player, q, { y: floorAt(q) });
     return distance;
   }
-  let lastRing = -1, wasWet = false;
+  let lastRing = -1, wasWet = false, travelled = 0;
   function observe(dt, time) {
     const distance = walk(dt);
     const speed = Math.min(1, distance / Math.max(0.001, dt) / 2.65);
@@ -168,8 +168,10 @@ async function visit() {
     if (focus && focus.kind !== 'rest') frame(camera, focus, card);
     camera.updateMatrixWorld();
     stride(player, player.yaw, phase, pace);
-    audio.frame({ x: player.x, z: player.z, yaw: player.yaw, wet, distance }, dt);
-    if (wet && (!wasWet || distance > 0 && time - lastRing > 0.44)) {
+    const strideSound = advanceStride(travelled, wasWet, wet, distance, dt, time - lastRing >= 0.24);
+    travelled = strideSound.acc;
+    audio.frame({ x: player.x, z: player.z, yaw: player.yaw, step: strideSound.step });
+    if (wet && (!wasWet || strideSound.step)) {
       view.ring.set(player.x, player.z, time);
       lastRing = time;
       if (!wasWet) audio.play('splash', player.x, player.z);

@@ -1,13 +1,12 @@
-import { hall, clinic, lido, spa, main, playPool, bath, shallow, bottom, slope, clamp } from './plan.js';
+import { hall, clinic, lido, spa, main, playPool, bath, wetStart, clamp } from './plan.js';
 import { RECORDINGS, TRIM, levelOf } from '../pool/sound.js';
 
-const WET_EDGE = slope.high - ((main.level - shallow) / (bottom - shallow)) * (slope.high - slope.low);
 const WATERS = [
   {
     id: 'puddle',
     half: main.half,
     end: main.end,
-    start: WET_EDGE,
+    start: wetStart,
     gain: 0.043,
     ref: 2.5,
     cutoff: 1900,
@@ -25,11 +24,10 @@ const HALLS = [
 const SHOTS = {
   splash: { gain: 0.63, ref: 4.0, gap: 0.06, clips: ['splash', 'splash2', 'slideSplash'] },
   duck: { gain: 0.71, ref: 4.5, gap: 0, clips: ['duck0', 'duck1', 'duck2', 'duck3', 'duck4', 'duck5'] },
-  step: { gain: 0.32, ref: 2.5, gap: 0.24, clips: ['tube', 'splash2', 'slide'] },
+  step: { gain: 0.32, ref: 2.5, clips: ['tube', 'splash2', 'slide'] },
 };
 export const RECORDING_KEYS = ['lapping', ...new Set(Object.values(SHOTS).flatMap((s) => s.clips))];
 const MASTER = 0.55,
-  STRIDE = 0.72,
   MAX_VOICES = 6;
 
 const warn = (err) => console.warn('Baths audio failed', err);
@@ -81,13 +79,6 @@ export function shotMix(kind, lx, lz, yaw, sx, sz) {
   return { gain: (cfg.gain * wall) / (1 + (dist / cfg.ref) ** 1.8), pan: panTo(lx, lz, yaw, sx, sz) };
 }
 
-export function advanceStride(acc, wasWet, wet, dist, dt, gapOk) {
-  if (!wet) return { acc: 0, wasWet: false, step: null };
-  const next = (!wasWet && dist > 0.02 ? Math.max(acc, STRIDE * 0.65) : acc) + Math.min(Math.max(dist, 0), 1.5);
-  if (dist <= 0 || next < STRIDE || !gapOk) return { acc: next, wasWet: true, step: null };
-  const speed = dt > 0 ? clamp(dist / dt, 0.5, 4.5) : 1.5;
-  return { acc: Math.min(next - STRIDE, STRIDE * 0.5), wasWet: true, step: 0.72 + 0.1 * clamp(speed, 0.5, 3.5) };
-}
 export function acoustics() {
   let ctx = null,
     master = null,
@@ -103,10 +94,7 @@ export function acoustics() {
     mixX = NaN,
     mixZ = NaN,
     mixYaw = NaN;
-  let wasWet = false,
-    stepAcc = 0,
-    stepSide = 1,
-    lastStepT = -Infinity,
+  let stepSide = 1,
     lastSplashT = -Infinity,
     pending = null;
   const rec = new Map(),
@@ -129,7 +117,6 @@ export function acoustics() {
     v.src.stop(t + 0.025);
   };
   const silence = (tc) => {
-    stepAcc = 0;
     while (voices.length) cut(voices.shift(), ctx.currentTime);
     fade(0, tc);
   };
@@ -244,6 +231,7 @@ export function acoustics() {
             filter.Q.value = 0.6;
             gain.gain.value = 0;
             src.connect(filter).connect(pan).connect(gain).connect(master);
+            gain.connect(echoSend);
             src.start(t, trim + Math.max(0.1, dur - 2 * trim) * w.offset);
             return { filter, pan, gain, level };
           });
@@ -276,26 +264,15 @@ export function acoustics() {
       }
       return muted;
     },
-    frame(state, dt) {
-      lx = state.x;
-      lz = state.z;
-      lyaw = state.yaw;
-      const wet = Boolean(state.wet),
-        dist = state.distance > 0 ? state.distance : 0;
-      if (!woken || !ctx || hidden || muted || ctx.state !== 'running') {
-        stepAcc = 0;
-        wasWet = wet;
-        return;
-      }
-      const t = ctx.currentTime;
-      mixRoom(t, false);
-      const s = advanceStride(stepAcc, wasWet, wet, dist, dt, t - lastStepT >= SHOTS.step.gap);
-      stepAcc = s.acc;
-      wasWet = s.wasWet;
-      if (s.step) {
-        lastStepT = t;
+    frame({x, z, yaw, step}) {
+      lx = x;
+      lz = z;
+      lyaw = yaw;
+      if (!ctx || hidden || muted || ctx.state !== 'running') return;
+      mixRoom(ctx.currentTime, false);
+      if (step) {
         stepSide = -stepSide;
-        trigger('step', lx, lz, s.step, stepSide * 0.14, 0.94 + (cursor.step % 3) * 0.06);
+        trigger('step', lx, lz, step, stepSide * 0.14, 0.94 + (cursor.step % 3) * 0.06);
       }
     },
     play(kind, x, z) {
@@ -310,13 +287,11 @@ export function acoustics() {
     suspend(isHidden) {
       hidden = Boolean(isHidden);
       pending = null;
-      stepAcc = 0;
       if (!woken || !ctx) return;
       if (hidden) {
         silence(0.015);
         ctx.suspend().catch(warn);
       } else if (!muted) {
-        lastStepT = ctx.currentTime;
         mixRoom(ctx.currentTime, true);
         fade(MASTER, 0.12, true);
         if (ctx.state !== 'running') resume();

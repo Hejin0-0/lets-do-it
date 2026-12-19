@@ -1,9 +1,17 @@
 import * as T from 'three';
-import { clamp, floorAt, hall, inPool, main, playPool, shallow, bottom, slope } from './plan.js';
+import { clamp, floorAt, hall, inPool, main, playPool, wetStart } from './plan.js';
 
 const spin = new T.Vector3();
-const wetStart = slope.low + (main.level - bottom) * (slope.high - slope.low) / (shallow - bottom);
+const STRIDE = 0.72;
 const deep = { ...main, start: wetStart - 0.45 };
+
+export function advanceStride(acc, wasWet, wet, dist, dt, gapOk) {
+  if (!wet) return { acc: 0, wasWet: false, step: null };
+  const next = (!wasWet && dist > 0.02 ? Math.max(acc, STRIDE * 0.65) : acc) + Math.max(dist, 0);
+  if (dist <= 0 || next < STRIDE || !gapOk) return { acc: next, wasWet: true, step: null };
+  const speed = dt > 0 ? dist / dt : 1.5;
+  return { acc: Math.min(next - STRIDE, STRIDE * 0.5), wasWet: true, step: 0.72 + 0.1 * clamp(speed, 0.5, 3.5) };
+}
 
 export function knock(item, from) {
   const { root, velocity, kind, radius } = item;
