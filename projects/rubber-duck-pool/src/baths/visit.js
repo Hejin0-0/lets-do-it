@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { drained } from './building.js';
 import { adjoining } from './wing.js';
+import { acoustics } from './acoustics.js';
 import { body } from './body.js';
 import { controls } from './controls.js';
 import { clamp, doorCrossed, floorAt, footprints, ladderRide, main, move, poolAt } from './plan.js';
@@ -36,6 +37,8 @@ function selection(camera, groups, items) {
 }
 
 async function visit() {
+  const audio = acoustics();
+  document.addEventListener('visibilitychange', () => audio.suspend(document.hidden));
   const items = [];
   const use = (item) => {
     item.open ??= false;
@@ -54,7 +57,7 @@ async function visit() {
   view.resize(camera);
   window.addEventListener('resize', () => view.resize(camera));
 
-  let player, eyeY, phase, ride, focus, pace, torch = false;
+  let player, eyeY, phase, ride, focus, pace, torch = false, muted = false;
   function reset() {
     player = { ...entrance, y: 0 };
     eyeY = 1.61;
@@ -91,11 +94,12 @@ async function visit() {
     if (key === 'reset') return reset();
     if (key === 'leave') return leave();
     if (key === 'torch') return torch = !torch;
-    if (key === 'mute' || ride) return;
+    if (key === 'mute') return muted = audio.mute();
+    if (ride) return;
     if (focus) { leave(); return true; }
     return engage(select(x, y));
   }
-  const read = controls(canvas, act, look, () => {});
+  const read = controls(canvas, act, look, audio.wake);
   function animate(dt) {
     let changed = false;
     for (const item of items) {
@@ -132,7 +136,8 @@ async function visit() {
     Object.assign(player, q, { y: floorAt(q) });
     return distance;
   }
-  function observe(dt) {
+  let lastRing = -1, wasWet = false;
+  function observe(dt, time) {
     const distance = walk(dt);
     const speed = Math.min(1, distance / Math.max(0.001, dt) / 2.65);
     pace += (speed - pace) * (1 - Math.exp(-dt * 15));
@@ -153,14 +158,20 @@ async function visit() {
     }
     camera.updateMatrixWorld();
     stride(player, player.yaw, phase, pace);
-    return wet;
+    audio.frame({ x: player.x, z: player.z, yaw: player.yaw, wet, distance }, dt);
+    if (wet && (!wasWet || distance > 0 && time - lastRing > 0.44)) {
+      view.ring.set(player.x, player.z, time);
+      lastRing = time;
+      if (!wasWet) audio.play('splash', player.x, player.z);
+    }
+    wasWet = wet;
   }
   let last = performance.now(), target;
   function tick(now) {
     const dt = clamp((now - last) * 0.001, 0, 0.055);
     last = now;
     const changed = animate(dt);
-    observe(dt);
+    observe(dt, now * 0.001);
     for (const root of groups) root.updateMatrixWorld();
     target = select(0, 0);
     canvas.style.cursor = target ? 'pointer' : 'grab';
@@ -168,7 +179,7 @@ async function visit() {
     requestAnimationFrame(tick);
   }
   window.__pool = {
-    state: () => ({ ...player, eye: eyeY, torch, target: target?.id, view: focus?.id,
+    state: () => ({ ...player, eye: eyeY, torch, muted, target: target?.id, view: focus?.id,
       climbing: !!ride, active: items.filter((i) => i.open).map((i) => i.id) }),
   };
   requestAnimationFrame(tick);
