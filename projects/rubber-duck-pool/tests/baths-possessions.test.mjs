@@ -103,3 +103,23 @@ test('opening the backpack exposes the roll inside', () => {
   assert.equal(visibleColor(1, -0.12, 0.59), 0xa49b7e, 'the opened bag reveals the roll');
   assert.equal(visibleColor(1, 0, 0.52), 0x302f29, 'the opened bag reveals its interior');
 });
+
+test('the backpack hides the flask and roll from an adult looking down from the deck until the flap opens', async () => {
+  const { selection } = await import('../src/baths/interaction.js');
+  const { root, actors, byId } = scene();
+  const camera = new T.PerspectiveCamera(64, 1.6, 0.035, 130);
+  const aim = selection(camera, [root], actors);
+  const bag = byId['shelter-backpack'];
+  function gaze(id, x, z, fraction) {
+    bag.animate(fraction);
+    root.updateMatrixWorld(true);
+    camera.position.set(x, 1.61, z);
+    camera.lookAt(byId[id].root.getWorldPosition(new T.Vector3()));
+    camera.updateMatrixWorld();
+    return aim(0, 0)?.id;
+  }
+  for (const [id, x, z] of [['shelter-flask', 9.196, 5.863], ['shelter-roll', 8.991, 6.422]]) {
+    assert.equal(gaze(id, x, z, 0), bag.id, id + ' sticks through the closed flap');
+    assert.equal(gaze(id, x, z, 1), id);
+  }
+});

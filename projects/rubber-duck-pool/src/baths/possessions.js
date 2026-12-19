@@ -122,10 +122,11 @@ function campBackpack(parent, use) {
   ringPoints.push(ringPoints[0]);
   pipe(root, ringPoints, 0.009, 0x4f4c3f, 'cloth', 64);
   orb(root, 0, 0.22, 0.21, 0.24, 0.17, 0.075, 0x676553, 'cloth');
-  orb(root, 0, 0.51, 0, 0.26, 0.012, 0.17, 0x302f29, 'cloth');
-  const roll = group(root, -0.12, 0.545, 0);
+  const lining = group(root);
+  orb(lining, 0, 0.51, 0, 0.26, 0.012, 0.17, 0x302f29, 'cloth');
+  const roll = group(lining, -0.12, 0.545, 0);
   cylinder(roll, 0, 0, 0, 0.055, 0.055, 0.10, 0xa49b7e, 'cloth');
-  const flask = group(root, 0.09, 0.545, 0.02);
+  const flask = group(lining, 0.09, 0.545, 0.02);
   cylinder(flask, 0, 0, 0, 0.042, 0.045, 0.10, 0x64705d, 'metal');
   pipe(root, [[-0.23, 0.42, 0.22], [-0.21, 0.27, 0.29], [-0.19, 0.10, 0.22]], 0.018, 0x4e4c3e, 'cloth');
   pipe(root, [[0.23, 0.42, 0.22], [0.21, 0.27, 0.29], [0.19, 0.10, 0.22]], 0.018, 0x4e4c3e, 'cloth');
@@ -137,7 +138,10 @@ function campBackpack(parent, use) {
   box(lid, 0, -0.17, 0.409, 0.075, 0.12, 0.012, 0x514e3f, 'cloth');
   box(lid, 0, -0.22, 0.419, 0.07, 0.025, 0.012, 0x9c8d69, 'metal');
   pipe(lid, [[-0.14, 0.02, 0.12], [-0.11, 0.08, 0.12], [0.11, 0.08, 0.12], [0.14, 0.02, 0.12]], 0.012, 0x4d4a3e, 'cloth');
-  const animate = (fraction) => { lid.rotation.x = -1.14 * fraction; };
+  const animate = (fraction) => {
+    lid.rotation.x = -1.14 * fraction;
+    lining.position.y = -0.068 * (1 - fraction);
+  };
   use({ id: 'shelter-backpack', root, kind: 'toggle', animate, solid: [0.76, 0.60] });
   use({ id: 'shelter-roll', root: roll, kind: 'inspect', animate: (fraction) => { roll.position.y = 0.545 + 0.12 * fraction; roll.rotation.z = 0.25 * fraction; } });
   use({ id: 'shelter-flask', root: flask, kind: 'inspect', animate: (fraction) => { flask.position.y = 0.545 + 0.12 * fraction; flask.rotation.z = -0.22 * fraction; } });
