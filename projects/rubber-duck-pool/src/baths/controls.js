@@ -22,7 +22,7 @@ export function controls(canvas, act, look, wake) {
   window.addEventListener('keyup', (e) => keys.delete(e.code));
   canvas.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
-    wake();
+    if (e.pointerType === 'mouse') wake();
     if (locked()) return act('use');
     canvas.setPointerCapture(e.pointerId);
     hands.set(e.pointerId, {
@@ -49,6 +49,7 @@ export function controls(canvas, act, look, wake) {
   function release(e) {
     const hand = hands.get(e.pointerId);
     hands.delete(e.pointerId);
+    if (e.type === 'pointerup' && e.pointerType !== 'mouse') wake();
     if (!hand) return;
     if (hand.walk) stick.x = stick.z = 0;
     if (hand.moved || e.type !== 'pointerup') return;

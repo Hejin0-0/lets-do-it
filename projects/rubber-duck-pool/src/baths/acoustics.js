@@ -196,9 +196,13 @@ export function acoustics() {
   };
   const resume = () => ctx.resume().then(flush, warn);
   const build = () => {
-    const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
-    if (!AC) return false;
-    ctx = new AC();
+    if (!globalThis.AudioContext) return;
+    try {
+      ctx = new AudioContext();
+    } catch (error) {
+      warn(error);
+      return;
+    }
     master = ctx.createGain();
     master.gain.value = 0;
     master.connect(ctx.destination);
@@ -247,13 +251,13 @@ export function acoustics() {
         })
         .catch(warn);
     }
-    return true;
   };
   return {
     wake() {
-      const fresh = !ctx;
+      const fresh = !woken;
       woken = true;
-      if ((fresh && !build()) || hidden || muted) return;
+      if (fresh) build();
+      if (!ctx || hidden || muted) return;
       if (ctx.state !== 'running') {
         resume();
         fade(MASTER, 0.08);
@@ -310,7 +314,7 @@ export function acoustics() {
       if (!woken || !ctx) return;
       if (hidden) {
         silence(0.015);
-        if (ctx.state === 'running') ctx.suspend().catch(warn);
+        ctx.suspend().catch(warn);
       } else if (!muted) {
         lastStepT = ctx.currentTime;
         mixRoom(ctx.currentTime, true);
