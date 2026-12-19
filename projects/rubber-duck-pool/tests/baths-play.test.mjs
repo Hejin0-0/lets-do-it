@@ -113,3 +113,20 @@ test('a seated rider sees over the outer lip of the spiral without a snap turn',
     assert.ok(seat?.distance > 0.83 && seat.distance < 1.02, 'eye level against the sidewall at ' + seat?.distance);
   }
 });
+
+test('examining the flume from the water keeps the part under the gaze in view at normal perspective', async () => {
+  const { PerspectiveCamera } = await import('three');
+  const { trip, frame } = await import('../src/baths/interaction.js');
+  const flume = build().find((o) => o.kind === 'slide');
+  const from = { x: 6, y: -1.37, z: -52 };
+  assert.equal(trip(flume, from), undefined);
+  const eye = new PerspectiveCamera(64, 1.6, 0.035, 130);
+  eye.position.set(from.x, from.y + 1.61, from.z);
+  const lip = flume.ride(0.86);
+  eye.lookAt(lip);
+  frame(eye, flume);
+  eye.updateMatrixWorld();
+  const aim = lip.project(eye);
+  assert.ok(eye.fov > 20 && eye.fov <= 64, 'inspection widened to ' + eye.fov);
+  assert.ok(Math.hypot(aim.x, aim.y) < 0.15, 'the slide lip left the centre of the picture');
+});

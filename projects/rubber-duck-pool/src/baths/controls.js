@@ -36,10 +36,11 @@ export function controls(canvas, act, look, wake) {
     if (!hand) return;
     const dx = e.clientX - hand.x, dy = e.clientY - hand.y;
     hand.moved ||= Math.hypot(dx, dy) > 5;
+    if (!hand.moved) return;
     if (hand.walk) {
       stick.x = dx / 53;
       stick.z = dy / 53;
-    } else if (hand.moved) {
+    } else {
       const speed = e.pointerType === 'touch' ? 0.0056 : 0.003;
       look((dx - hand.dx) * speed, (dy - hand.dy) * speed);
     }

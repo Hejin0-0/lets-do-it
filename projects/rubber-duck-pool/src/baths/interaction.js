@@ -104,8 +104,13 @@ export function frame(camera, item, card) {
       at.copy(root.localToWorld(new T.Vector3(offset, 0, 0.08)));
       size.x = 1.24;
     }
-  } else camera.lookAt(at);
+  }
   const half = 0.56 * Math.max(size.y, size.x / camera.aspect, size.z / camera.aspect);
-  camera.fov = clamp(Math.atan2(half, camera.position.distanceTo(at)) * 360 / Math.PI, 8, 145);
+  const fit = Math.atan2(half, camera.position.distanceTo(at)) * 360 / Math.PI;
+  if (item.kind === 'read') camera.fov = clamp(fit, 8, 145);
+  else {
+    if (fit < 54) camera.lookAt(at);
+    camera.fov = clamp(fit, 8, 54);
+  }
   camera.updateProjectionMatrix();
 }

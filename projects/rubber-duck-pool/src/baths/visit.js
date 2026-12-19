@@ -40,7 +40,7 @@ async function visit() {
   window.addEventListener('resize', () => view.resize(camera));
 
   let player, eyeY, phase, ride, perch, focus, pace, torch = false, muted = false;
-  let card;
+  let card, driftX, driftY;
   function reset() {
     if (focus) focus.open = false;
     card = undefined;
@@ -67,7 +67,12 @@ async function visit() {
   }
   function look(dx, dy) {
     if (ride || !(dx || dy)) return;
-    if (focus && focus.kind !== 'rest') leave();
+    if (focus && focus.kind !== 'rest') {
+      driftX += dx;
+      driftY += dy;
+      if (Math.hypot(driftX, driftY) < 0.016) return;
+      leave();
+    }
     player.yaw -= dx;
     player.pitch = clamp(player.pitch - dy, -1.566, 1.54);
   }
@@ -81,6 +86,7 @@ async function visit() {
     if (path) {
       ride = { elapsed: 0, ...path };
     } else if (['read', 'inspect', 'rest', 'slide'].includes(item.kind) || item.climb) {
+      driftX = driftY = 0;
       focus = item;
       if (item.id === 'guide' && camera.aspect < 1) card = 2;
       item.open = true;
