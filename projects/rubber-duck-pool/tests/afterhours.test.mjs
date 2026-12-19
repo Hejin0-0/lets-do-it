@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { move, floorAt } from '../src/afterhours/walk.js';
+import { Group } from 'three';
+import { infirmary } from '../src/baths/possessions.js';
+import { move, floorAt, footprints } from '../src/baths/plan.js';
 
 test('the shallow steps lead down to standing water and back to the deck', () => {
   let p = { x: 0, z: 13 };
@@ -35,11 +37,11 @@ test('the starting platforms and ladder rails have a solid footprint', () => {
   assert.ok(approach(-4.6, -6.6, -0.09, 0).x > -5.75);
 });
 
-function walkTo(p, axis, end) {
+function walkTo(p, axis, end, solids) {
   const sign = Math.sign(end - p[axis]);
   while ((end - p[axis]) * sign > 0.05) {
     const step = sign * 0.1;
-    const q = move(p, axis === 'x' ? step : 0, axis === 'z' ? step : 0);
+    const q = move(p, axis === 'x' ? step : 0, axis === 'z' ? step : 0, solids);
     if (q[axis] === p[axis]) break;
     p = q;
   }
@@ -67,13 +69,16 @@ test('a continuous round trip leads through the clinic and around both filled po
 });
 
 test('passage walls, furniture and pools keep walkers on the deck', () => {
+  const actors = [];
+  infirmary(new Group(), (actor) => actors.push(actor));
+  const solids = footprints(actors);
   for (const [z, edge] of [
     [-17, 1.4],
     [-25, 1.65],
     [-31, 1.4],
     [-65, 1.4],
   ]) {
-    const { x } = walkTo({ x: 0, z }, 'x', 6);
+    const { x } = walkTo({ x: 0, z }, 'x', 6, solids);
     assert.ok(x > 0.8 && x < edge, 'wall at ' + z + ' stopped at ' + x);
   }
   for (const [z, edge] of [
@@ -87,7 +92,7 @@ test('passage walls, furniture and pools keep walkers on the deck', () => {
 });
 
 test('only walking into the labelled doors leaves the building, left for island, right for Sanctuary', async () => {
-  const { doorCrossed } = await import('../src/afterhours/walk.js');
+  const { doorCrossed } = await import('../src/baths/plan.js');
   for (const [x, destination] of [
     [3.4, './index.html'],
     [-3.4, './sanctuary.html'],
@@ -105,4 +110,60 @@ test('a walker can pass behind the slide and cannot walk through its ladder or t
   assert.ok(walkTo({ x: 9, z: -45 }, 'z', -52).z > -50);
   assert.ok(walkTo({ x: -8, z: -42 }, 'x', -6).x < -7);
   assert.ok(walkTo({ x: 5, z: -75 }, 'x', 4).x > 4.5);
+});
+
+test('momentum can never send a visitor through the deep lip or a corridor wall', () => {
+  const lip = move({ x: 7.1, z: -3 }, -3, 0);
+  assert.ok(lip.x >= 6 && lip.x < 6.5, 'stopped at ' + lip.x);
+  const hall = move({ x: 0, z: -17 }, 3, 0);
+  assert.ok(hall.x > 0.95 && hall.x < 1.4, 'stopped at ' + hall.x);
+});
+
+test('a ladder takes the visitor over the rail to the basin and back to the deck', async () => {
+  const { ladderRide } = await import('../src/baths/plan.js');
+  const visitor = { x: 6.9, z: -6.6 };
+  const foot = ladderRide(visitor, 1, -6.6, 1);
+  assert.ok(foot.x < 5.6 && foot.y < -2.1);
+  assert.equal(foot.y, floorAt(foot));
+  assert.ok(ladderRide(visitor, 1, -6.6, 0.25).y > 0);
+  const top = ladderRide(foot, 1, -6.6, 1);
+  assert.ok(top.x > 6.5);
+  assert.equal(top.y, 0);
+  assert.ok(move(top, 0, -0.5).z < -7);
+});
+
+test('a visitor in a filled pool can swim to the ladder without crossing its walls', () => {
+  const wet = move({ x: -5, z: -42 }, -3, 0);
+  assert.ok(wet.x < -6 && wet.x > -6.5, 'swam to ' + wet.x);
+  const along = move(wet, 0, -3);
+  assert.ok(along.z <= -44.9);
+});
+
+test('the visible basin floor meets the feet across both flats, every step and the slope', async () => {
+  const { Raycaster, Vector3 } = await import('three');
+  const { vessel } = await import('../src/baths/masonry.js');
+  const { hall, main } = await import('../src/baths/plan.js');
+  const room = new Group();
+  vessel(room, () => {}, hall, main);
+  room.updateMatrixWorld(true);
+  for (const z of [-10, -6.51, -6.49, -5, -1, 0.2, 3.9, 4.1, 8.7, 8.95, 9.32, 9.7, 10.15, 10.5, 10.87]) {
+    const ray = new Raycaster(new Vector3(0, 0.5, z), new Vector3(0, -1, 0));
+    const surface = ray.intersectObject(room)[0].point.y;
+    const foot = floorAt({ x: 0, z });
+    assert.ok(Math.abs(surface - foot) < 0.011, 'at z=' + z + ' visible ' + surface + ' vs feet ' + foot);
+  }
+});
+
+test('the deck continues beneath the recessed bays so daylight cannot leak through the floor', async () => {
+  const { Raycaster, Vector3 } = await import('three');
+  const { vessel, colonnade } = await import('../src/baths/masonry.js');
+  const { hall, main } = await import('../src/baths/plan.js');
+  const room = new Group();
+  vessel(room, () => {}, hall, main);
+  colonnade(room, hall, 1, 6, false);
+  room.updateMatrixWorld(true);
+  for (const z of [-12.5, -2.5, 12.5]) {
+    const ray = new Raycaster(new Vector3(10.1, 0.5, z), new Vector3(0, -1, 0));
+    assert.ok(Math.abs(ray.intersectObject(room)[0]?.point.y) < 0.01, 'light leak at ' + z);
+  }
 });

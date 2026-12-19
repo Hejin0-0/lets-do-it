@@ -1,0 +1,141 @@
+import * as T from 'three';
+import { defines, pack, worldVertex } from './batch.js';
+import { daylight, quad } from './transport.js';
+import { surfaceFragment, skyFragment } from './finish.js';
+import { atmosphere, lens } from './camera.js';
+import { bath, main, playPool } from './plan.js';
+
+async function surfaces() {
+  const load = new T.TextureLoader();
+  const files = { yard: 'courtyard', tags: 'graffiti', dolphins: 'dolphins', rose: 'clerestory', lime: 'limewash', dirt: 'spall' };
+  const textures = {};
+  await Promise.all(Object.entries(files).map(async ([key, name]) => {
+    const tex = await load.loadAsync(import.meta.env.BASE_URL + 'baths/' + name + '.webp');
+    tex.wrapS = tex.wrapT = T.MirroredRepeatWrapping;
+    if (key !== 'dirt' && key !== 'lime') tex.colorSpace = T.SRGBColorSpace;
+    tex.anisotropy = 4;
+    textures[key] = { value: tex };
+  }));
+  return textures;
+}
+
+function drawables(sections, uniforms) {
+  const solid = new T.Scene();
+  const glass = new T.Scene();
+  const mat = new T.ShaderMaterial({ vertexShader: worldVertex, fragmentShader: surfaceFragment,
+    defines, side: T.DoubleSide, uniforms });
+  const clear = new T.ShaderMaterial({ vertexShader: worldVertex, fragmentShader: surfaceFragment,
+    defines, side: T.DoubleSide, uniforms, transparent: true, depthWrite: false, forceSinglePass: true });
+  for (const s of sections) {
+    const fixed = new T.Mesh(s.solid, mat);
+    fixed.frustumCulled = false;
+    solid.add(fixed);
+    if (s.glass) {
+      const panes = new T.Mesh(s.glass, clear);
+      panes.frustumCulled = false;
+      glass.add(panes);
+    }
+  }
+  const sky = new T.Scene();
+  const dome = new T.Mesh(new T.SphereGeometry(1, 24, 16), new T.ShaderMaterial({
+    uniforms, side: T.BackSide, depthWrite: false, depthTest: false,
+    vertexShader: 'varying vec3 direction;void main(){direction=position;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);}',
+    fragmentShader: skyFragment,
+  }));
+  dome.frustumCulled = false;
+  sky.add(dome);
+  return { solid, glass, sky };
+}
+
+function capture(device, scenes, eye, target) {
+  device.setRenderTarget(target);
+  device.render(scenes.sky, eye);
+  device.autoClear = false;
+  device.render(scenes.solid, eye);
+  device.render(scenes.glass, eye);
+  device.autoClear = true;
+}
+
+function mirrorEye(camera, mirrored, height) {
+  mirrored.copy(camera);
+  mirrored.position.y = 2 * height - camera.position.y;
+  const forward = camera.getWorldDirection(new T.Vector3());
+  forward.y *= -1;
+  mirrored.up.set(0, 1, 0).applyQuaternion(camera.quaternion);
+  mirrored.up.y *= -1;
+  mirrored.lookAt(forward.add(mirrored.position));
+  mirrored.updateMatrixWorld();
+}
+
+export async function renderer(canvas, groups, items) {
+  const device = new T.WebGLRenderer({ canvas, powerPreference: 'high-performance', alpha: false });
+  const hdr = device.extensions.has('EXT_color_buffer_float');
+  const type = hdr ? T.HalfFloatType : T.UnsignedByteType;
+  const assets = surfaces();
+  const { sections, transforms, paper } = pack(groups, items);
+  const uniforms = {
+    ...await assets, transforms: { value: transforms.map }, paper: { value: paper },
+    lamp: { value: new T.Vector4(0, 0, 0, 0) }, target: { value: 0 }, torch: { value: 0 },
+    look: { value: new T.Vector3() }, time: { value: 0 }, clipY: { value: -10 },
+  };
+  const scenes = drawables(sections, uniforms);
+  const sun = daylight(device, scenes.solid, uniforms, type);
+  Object.assign(uniforms, sun.u);
+  const picture = new T.WebGLRenderTarget(1, 1, {
+    type, depthTexture: new T.DepthTexture(1, 1), generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter,
+  });
+  const reflection = new T.WebGLRenderTarget(1, 1, { type });
+  const vapor = new T.WebGLRenderTarget(1, 1, { type, depthBuffer: false });
+  const mirrored = new T.PerspectiveCamera();
+  const post = {
+    ...sun.u, picture: { value: picture.texture }, reflection: { value: reflection.texture },
+    vapor: { value: vapor.texture }, sceneDepth: { value: picture.depthTexture }, dirt: uniforms.dirt,
+    eye: { value: new T.Vector3() }, time: uniforms.time, ring: { value: new T.Vector3(0, 0, -20) },
+    pool: { value: new T.Vector4() }, exposureScale: { value: 1 }, frame: { value: new T.Vector2() },
+    worldFromClip: { value: new T.Matrix4() }, mirrorVP: { value: new T.Matrix4() },
+  };
+  const mist = quad(atmosphere, post), finish = quad(lens, post);
+  function resize(camera) {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    const density = Math.min(devicePixelRatio, 1.65, Math.sqrt(2050000 / (w * h)));
+    const width = Math.round(w * density), height = Math.round(h * density);
+    device.setSize(width, height, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    picture.setSize(width, height);
+    reflection.setSize(Math.ceil(width * 0.58), Math.ceil(height * 0.58));
+    vapor.setSize(Math.ceil(width / 2), Math.ceil(height / 2));
+    post.frame.value.set(width, height);
+  }
+  const light = items.find((a) => a.id === 'shelter-lantern')?.root.getObjectByProperty('isPointLight', true);
+  function updateLight() {
+    if (light) {
+      uniforms.lamp.value.setFromMatrixPosition(light.matrixWorld);
+      uniforms.lamp.value.w = light.intensity;
+    }
+  }
+  function draw(camera, time, target, torch, changed) {
+    camera.updateMatrixWorld();
+    const z = camera.position.z;
+    const pool = z < -65 ? bath : z < -25 ? playPool : main;
+    post.pool.value.set(pool.half, pool.end, pool.start, pool.level);
+    post.eye.value.copy(camera.position);
+    post.worldFromClip.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
+    camera.getWorldDirection(uniforms.look.value);
+    uniforms.time.value = time;
+    uniforms.target.value = target;
+    uniforms.torch.value = Number(torch);
+    transforms.update();
+    updateLight();
+    sun.update(z, changed);
+    mirrorEye(camera, mirrored, pool.level);
+    post.mirrorVP.value.multiplyMatrices(mirrored.projectionMatrix, mirrored.matrixWorldInverse);
+    uniforms.clipY.value = pool.level - 0.005;
+    capture(device, scenes, mirrored, reflection);
+    uniforms.clipY.value = -10;
+    capture(device, scenes, camera, picture);
+    mist(device, vapor);
+    finish(device, null);
+  }
+  return { draw, resize, ring: post.ring.value };
+}
