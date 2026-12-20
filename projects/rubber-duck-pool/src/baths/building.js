@@ -35,9 +35,8 @@ function clock(parent, use) {
   use({ root: guide, id: 'guide', kind: 'read' });
 }
 
-export function wall(parent, room, z, openings) {
+export function wall(parent, room, z, openings, lintel = 2.92) {
   const face = group(parent, 0, 0, z, z === room.end ? 0 : Math.PI);
-  const lintel = 2.92;
   const segment = (from, to) => {
     const x = (from + to) / 2;
     box(face, x, lintel / 2, 0, to - from, lintel, 0.36, cream, 'plaster');

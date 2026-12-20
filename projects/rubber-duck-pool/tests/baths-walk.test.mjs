@@ -213,7 +213,7 @@ test('pushing the first-aid trolley clears floor space at the handles and stops 
   const begin = cart.root.getWorldPosition(new Vector3());
   const stop = (side) => {
     const solids = footprints(objects);
-    let p = { x: begin.x, z: begin.z + side * 1.32 };
+    let p = { x: begin.x + 0.285, z: begin.z + side * 1.32 };
     for (let i = 0; i < 100; i++) p = move(p, 0, -side * 0.01, solids);
     return p.z;
   };
@@ -227,7 +227,7 @@ test('pushing the first-aid trolley clears floor space at the handles and stops 
 test('a trolley moved onto the visitor can be backed away from without walking through it', async () => {
   const { objects } = await baths();
   const cart = objects.find(({ id }) => id === 'infirmary-cart');
-  const feet = { x: cart.root.position.x, z: cart.root.position.z + 0.85 };
+  const feet = { x: cart.root.position.x + 0.285, z: cart.root.position.z + 0.61 };
   cart.animate(1);
   const solids = footprints(objects);
   assert.ok(move(feet, 0, 0.6, solids).z > feet.z + 0.56, 'trapped against a moved object');
@@ -243,7 +243,7 @@ test('each overhead sign and pool depth plate can be read at close range', async
   const plates = [];
   scene.traverse((node) => {
     const label = node.userData.image?.text;
-    if (!label || node.position.y < 3 && !label.endsWith(' m')) return;
+    if (!label || (node.position.y < 3 && !label.endsWith(' m') && !['POOL', 'RECEPTION'].includes(label))) return;
     plates.push(node);
   });
   assert.ok(plates.length >= 10);
@@ -364,7 +364,7 @@ test('the corridor light can only be reached through an unobstructed doorway', a
   const select = selection(camera, [scene], objects);
   function aim(x) {
     camera.position.set(x, 1.61, -14.5);
-    camera.lookAt(0, 2.67, -19.35);
+    camera.lookAt(0.822, 2.67, -19.35);
     camera.updateMatrixWorld();
     return select(0, 0);
   }
@@ -457,4 +457,20 @@ test('each island route has an opening leaf, a continuous floor, a ceiling and a
     assert.ok(end && end.point.z > 22 && end.object.material.name === 'cloth', 'not a walkable curtained exit');
     for (const door of doors) door.animate(0);
   }
+});
+
+test('the reception and pool signs mark two successive doorways, with solid jambs beside the narrow opening', async () => {
+  const { scene, objects } = await baths();
+  const signs = [];
+  scene.traverse(node => {
+    if (['RECEPTION', 'POOL'].includes(node.userData.image?.text)) signs.push(node.getWorldPosition(new Vector3()));
+  });
+  assert.equal(signs.length, 2);
+  signs.sort((a, b) => a.z - b.z);
+  assert.ok(signs[0].z < -20 && signs[1].z > -16.5);
+  const jamb = new Raycaster(new Vector3(1.04, 1.6, -21), new Vector3(0, 0, 1), 0, 1.2);
+  assert.ok(jamb.intersectObject(scene).length > 0);
+  const obstacles = footprints(objects);
+  assert.ok(move({x: 1.04, z: -21}, 0, 2, obstacles).z < -20);
+  assert.ok(move({x: 0.54, z: -21}, 0, 2, obstacles).z > -19.1);
 });

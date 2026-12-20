@@ -74,7 +74,7 @@ test('passage walls, furniture and pools keep walkers on the deck', () => {
   const solids = footprints(actors);
   for (const [z, edge] of [
     [-17, 1.4],
-    [-25, 1.65],
+    [-27.71, 1.65],
     [-31, 1.4],
     [-65, 1.4],
   ]) {

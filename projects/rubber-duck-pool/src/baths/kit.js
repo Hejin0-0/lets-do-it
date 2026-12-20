@@ -79,3 +79,21 @@ export function rng(seed) {
     return seed / 4294967296;
   };
 }
+
+export function patch(parent, columns, rows, color, position, skin = 'cloth') {
+  const vertices = [], triangles = [];
+  for (let j = 0; j <= rows; j++) {
+    for (let i = 0; i <= columns; i++) {
+      vertices.push(...position(i / columns, j / rows));
+      if (i < columns && j < rows) {
+        const a = j * (columns + 1) + i;
+        triangles.push(a, a + columns + 1, a + 1, a + 1, a + columns + 1, a + columns + 2);
+      }
+    }
+  }
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
+  geometry.setIndex(triangles);
+  geometry.computeVertexNormals();
+  return piece(parent, geometry, color, skin);
+}

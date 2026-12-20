@@ -2,7 +2,7 @@ import { wardFloor } from './remains.js';
 import { play } from './play.js';
 import * as T from 'three';
 import { box, group, panel, pipe, placard, rod } from './kit.js';
-import { clinic, lido, hall, passage, playPool, spa } from './plan.js';
+import { clinic, lido, hall, passage, playPool, reception, spa } from './plan.js';
 import { door, flags, wall } from './building.js';
 import { colonnade, vessel } from './masonry.js';
 import { infirmary } from './possessions.js';
@@ -41,7 +41,8 @@ function passageway(parent, use, near, far) {
   }
   for (const z of [-length * 0.37, 0, length * 0.37]) {
     box(shell, 0, 2.83, z, width, 0.32, 0.19, 0x45514a, 'iron');
-    fixture(parent, use, 0, 2.63, shell.position.z + z, 0.81, 0.67);
+    const x = near === hall ? 0.822 : 0;
+    fixture(parent, use, x, 2.63, shell.position.z + z, 0.81, 0.67);
     box(shell, 0, 0.004, z, width, 0.016, 0.12, 0x6a6759, 'grate');
   }
 }
@@ -80,7 +81,11 @@ function firstAid(parent, use) {
   box(chart, 0, 0, 0, 0.87, 1.27, 0.08, wood, 'wood');
   panel(chart, 0, 0, 0.042, 0.79, 1.19, 'vision');
   use({ id: 'eye-chart', root: chart, kind: 'read' });
-  threshold(parent, use, clinic, start, 'MAIN POOL');
+  const front = wall(parent, clinic, start, [[0, reception]], 2.56);
+  placard(front, use, 'passage-sign-' + start, 0, 2.954, 0.31, 1.38, 0.393, 'RECEPTION', 0x143449, 0xddcda5);
+  const lintel = group(parent, 0, 0, hall.end - 1.02, Math.PI);
+  box(lintel, 0, 2.717, 0, 2.8, 0.584, 0.18, 0x9b9686, 'plaster');
+  placard(lintel, use, 'pool-sign', 0, 2.62, 0.112, 1.03, 0.308, 'POOL', 0x173743, 0xdccfa4);
   threshold(parent, use, clinic, end, 'LIDO', 'FIRST AID');
   infirmary(parent, use);
   wardFloor(parent, use);

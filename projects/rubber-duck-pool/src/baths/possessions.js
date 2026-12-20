@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { box, group, orb, piece, pipe, print, rod } from './kit.js';
+import { box, group, orb, patch, piece, pipe, print, rod } from './kit.js';
 
 const IRON = 0x64584d;
 const RUST = 0x76523e;
@@ -14,29 +14,13 @@ function cylinder(parent, x, y, z, top, bottom, height, color, skin = 'paint', s
 }
 
 function sheet(parent, width, depth, color, phase = 0, fold = 0.018) {
-  const columns = 24;
-  const rows = 32;
-  const vertices = [];
-  const triangles = [];
-  for (let j = 0; j <= rows; j++) {
-    for (let i = 0; i <= columns; i++) {
-      const u = i / columns - 0.5;
-      const v = j / rows - 0.5;
-      const edge = Math.max(0, Math.abs(u) - 0.39) * 0.28 + Math.max(0, Math.abs(v) - 0.44) * 0.24;
-      const wrinkles = Math.sin(u * 21 + v * 7 + phase) * Math.sin(v * 8 + phase) * fold
-        + Math.sin(v * 26 - u * 5 + phase) * fold * 0.37;
-      vertices.push(u * width, wrinkles - edge, v * depth);
-      if (i < columns && j < rows) {
-        const a = j * (columns + 1) + i;
-        triangles.push(a, a + columns + 1, a + 1, a + 1, a + columns + 1, a + columns + 2);
-      }
-    }
-  }
-  const geometry = new T.BufferGeometry();
-  geometry.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
-  geometry.setIndex(triangles);
-  geometry.computeVertexNormals();
-  return piece(parent, geometry, color, 'cloth');
+  return patch(parent, 24, 32, color, (a, b) => {
+    const u = a - 0.5, v = b - 0.5;
+    const edge = Math.max(0, Math.abs(u) - 0.39) * 0.28 + Math.max(0, Math.abs(v) - 0.44) * 0.24;
+    const wrinkles = Math.sin(u * 21 + v * 7 + phase) * Math.sin(v * 8 + phase) * fold
+      + Math.sin(v * 26 - u * 5 + phase) * fold * 0.37;
+    return [u * width, wrinkles - edge, v * depth];
+  });
 }
 
 function cross(parent, x, y, z, size) {
@@ -231,262 +215,235 @@ export function shelter(parent, use) {
   campNotebook(parent, use);
 }
 
-function cupboardDoor(root, side) {
+const china = 0xe3dfc9;
+const jade = 0x70a69a;
+const wool = 0x908472;
+const ink = 0x303432;
+const tau = 2 * Math.PI;
+
+function medicineJar(parent, x, y, z, color, size = 1) {
+  const jar = group(parent, x, y, z);
+  jar.scale.setScalar(size);
+  cylinder(jar, 0, 0.078, 0, 0.049, 0.05, 0.156, color, 'enamel');
+  cylinder(jar, 0, 0.171, 0, 0.024, 0.049, 0.03, color, 'enamel');
+  cylinder(jar, 0, 0.2, 0, 0.025, 0.024, 0.038, 0xac8e61, 'wood');
+  cylinder(jar, 0, 0.086, 0, 0.0505, 0.051, 0.07, PAPER, 'paper');
+  cross(jar, 0, 0.088, 0.05, 0.045);
+}
+
+function cabinetLeaf(root, side) {
   const hinge = group(root, side * 0.57, 0, 0.225);
-  const center = -side * 0.285;
-  box(hinge, center, 1.06, 0, 0.54, 1.18, 0.012, 0xa5c4c1, 'glass');
-  for (const dx of [-0.27, 0.27]) {
-    box(hinge, center + dx, 1.06, 0.012, 0.032, 1.22, 0.035, ENAMEL, 'enamel');
+  const c = -side * 0.285;
+  box(hinge, c, 1.254, 0, 0.532, 1.266, 0.008, 0x87a2a1, 'glass');
+  for (const x of [c - 0.262, c + 0.262]) {
+    box(hinge, x, 1.25, 0.01, 0.048, 1.32, 0.04, jade, 'enamel');
   }
-  for (const y of [0.46, 1.06, 1.66]) {
-    box(hinge, center, y, 0.012, 0.55, 0.035, 0.035, ENAMEL, 'enamel');
+  for (const y of [0.602, 1.895]) box(hinge, c, y, 0.012, 0.55, 0.052, 0.04, jade, 'enamel');
+  const h = c - side * 0.16;
+  pipe(hinge, [[h, 1.03, 0.018], [h, 1.05, 0.08], [h, 1.21, 0.08], [h, 1.23, 0.018]], 0.014, IRON, 'metal', 9);
+  for (const [x, y] of [[0.22, 1.89], [-0.1, 1.89], [-0.24, 1.25], [0.24, 1.33], [0.14, 0.62]]) {
+    const mid = [c + x * 0.52 - 0.068, 0.61 * y + 0.59, 0.008];
+    rod(hinge, [c - 0.046, 1.41, 0.008], mid, 0.0015, ink, 'metal', 4);
+    rod(hinge, mid, [c + x, y, 0.008], 0.0011, ink, 'metal', 4);
   }
-  box(hinge, center - side * 0.19, 0.96, 0.042, 0.025, 0.10, 0.025, IRON, 'metal');
   return hinge;
 }
 
 function medicineCupboard(parent, use) {
-  const root = group(parent, 4.52, 0, -24.20, -Math.PI / 2);
-  cabinetBody(root, 1.18, 1.79, 0.43, ENAMEL);
-  const left = cupboardDoor(root, -1);
-  const right = cupboardDoor(root, 1);
-  box(root, 0, 1.72, 0.218, 1.16, 0.14, 0.025, ENAMEL, 'enamel');
-  print(root, 0, 1.72, 0.236, 0.58, 0.09, 'FIRST AID', 0xbec4b5, 0x6c3833);
-  cross(root, -0.43, 1.72, 0.237, 0.08);
-  const animate = (fraction) => {
-    left.rotation.y = -1.10 * fraction;
-    right.rotation.y = 1.10 * fraction;
+  const root = group(parent, 3.15, 0, -21.028, -2.06);
+  cabinetBody(root, 1.18, 2.1, 0.43, jade);
+  const left = cabinetLeaf(root, -1), right = cabinetLeaf(root, 1);
+  box(root, 0, 0.326, 0.219, 1.16, 0.5, 0.039, 0x758d77, 'enamel');
+  box(root, 0, 1.995, 0.213, 1.16, 0.15, 0.035, jade, 'enamel');
+  print(root, 0, 1.995, 0.236, 0.78, 0.117, 'DISPENSARY', 0xbec4b5, 0x384541);
+  cross(root, 0, 0.31, 0.246, 0.198);
+  for (const [y, jars] of [[0.7685, 3], [1.4405, 4]]) {
+    for (let i = 0; i < jars; i++) {
+      medicineJar(root, 0.04 + i * 0.14, y, i % 2 ? 0.02 : -0.04, i % 2 ? 0x254446 : 0x60381c, 1 + 0.16 * (i % 3));
+    }
+    for (let i = 0; i < 3; i++) {
+      const carton = group(root, -0.29, y + 0.06 + i * 0.121, 0, 0.077 * i);
+      box(carton, 0, 0, 0, 0.29, 0.12, 0.21, PAPER, 'paper');
+      print(carton, 0, 0, 0.109, 0.2, 0.064, i === 0 ? 'GAUZE' : 'COTTON', 0xd7cdb5, 0x364a45);
+    }
+  }
+  use({ id: 'infirmary-cupboard', root, open: true, kind: 'toggle', solid: [1.08, 1.35], animate(t) {
+    left.rotation.y = -0.72 * t;
+    right.rotation.y = 1.44 * t;
+  } });
+}
+
+function knitCoat(parent) {
+  const root = group(parent, 1.74, 0, -20.45, Math.PI);
+  box(root, 0, 2.07, -0.207, 1.08, 0.11, 0.052, 0x704936, 'wood');
+  for (const x of [-0.38, 0, 0.38]) {
+    pipe(root, [[x, 2.09, -0.212], [x, 2.04, -0.14], [x, 2.05, -0.08], [x, 2.12, -0.078]], 0.013, IRON, 'iron', 7);
+  }
+  pipe(root, [[-0.053, 2.051, -0.101], [0, 2.118, -0.1], [0.05, 2.06, -0.09], [0, 1.92, -0.028]], 0.005, RUST, 'iron', 10);
+  patch(root, 64, 32, wool, (u, v) => {
+    const a = u * tau, x = Math.cos(a), z = Math.sin(a);
+    const tuck = 0.017 * Math.sin(11 * a + 1.9 * v) + 0.008 * Math.cos(23 * a - v);
+    const taper = 1 - 0.55 * v ** 12;
+    return [x * (0.302 + 0.038 * (1 - v) + tuck) * taper,
+      0.684 + 1.254 * v - 0.072 * x * x * v ** 9 + (0.024 * x + tuck) * (1 - v),
+      z * (0.134 + tuck) * taper];
+  });
+  for (const s of [-1, 1]) {
+    patch(root, 28, 22, wool, (u, v) => {
+      const a = u * tau;
+      const fold = 0.078 + 0.036 * v + 0.007 * Math.sin(5 * a + 13 * v) - 0.02 * Math.sin(17 * v) ** 8;
+      return [s * (0.326 + 0.064 * Math.sin(v * Math.PI) - 0.108 * v ** 5) + fold * Math.cos(a),
+        0.965 + 0.89 * v - 0.04 * Math.cos(a) * s * v ** 5, 0.042 + fold * Math.sin(a) - 0.061 * v];
+    });
+    pipe(root, [[s * 0.015, 1.44, 0.134], [s * 0.115, 1.69, 0.139],
+      [s * 0.165, 1.856, 0.096], [s * 0.096, 1.926, 0]], 0.049, 0xa29980, 'cloth');
+    box(root, s * 0.198, 1.019, 0.106, 0.144, 0.172, 0.024, 0x887e6a, 'cloth').rotation.y = s * 0.27;
+    rod(root, [s * 0.131, 1.104, 0.14], [s * 0.27, 1.094, 0.102], 0.008, wool, 'cloth');
+  }
+  for (let i = 0; i < 5; i++) rod(root, [0, 0.81 + i * 0.143, 0.124], [0, 0.81 + i * 0.143, 0.166], 0.015, 0x48352b, 'wood');
+  box(root, -0.173, 1.55, 0.121, 0.1, 0.094, 0.018, PAPER, 'cloth');
+  cross(root, -0.173, 1.55, 0.135, 0.076);
+}
+
+
+function caster(parent, x, z, r) {
+  const pivot = group(parent, x, r, z);
+  rod(pivot, [-0.018, 0, 0], [0.018, 0, 0], r, ink, 'rubber', 18);
+  rod(pivot, [-0.021, 0, 0], [0.021, 0, 0], r * 0.61, 0xaca796, 'metal');
+  rod(parent, [x, 2 * r, z], [x, 2 * r + 0.066, z], 0.024, RUST, 'iron');
+  return pivot;
+}
+
+function privacyPanel(part, phase) {
+  const w = 0.694;
+  pipe(part, [[0, 0.074, 0], [0, 1.52, 0], [0.009, 1.676, 0], [0.075, 1.711, 0],
+    [w - 0.075, 1.711, 0], [w - 0.009, 1.676, 0], [w, 1.52, 0], [w, 0.074, 0]],
+    0.017, china, 'iron', 38);
+  rod(part, [0, 0.182, 0], [w, 0.182, 0], 0.012, 0x9ca997, 'iron');
+  for (let i = 0; i < 9; i++) {
+    const ring = piece(part, new T.TorusGeometry(0.04, 0.0035, 6, 16), RUST, 'iron');
+    ring.position.set(0.048 + i * 0.074, 1.691, 0);
+    ring.rotation.y = Math.PI / 2;
+  }
+  const hem = (u) => 0.209 + 0.035 * Math.sin(9 * u + phase) + 0.022 * Math.sin(53 * u)
+    + 0.121 * Math.pow(Math.abs(Math.sin(4 * u + phase)), 46) + 0.008 * Math.sin(u * 383);
+  const fold = (u, v) => {
+    const f = tau * u * 8 + Math.sin(v * 9 + u * 11 + phase) * (1 - v);
+    return [0.033 + u * (w - 0.066) + 0.013 * Math.cos(9 * v) * (1 - v),
+      1.665 * v + hem(u) * (1 - v) - 0.025 * v ** 9 * Math.sin(u * 8 * Math.PI) ** 2,
+      0.037 * Math.cos(f) + 0.009 * Math.sin(f * 2) + 0.016 * Math.sin(12 * u + 7 * v)];
   };
-  use({ id: 'infirmary-cupboard', root, kind: 'toggle', animate, solid: [0.53, 1.20] });
-  medicine(root, use);
-  bandages(root, use);
-  gauze(root, use);
-  powder(root, use);
-}
-
-function medicine(parent, use) {
-  const root = group(parent, -0.25, 1.23, 0);
-  const bottle = group(root);
-  cylinder(bottle, 0, 0.11, 0, 0.065, 0.068, 0.22, 0x675443, 'glass');
-  cylinder(bottle, 0, 0.235, 0, 0.034, 0.048, 0.04, 0x675443, 'glass');
-  cylinder(bottle, 0, 0.264, 0, 0.037, 0.037, 0.022, 0x9c9888, 'metal');
-  box(bottle, 0, 0.11, 0.067, 0.092, 0.075, 0.005, PAPER, 'paper');
-  cross(bottle, 0, 0.11, 0.071, 0.028);
-  const animate = (fraction) => { bottle.position.y = 0.10 * fraction; bottle.rotation.z = 0.28 * fraction; };
-  use({ id: 'infirmary-medicine', root, kind: 'inspect', animate });
-}
-
-function bandages(parent, use) {
-  const root = group(parent, 0.22, 0.66, 0.01);
-  box(root, 0, 0.075, 0, 0.30, 0.15, 0.20, 0xc5bfa9, 'paper');
-  box(root, 0, 0.079, 0.103, 0.20, 0.08, 0.004, 0xdfd6c0, 'paper');
-  cross(root, 0, 0.08, 0.107, 0.05);
-  const animate = (fraction) => { root.position.y = 0.66 + 0.11 * fraction; root.rotation.z = -0.12 * fraction; };
-  use({ id: 'infirmary-bandages', root, kind: 'inspect', animate });
-}
-
-function gauze(parent, use) {
-  const root = group(parent, -0.23, 0.73, 0);
-  const roll = cylinder(root, 0, 0, 0, 0.075, 0.075, 0.18, 0xc7c3af, 'cloth');
-  roll.rotation.z = Math.PI / 2;
-  const core = cylinder(root, -0.092, 0, 0, 0.026, 0.026, 0.006, 0x918b7b, 'paper');
-  core.rotation.z = Math.PI / 2;
-  const animate = (fraction) => { root.position.y = 0.73 + 0.10 * fraction; root.rotation.z = 0.30 * fraction; };
-  use({ id: 'infirmary-gauze', root, kind: 'inspect', animate });
-}
-
-function powder(parent, use) {
-  const root = group(parent, 0.23, 1.23, 0);
-  cylinder(root, 0, 0.10, 0, 0.065, 0.065, 0.20, 0xaaa99a, 'enamel');
-  box(root, 0, 0.11, 0.067, 0.10, 0.075, 0.004, PAPER, 'paper');
-  cross(root, 0, 0.11, 0.071, 0.03);
-  const lid = group(root, 0, 0.21, 0);
-  cylinder(lid, 0, 0, 0, 0.067, 0.067, 0.025, 0x777c71, 'metal');
-  const animate = (fraction) => { lid.position.y = 0.21 + 0.08 * fraction; };
-  use({ id: 'infirmary-powder', root, kind: 'toggle', animate });
-}
-
-function coat(parent, use) {
-  const root = group(parent, 4.64, 1.94, -26.48, -Math.PI / 2);
-  const hanging = group(root);
-  const shape = new T.Shape();
-  const outline = [[-0.20, 0], [-0.37, -0.09], [-0.49, -0.64], [-0.39, -0.69], [-0.27, -0.43], [-0.29, -1.12], [0, -1.15], [0.29, -1.12], [0.27, -0.43], [0.39, -0.69], [0.49, -0.64], [0.37, -0.09], [0.20, 0]];
-  shape.moveTo(...outline[0]);
-  for (const point of outline.slice(1)) shape.lineTo(...point);
-  shape.closePath();
-  piece(hanging, new T.ExtrudeGeometry(shape, { depth: 0.028, bevelEnabled: false }), 0xa29b86, 'cloth');
-  for (const side of [-1, 1]) {
-    const lapel = new T.Shape();
-    lapel.moveTo(side * 0.19, 0);
-    lapel.lineTo(side * 0.045, -0.08);
-    lapel.lineTo(side * 0.04, -0.36);
-    lapel.lineTo(side * 0.20, -0.19);
-    lapel.lineTo(side * 0.14, -0.14);
-    lapel.closePath();
-    const fabric = piece(hanging, new T.ShapeGeometry(lapel), 0xb1aa95, 'cloth');
-    fabric.position.z = 0.034;
-    pipe(hanging, [[side * 0.32, -0.19, 0.033], [side * 0.35, -0.36, 0.04], [side * 0.40, -0.58, 0.033]], 0.006, 0x8d8879, 'cloth');
-    rod(hanging, [side * 0.21, -0.62, 0.044], [side * 0.06, -0.62, 0.044], 0.005, 0xb5ae9a, 'cloth');
-  }
-  box(hanging, -0.13, -0.70, 0.032, 0.18, 0.19, 0.008, 0x918b7a, 'cloth');
-  box(hanging, 0.13, -0.70, 0.032, 0.18, 0.19, 0.008, 0x918b7a, 'cloth');
-  box(hanging, 0, -0.55, 0.035, 0.012, 0.94, 0.008, 0x7b776a, 'cloth');
-  for (const y of [-0.23, -0.42, -0.61, -0.80]) orb(hanging, 0.035, y, 0.046, 0.012, 0.012, 0.006, 0x6c6a5e, 'metal');
-  box(hanging, -0.15, -0.30, 0.034, 0.12, 0.12, 0.008, PAPER, 'cloth');
-  cross(hanging, -0.15, -0.30, 0.043, 0.07);
-  pipe(hanging, [[-0.24, 0.01, -0.01], [0, 0.13, -0.01], [0.24, 0.01, -0.01]], 0.009, 0x695f4f, 'wood');
-  pipe(hanging, [[0, 0.10, -0.01], [0, 0.19, -0.01], [0.05, 0.23, -0.01]], 0.007, IRON, 'iron');
-  const animate = (fraction) => { hanging.rotation.z = 0.13 * fraction; };
-  use({ id: 'infirmary-coat', root, kind: 'inspect', animate });
-}
-
-function medicalBed(parent, use) {
-  const root = group(parent, -3.84, 0, -24.32);
-  const metal = 0x80796b;
-  for (const x of [-0.50, 0.50]) {
-    for (const z of [-1.01, 1.01]) {
-      rod(root, [x, 0.08, z], [x, 0.94, z], 0.024, metal, 'iron');
-      cylinder(root, x, 0.055, z, 0.055, 0.055, 0.06, 0x3f403b, 'rubber');
-    }
-    rod(root, [x, 0.50, -1.01], [x, 0.50, 1.01], 0.023, metal, 'iron');
-    rod(root, [x, 0.22, -0.95], [x, 0.22, 0.95], 0.017, metal, 'iron');
-  }
-  for (const z of [-1.01, 1.01]) {
-    pipe(root, [[-0.5, 0.75, z], [-0.49, 0.95, z], [-0.40, 1.01, z], [0.40, 1.01, z], [0.49, 0.95, z], [0.5, 0.75, z]], 0.024, metal, 'iron');
-    for (const x of [-0.33, -0.11, 0.11, 0.33]) rod(root, [x, 0.53, z], [x, 0.94, z], 0.011, metal, 'iron');
-  }
-  box(root, 0, 0.54, -0.27, 0.96, 0.20, 1.42, 0xb1ae9c, 'cloth');
-  const head = group(root, 0, 0.54, 0.43);
-  box(head, 0, 0, 0.28, 0.96, 0.20, 0.56, 0xb1ae9c, 'cloth');
-  orb(head, 0, 0.15, 0.35, 0.39, 0.09, 0.20, 0xc1bbac, 'cloth');
-  const animate = (fraction) => { head.rotation.x = -0.32 * fraction; };
-  use({ id: 'infirmary-bed', root, kind: 'rest', animate, solid: [1.12, 2.17] });
-}
-
-function bedBlanket(parent, use) {
-  const root = group(parent, -3.84, 0.70, -24.61);
-  const blanket = group(root);
-  sheet(blanket, 1.00, 1.43, 0x526a6a, 0.3, 0.022);
-  const fold = group(blanket, 0, 0.026, 0.48);
-  sheet(fold, 0.97, 0.24, 0x738582, 1.4, 0.014);
-  const animate = (fraction) => { blanket.position.z = -0.22 * fraction; fold.rotation.x = -0.58 * fraction; };
-  use({ id: 'infirmary-blanket', root, kind: 'toggle', animate });
-}
-
-function screenCloth(parent, width) {
-  const columns = 20;
-  const rows = 16;
-  const vertices = [];
-  const triangles = [];
-  for (let j = 0; j <= rows; j++) {
-    for (let i = 0; i <= columns; i++) {
-      const u = i / columns;
-      const v = j / rows;
-      const x = 0.02 + u * (width - 0.04);
-      const y = 0.29 + v * 1.32 + 0.018 * Math.sin(u * 15) * (1 - v);
-      const z = 0.018 * Math.sin(u * 18 + v * 0.8) + 0.004 * Math.sin(v * 13 + u * 5);
-      vertices.push(x, y, z);
-      if (i < columns && j < rows) {
-        const a = j * (columns + 1) + i;
-        triangles.push(a, a + 1, a + columns + 1, a + 1, a + columns + 2, a + columns + 1);
-      }
-    }
-  }
-  const geometry = new T.BufferGeometry();
-  geometry.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
-  geometry.setIndex(triangles);
-  geometry.computeVertexNormals();
-  piece(parent, geometry, 0x9d9f91, 'cloth');
-}
-
-function screenPanel(parent, width) {
-  for (const x of [0, width]) rod(parent, [x, 0.09, 0], [x, 1.72, 0], 0.015, IRON, 'iron');
-  rod(parent, [0, 1.68, 0], [width, 1.68, 0], 0.014, IRON, 'iron');
-  rod(parent, [0, 0.25, 0], [width, 0.25, 0], 0.012, IRON, 'iron');
-  screenCloth(parent, width);
-  for (let i = 1; i < 6; i++) {
-    const ring = piece(parent, new T.TorusGeometry(0.017, 0.004, 6, 12), 0x777368, 'iron');
-    ring.position.set(width * i / 6, 1.64, 0);
-  }
-  for (const x of [0, width]) {
-    rod(parent, [x, 0.07, -0.13], [x, 0.07, 0.13], 0.012, IRON, 'iron');
+  patch(part, 88, 22, 0xaac5ad, fold);
+  for (let i = 0; i < 63; i++) {
+    const [x, y, z] = fold((i + 0.5) / 63, 0);
+    rod(part, [x, y + 0.011, z], [x - 0.014, y - 0.036 * (1 + Math.sin(47 * i)), z], 0.0024, 0x9eac92, 'cloth', 4);
   }
 }
 
 function foldingScreen(parent, use) {
-  const root = group(parent, -3.15, 0, -27.15, Math.PI / 2);
-  const a = group(root, -0.70, 0, 0);
-  screenPanel(a, 0.47);
-  const b = group(a, 0.47, 0, 0);
-  screenPanel(b, 0.47);
-  const c = group(b, 0.47, 0, 0);
-  screenPanel(c, 0.47);
-  const animate = (fraction) => {
-    a.rotation.y = -0.12 - 0.30 * fraction;
-    b.rotation.y = 0.24 + 0.64 * fraction;
-    c.rotation.y = -0.30 - 0.58 * fraction;
+  const root = group(parent, -1.792, 0, -20.661, Math.PI);
+  const left = group(root, -0.743);
+  const right = group(left, 0.74);
+  privacyPanel(left, 0.27);
+  privacyPanel(right, 2);
+  for (const [part, x] of [[left, 0], [right, 0], [right, 0.694]]) caster(part, x, 0, 0.043);
+  for (const y of [0.27, 1.5]) rod(left, [0.68, y, 0], [0.74, y, 0], 0.024, RUST, 'iron');
+  use({ id: 'infirmary-screen', root, kind: 'toggle', solid: [1.458, 0.481], animate(t) {
+    left.rotation.y = 0.127 + 0.33 * t;
+    right.rotation.y = -left.rotation.y * 2.03;
+  } });
+}
+
+function quilt(parent) {
+  const drape = (u, v) => {
+    const d = v * 1.466 - 0.483, x = 0.948 - 1.362 * u;
+    const bend = Math.min(1, Math.max(0, (d - 0.416) * 7));
+    const bulge = 0.042 * Math.sin(17 * u + 4 * v) + 0.016 * Math.sin(42 * u - 2.3 * v);
+    const stitch = Math.sin(7 * Math.PI * u) ** 6 * 0.027;
+    const sag = 0.023 * Math.sin(24 * v - 2.4 * u) + 0.018 * Math.sin(13 * v);
+    return [x + 0.017 * Math.cos(v * 6),
+      0.764 + (1 - bend) * (bulge + sag - stitch) - Math.max(0, d - 0.466) + 0.021 * bend * Math.sin(24 * u),
+      -Math.min(d, 0.513) - (bulge + 0.018 - stitch) * bend];
   };
-  animate(0);
-  use({ id: 'infirmary-screen', root, kind: 'toggle', animate, solid: [0.90, 1.65] });
+  patch(parent, 70, 50, 0x587783, drape);
+  patch(parent, 8, 50, 0x8c9893, (u, v) => {
+    const [x, y, z] = drape(0.935 + 0.065 * u, v);
+    return [x, y + 0.01, z - 0.012];
+  });
+  for (let i = 0; i < 57; i++) {
+    const [x, y, z] = drape(i / 57, 1);
+    rod(parent, [x, y + 0.006, z], [x - 0.024, y - 0.046 - 0.022 * Math.sin(i * 57), z], 0.0041, 0x82959a, 'cloth', 4);
+  }
+}
+
+function cot(parent, use, x, z, id, yaw) {
+  const root = group(parent, x, 0, z, yaw);
+  for (const s of [-1, 1]) {
+    const x = s * 1.043;
+    for (const d of [-0.47, 0.47]) caster(root, x, d, 0.065);
+    pipe(root, [[x, 0.126, -0.47], [x, 0.905, -0.47], [x, 1.015, -0.426], [x, 1.045, -0.31],
+      [x, 1.045, 0.31], [x, 1.015, 0.426], [x, 0.905, 0.47], [x, 0.126, 0.47]],
+      0.023, china, 'iron', 36);
+    for (let i = -3; i <= 3; i++) {
+      rod(root, [x, 0.475, i * 0.112], [x, 1.039, i * 0.112], 0.009, china, 'iron');
+    }
+    rod(root, [-1.04, 0.446, s * 0.47], [1.04, 0.446, s * 0.47], 0.028, IRON, 'iron');
+    rod(root, [x, 0.466, -0.47], [x, 0.466, 0.47], 0.021, china, 'iron');
+  }
+  box(root, 0.296, 0.558, 0, 1.411, 0.18, 0.94, 0xb8ac91, 'cloth');
+  const head = group(root, -0.41, 0.557);
+  box(head, -0.295, 0, 0, 0.583, 0.18, 0.94, 0xc5b6a0, 'cloth');
+  orb(head, -0.331, 0.169, 0, 0.262, 0.12, 0.416, 0xddd1b4, 'cloth').rotation.y = -0.08;
+  quilt(root);
+  use({ id, root, kind: 'rest', solid: [2.18, 1.12], animate(t) { head.rotation.z = -0.384 * t; } });
+}
+
+function cartSupplies(parent) {
+  const top = group(parent, 0, 0.797, 0, Math.PI);
+  const bowl = group(top, 0.056, 0, -0.02);
+  const profile = [[0, 0], [0.07, 0], [0.113, 0.05], [0.126, 0.091], [0.118, 0.092], [0.106, 0.055], [0.061, 0.009], [0, 0.009]];
+  piece(bowl, new T.LatheGeometry(profile.map(([x, y]) => new T.Vector2(x, y)), 36), 0xc3c8bb, 'enamel');
+  const rim = piece(bowl, new T.TorusGeometry(0.123, 0.0058, 8, 32), 0x273744, 'metal');
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = 0.092;
+  const shade = group(top, -0.183, 0, 0.07);
+  cylinder(shade, 0, 0.05, 0, 0.087, 0.088, 0.1, 0x805039, 'iron');
+  patch(shade, 60, 7, 0xc38e38, (u, v) => {
+    const a = -tau * u, r = 0.075 + 0.004 * Math.sin(18 * a + v);
+    return [r * Math.cos(a), 0.092 + v * (0.313 + 0.018 * Math.sin(417 * u)), r * Math.sin(a)];
+  }, 'light');
+  medicineJar(top, 0.239, 0, 0.126, 0x2f473f);
+  medicineJar(top, 0.235, 0, -0.123, 0x6d422b, 0.79);
+  for (let i = 0; i < 3; i++) {
+    cylinder(top, -0.213 + i * 0.142, -0.446, 0.083, 0.058, 0.06, 0.151, i === 2 ? 0x9c743d : jade, 'enamel');
+    cylinder(top, -0.213 + i * 0.142, -0.364, 0.083, 0.061, 0.06, 0.017, 0x918d83, 'metal');
+  }
 }
 
 function rollingCart(parent, use) {
-  const start = -25;
-  const cart = group(parent, 2.03, 0, start);
+  const start = -22.645, cart = group(parent, -1.532, 0, start);
   const wheels = [];
-  for (const x of [-0.29, 0.29]) {
-    for (const z of [-0.36, 0.36]) {
-      rod(cart, [x, 0.12, z], [x, 0.92, z], 0.018, IRON, 'iron');
-      const wheel = group(cart, x, 0.09, z);
-      const tire = cylinder(wheel, 0, 0, 0, 0.075, 0.075, 0.038, 0x424641, 'rubber', 16);
-      tire.rotation.z = Math.PI / 2;
-      wheels.push(wheel);
-    }
-    pipe(cart, [[x, 0.76, -0.38], [x, 1.04, -0.38], [x, 1.10, -0.32], [x, 1.10, 0.32], [x, 1.04, 0.38], [x, 0.76, 0.38]], 0.016, IRON, 'iron');
+  for (const x of [-0.322, 0.322]) {
+    for (const z of [-0.252, 0.252]) wheels.push(caster(cart, x, z, 0.052));
+    pipe(cart, [[x, 0.114, -0.252], [x, 0.889, -0.252], [x, 0.969, -0.198], [x, 0.969, 0.198],
+      [x, 0.889, 0.252], [x, 0.114, 0.252]], 0.016, china, 'iron', 28);
   }
-  for (const y of [0.30, 0.76]) {
-    box(cart, 0, y, 0, 0.60, 0.04, 0.76, 0x7b8d80, 'enamel');
-    for (const x of [-0.30, 0.30]) box(cart, x, y + 0.04, 0, 0.025, 0.08, 0.77, 0x788679, 'enamel');
-    for (const z of [-0.38, 0.38]) box(cart, 0, y + 0.04, z, 0.60, 0.08, 0.025, 0x788679, 'enamel');
+  for (const y of [0.28, 0.776]) {
+    box(cart, 0, y, 0, 0.654, 0.042, 0.507, jade, 'enamel');
+    for (const z of [-0.252, 0.252]) box(cart, 0, y + 0.032, z, 0.638, 0.061, 0.016, 0x7a9380, 'iron');
   }
-  const animate = (fraction) => {
-    cart.position.z = start + 0.16 * fraction;
-    for (const wheel of wheels) wheel.rotation.x = 2.13 * fraction;
-  };
-  use({ id: 'infirmary-cart', root: cart, kind: 'push', animate, solid: [0.70, 1.18] });
-  basin(cart, use);
-  dressing(cart, use);
-}
-
-function basin(parent, use) {
-  const root = group(parent, 0.10, 0.80, 0.17);
-  const dish = group(root);
-  const profile = [new T.Vector2(0, 0), new T.Vector2(0.09, 0), new T.Vector2(0.16, 0.05), new T.Vector2(0.18, 0.10), new T.Vector2(0.17, 0.105), new T.Vector2(0.15, 0.06), new T.Vector2(0.08, 0.015), new T.Vector2(0, 0.015)];
-  piece(dish, new T.LatheGeometry(profile, 24), 0xc3c8bb, 'enamel');
-  const rim = new T.TorusGeometry(0.175, 0.006, 8, 32);
-  const ring = piece(dish, rim, 0x5d665e, 'metal');
-  ring.rotation.x = Math.PI / 2;
-  ring.position.y = 0.10;
-  const animate = (fraction) => { dish.position.y = 0.07 * fraction; dish.rotation.z = 0.30 * fraction; };
-  use({ id: 'infirmary-basin', root, kind: 'inspect', animate });
-}
-
-function dressing(parent, use) {
-  const root = group(parent, -0.14, 0.81, -0.20, -0.13);
-  const packet = group(root);
-  box(packet, 0, 0.115, 0, 0.20, 0.23, 0.10, 0xc2b18a, 'paper');
-  box(packet, 0, 0.22, 0, 0.20, 0.025, 0.10, 0xa59576, 'paper');
-  box(packet, 0, 0.12, 0.052, 0.14, 0.09, 0.005, 0xd6ccb0, 'paper');
-  cross(packet, 0, 0.12, 0.058, 0.05);
-  const animate = (fraction) => { packet.position.y = 0.10 * fraction; packet.rotation.z = -0.17 * fraction; };
-  use({ id: 'infirmary-dressing', root, kind: 'inspect', animate });
+  use({ id: 'infirmary-cart', root: cart, kind: 'push', solid: [0.71, 0.57], animate(t) {
+    cart.position.z = start + 0.177 * t;
+    for (const wheel of wheels) wheel.rotation.x = 0.177 / 0.052 * t;
+  } });
+  cartSupplies(cart);
 }
 
 export function infirmary(parent, use) {
   medicineCupboard(parent, use);
-  coat(parent, use);
-  medicalBed(parent, use);
-  bedBlanket(parent, use);
+  knitCoat(parent);
+  cot(parent, use, -2.617, -21.46, 'infirmary-bed', 0);
+  cot(parent, use, 2.685, -27.71, 'infirmary-spare', Math.PI);
   foldingScreen(parent, use);
   rollingCart(parent, use);
 }
