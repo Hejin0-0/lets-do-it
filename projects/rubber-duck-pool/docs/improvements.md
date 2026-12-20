@@ -676,3 +676,7 @@ jelly의 14번(Pool Jelly)으로 만들었다가 기능이 많아져 따로 뺀 
 ## 세 번째 맵 폐장 후 (12-19)
 - [고침] 폐장한 시립 수영장을 걸어 볼 수 있는 맵이 없었습니다. 이제 두 기존 맵에서 폐장 후로 들어가 수영장 홀을 둘러보고 계단을 통해 풀 바닥까지 걸어 내려갈 수 있습니다.
 - [고침] 폐장 후 맵의 보행로는 벽화 앞에서 끝났습니다. 이제 복도를 따라 의무실, 실내 놀이 수영장, 스테인드글라스 목욕탕을 한 맵에서 걸어서 둘러볼 수 있습니다. 시계 벽에서 1번 문을 통과하면 섬으로, 2번 문을 통과하면 성소로 돌아갑니다.
+
+## After Hours (12-20)
+
+- [Fixed] The old closed municipal pool showed Korean controls around the canvas. In the rebuilt English baths, you can read the controls on the visitor guide below the clock, use props as you explore all four connected rooms, and walk through the numbered doors to the Island or Sanctuary.
