@@ -31,7 +31,7 @@ void main(){
   gl_FragColor=vec4(fog,lengthInAir/34.);
 }`;
 
-export const lens = `
+export const lens = sunshine + `
 varying vec2 vUv;
 uniform sampler2D picture, reflection, sceneDepth, vapor, dirt;
 uniform mat4 worldFromClip, mirrorVP;
@@ -62,39 +62,87 @@ float occlusion(vec2 uv,vec3 p,vec3 normal,float d){
   }
   return max(.24,1.-.19*total);
 }
+vec2 swell(vec2 q,float pixel){
+  vec2 slope=vec2(0.);
+  vec2 dir=vec2(.9348,.3551);
+  float k=3.41;
+  for(int i=0;i<13;i++){
+    float scale=(.0165+.005*cos(float(i)*1.395))*(1.-smoothstep(.52,2.61,k*pixel));
+    float phase=k*dot(dir,q)-sqrt(9.81*k)*time+float(i)*1.832;
+    slope+=dir*cos(phase)*scale;
+    dir=mat2(-.728,.685,-.685,-.728)*dir;
+    k*=1.247;
+  }
+  return slope;
+}
+float poolLight(vec3 p,float pixel){
+  vec2 q=p.xz+vec2(-.91,-.26)*(.12+p.y);
+  vec2 dir=vec2(.485,.874);
+  vec3 curvature=vec3(0.);
+  for(int i=0;i<8;i++){
+    float k=6.4+float(i)*3.38;
+    float w=sin(dot(q,dir)*k-sqrt(9.81*k)*time+float(i)*1.451);
+    curvature+=vec3(dir*dir,dir.x*dir.y)*w*(1.-smoothstep(.77,2.72,k*pixel));
+    dir=mat2(.392,.92,-.92,.392)*dir;
+  }
+  vec3 h=curvature*min(.28,abs(p.y+.12)*.24);
+  float det=(1.-h.x)*(1.-h.y)-h.z*h.z;
+  float gain=.108/(.061+det*det);
+  return .88+gain*.67;
+}
+vec2 mirrorUV(vec3 at){
+  vec4 v=mirrorVP*vec4(at,1.);
+  return .5+.5*v.xy/v.w;
+}
+vec3 mirrorWater(vec3 hit,vec3 ray,vec3 n,float level){
+  vec3 direction=reflect(ray,n);
+  vec2 base=mirrorUV(hit);
+  float distanceToRoof=(9.-hit.y)/max(.22,direction.y);
+  vec2 projection=mirrorUV(hit+direction*min(12.,distanceToRoof));
+  vec2 edge=min(projection,1.-projection);
+  float inside=smoothstep(.0,.069,min(edge.x,edge.y));
+  vec2 coordinate=mix(base,projection,inside);
+  return textureLod(reflection,coordinate,level).rgb;
+}
 vec3 water(vec2 uv,vec3 p,vec3 ray,vec3 scene){
   float dist=(pool.w-eye.y)/min(ray.y,-.0001);
   vec3 hit=eye+dist*ray;
   if(ray.y>-.0001 || p.y>=pool.w || abs(hit.x)>pool.x || hit.z<pool.y || hit.z>pool.z) return scene;
   vec2 q=hit.xz;
-  float play=step(.0,-hit.z-32.);
-  float scale=hit.z < -65. ? .64 : .32+.65*play;
-  vec2 raw=texture2D(dirt,q*.16+time*vec2(.016,.012)).rg;
-  float a=sin(dot(q,vec2(5.7,2.5))+time*1.34+raw.x*2.);
-  float b=cos(dot(q,vec2(-4.2,7.8))-time*1.12+.6*a);
-  float c=sin(dot(q,vec2(8.9,15.1))+time*2.05+b);
-  vec2 slope=scale*(vec2(a-.53*b+.51*c,b+.39*a+.35*c)*.044 + (raw-.4)*.18);
+  bool hall=hit.z> -32., spa=hit.z< -65.;
+  float scale=hall?.187:spa?.376:.893;
+  float pixel=1.38*dist/(frame.y*max(.06,abs(ray.y)));
+  vec2 slope=scale*swell(q,pixel);
   vec2 arrival=q-ring.xy;
   float t=time-ring.z;
   float pulse=length(arrival)-1.42*t;
-  slope+=normalize(arrival+vec2(.00001))*.13*sin(27.*pulse)*exp(-5.*abs(pulse)-t*1.55);
+  slope+=normalize(arrival+vec2(.00001))*.097*sin(27.*pulse)*exp(-5.*abs(pulse)-t*1.55);
   float toWall=min(pool.x-abs(hit.x),min(hit.z-pool.y,pool.z-hit.z));
-  float edge=smoothstep(.01,.31,toWall);
-  slope*=edge;
+  slope*=smoothstep(.01,.21,toWall);
   vec3 n=normalize(vec3(slope.x,1.,slope.y));
-  vec4 clip=mirrorVP*vec4(hit,1.);
-  vec2 projected=clip.xy/clip.w*.5+.5;
-  vec3 reflected=texture2D(reflection,clamp(projected+slope*.29,.002,.998)).rgb;
-  vec3 transmitted=textureLod(picture,uv+slope*.092,0.).rgb;
   float depth=max(0.,length(p-eye)-dist);
-  vec3 medium=mix(vec3(.012,.016,.011), vec3(.008,.084,.119),play);
-  if(hit.z< -65.) medium=vec3(.013,.057,.038);
-  vec3 extinction=exp(-depth*mix(vec3(5.41,4.31,3.28),vec3(1.16,.60,.475),play));
+  vec2 bend=slope*min(.145,depth*.087);
+  float covered=step(pool.w,world(uv+bend).y);
+  vec3 transmitted=mix(scene,textureLod(picture,uv+bend,0.).rgb,1.-covered);
+  vec3 medium=hall?vec3(.006,.009,.007):spa?vec3(.006,.035,.024):vec3(.004,.154,.218);
+  vec3 extinction=exp(-depth*(hall?vec3(5.2,4.31,3.3):spa?vec3(1.52,.93,.96):vec3(1.07,.43,.297)));
   vec3 under=mix(medium,transmitted,extinction);
-  if(play<.5) under*=.57;else if(hit.z> -65.) under*=.67;
-  if(hit.z< -65.) under=mix(under,medium,.72);
-  float f=.042+.94*pow(1.-sat(dot(n,-ray)),hit.z< -65.?2.51:mix(4.35,3.82,play));
-  return mix(under,reflected,f*smoothstep(.024,.20,toWall));
+  if(hall)under*=.645;
+  else if(spa) under=mix(medium,under,.313);
+  else under*=vec3(.57,1.19,1.401)*poolLight(p,pixel);
+  float nv=sat(dot(n,-ray));
+  float f=.024+.973*pow(1.-nv,4.76);
+  float level=.19+smoothstep(5.,19.,dist)*.64;
+  vec3 reflected=mirrorWater(hit,ray,n,level);
+  if(spa) f=.248+.73*pow(1.-nv,2.28);
+  else if(!hall) f=.063+.911*pow(1.-nv,3.76);
+  float wet=smoothstep(.009,.095,toWall);
+  vec3 surface=mix(under,reflected,f*wet);
+  if(!spa){
+    float spec=pow(sat(dot(reflect(ray,n),sun)),847.);
+    surface+=vec3(9.9,7.78,5.43)*spec*visibleSun(hit)*wet;
+  }
+  return surface;
 }
 vec3 film(vec3 v){
   vec3 a=(v*(2.51*v+.03))/(v*(2.43*v+.59)+.14);

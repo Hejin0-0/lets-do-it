@@ -96,7 +96,9 @@ export async function renderer(canvas, groups, items) {
   const picture = new T.WebGLRenderTarget(1, 1, {
     type, depthTexture: new T.DepthTexture(1, 1), generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter,
   });
-  const reflection = new T.WebGLRenderTarget(1, 1, { type });
+  const reflection = new T.WebGLRenderTarget(1, 1, {
+    type, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter,
+  });
   const vapor = new T.WebGLRenderTarget(1, 1, { type, depthBuffer: false });
   const mirrored = new T.PerspectiveCamera();
   const post = {
@@ -117,7 +119,7 @@ export async function renderer(canvas, groups, items) {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     picture.setSize(width, height);
-    reflection.setSize(Math.ceil(width * 0.58), Math.ceil(height * 0.58));
+    reflection.setSize(Math.ceil(width * 0.76), Math.ceil(height * 0.76));
     vapor.setSize(Math.ceil(width / 2), Math.ceil(height / 2));
     post.frame.value.set(width, height);
   }
