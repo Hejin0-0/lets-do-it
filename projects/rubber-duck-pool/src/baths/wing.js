@@ -50,7 +50,7 @@ function passageway(parent, use, near, far) {
 
 function threshold(parent, use, room, z, label, reverse) {
   const end = wall(parent, room, z, opening);
-  placard(end, use, 'passage-sign-' + z, 0, 3.16, 0.32, 2.45, 0.46, label, 0x203539, 0xe3d6ad);
+  placard(end, use, 'passage-sign-' + z, 0, 3.16, room === spa ? 0.52 : 0.32, 2.45, 0.46, label, 0x203539, 0xe3d6ad);
   if (reverse) {
     for (const side of [-1, 1]) {
       const id = reverse.toLowerCase().replaceAll(' ', '-') + (side < 0 ? '-left' : '-right');

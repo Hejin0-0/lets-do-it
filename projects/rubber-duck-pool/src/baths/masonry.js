@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { box, graffiti, group, piece, pipe, placard, rng, rod } from './kit.js';
-import { basin, bottom, hall, ladderSides, main, risers, shallow, slope } from './plan.js';
+import { bath, basin, bedLevel, bottom, hall, ladderSides, main, risers, shallow, slope } from './plan.js';
 
 const bone = 0xe5d5af, blue = 0x276766, oxide = 0x806042, steel = 0xa1a09c;
 const halfTurn = Math.PI, right = halfTurn / 2;
@@ -14,14 +14,23 @@ function coping(parent, width) {
 function links(parent, use, pool, side, z) {
   const root = group(parent, pool.half * side, 0, z, -side * right);
   const depth = pool === main ? -basin(z) : 1.6;
+  const metal = pool === bath ? 'brass' : pool === main ? 'iron' : 'metal';
+  const tint = pool === bath ? 0xe4b360 : steel;
   for (const x of [-0.29, 0.29]) {
     pipe(root, [[x, 0, -0.39], [x, 0.66, -0.39], [x, 0.83, -0.26], [x, 0.87, 0.04],
       [x, 0.8, 0.19], [x, 0.58, 0.25], [x, 0.02, 0.25], [x, 0.14 - depth, 0.25],
-      [x, 0.08 - depth, 0.12], [x, 0.08 - depth, 0]], 0.032, steel, 'iron', 46);
-    rod(root, [x, 0, -0.39], [x, 0.065, -0.39], 0.087, oxide, 'iron', 20);
+      [x, 0.08 - depth, 0.12], [x, 0.08 - depth, 0]], 0.032, tint, metal, 46);
+    rod(root, [x, 0, -0.39], [x, 0.065, -0.39], 0.087, pool === main ? oxide : tint, metal, 20);
+    if (pool === bath) {
+      for (const h of [0.09, 0.62]) {
+        rod(root, [x, h - 0.018, -0.39], [x, h + 0.018, -0.39], 0.046, tint, metal, 20);
+      }
+      pipe(root, [[x, 0.23, -0.39], [x, 0.54, -0.225], [x, 0.55, -0.075], [x, 0.42, -0.035],
+        [x, 0.364, -0.113], [x, 0.431, -0.146]], 0.016, tint, metal, 29);
+    }
   }
   for (let y = -0.23; y > -depth + 0.1; y -= 0.295) {
-    box(root, 0, y, 0.25, 0.56, 0.045, 0.113, steel, 'iron');
+    box(root, 0, y, 0.25, 0.56, 0.045, 0.113, tint, metal);
     box(root, 0, y + 0.026, 0.25, 0.48, 0.01, 0.076, 0x373c35, 'rubber');
   }
   use({ root, id: 'ladder-' + z + '-' + side, kind: 'ladder', side, z });
@@ -80,7 +89,7 @@ export function vessel(parent, use, room, pool) {
     bed((slope.high + slope.low) / 2, (shallow + bottom) / 2, Math.hypot(span, shallow - bottom))
       .rotation.x = -right - Math.atan2(shallow - bottom, span);
     entryStair(parent, use);
-  } else box(parent, 0, -1.97, middle, 2 * half, 0.2, length, 0x85b3ac, 'pool');
+  } else box(parent, 0, bedLevel - 0.1, middle, 2 * half, 0.2, length, 0x85b3ac, 'pool');
 }
 
 export function arch(parent, spring, radius, yTop, deep, color, skin = 'plaster') {

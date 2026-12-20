@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { defines, inputs, worldVertex } from './batch.js';
-import { bath, hall, lido, main, playPool, spa, wetStart, slope, shallow, bottom } from './plan.js';
+import { bath, clerestory, hall, lido, main, playPool, spa, wetStart, slope, shallow, bottom } from './plan.js';
 
 export const sunlight = new T.Vector3(-1, 0.324, -0.308).normalize();
 
@@ -8,12 +8,20 @@ const skylight = new T.Vector3(0.326, 1, 0.178).normalize();
 export const glassProjection = `
 vec2 roofUV(vec3 p,vec3 ray){
   vec2 location=p.xz+ray.xz*(${spa.height}-p.y)/max(.003,ray.y);
-  return (location+vec2(.0,${-(spa.start + spa.end) / 2}.))/vec2(12.32,${spa.start - spa.end}.)+.5;
+  return (location+vec2(.0,${-(spa.start + spa.end) / 2}.))/vec2(${clerestory.width},${spa.start - spa.end}.)+.5;
+}
+vec3 roseLight(vec2 uv,float level){
+  vec2 panel=vec2(.5+(uv.x-.5)*${clerestory.width / (2 * clerestory.halfWidth)},1.-abs(uv.y-.5)*${(spa.start - spa.end)/clerestory.paneLength});
+  vec3 pane=textureLod(rose,panel,level).rgb;
+  vec2 offset=panel-.5;
+  float iris=sin(4.*atan(offset.x,offset.y));
+  float flower=smoothstep(.19,.27,length(offset))*smoothstep(.14,.54,pane.r-pane.g);
+  pane=mix(pane,pane.bgr*vec3(.73,.89,1.15),flower*smoothstep(-.5,.6,iris));
+  return pow(max(vec3(.001),pane),vec3(1.39))*vec3(.98,1.06,1.11);
 }
 vec3 glazing(vec2 uv){
-  vec2 coverage=1.-smoothstep(vec2(.463,.438),vec2(.502,.484),abs(uv-.5));
-  vec3 visible=textureLod(rose,uv,1.65).rgb;
-  return (visible+.018)*coverage.x*coverage.y;
+  vec2 coverage=1.-smoothstep(vec2(.423,.36),vec2(.447,.387),abs(uv-.5));
+  return (roseLight(uv,1.65)+.01)*coverage.x*coverage.y;
 }`;
 
 export function quad(fragmentShader, uniforms) {

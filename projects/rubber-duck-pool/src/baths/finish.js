@@ -359,8 +359,12 @@ vec3 galleryLight(vec3 nn){
   vec3 filterColor=glazing(roofUV(p,sun));
   float opening=sat(dot(nn,sun))*sunMask(p,nn);
   float depth=smoothstep(.0,2.2,9.-abs(p.x))*smoothstep(.0,3.,11.-abs(p.z+80.));
-  vec3 light=vec3(.047,.038,.032)+vec3(.17,.18,.172)*(.33+.67*nn.y)*depth;
-  light+=filterColor*2.12*opening;
+  float nave=1.-smoothstep(4.12,7.46,abs(p.x));
+  float head=smoothstep(1.25,6.51,p.y);
+  float skylight=.49+.51*nave;
+  vec3 light=vec3(.028,.022,.017)+vec3(.159,.154,.125)*(.43+.57*nn.y)*depth*skylight;
+  light+=vec3(.066,.049,.021)*head*nave;
+  light+=filterColor*2.63*opening;
   for(int i=0;i<SCONCE_COUNT;i++){
     vec3 v=sconces[i].xyz-p;
     float d2=dot(v,v);
@@ -391,7 +395,7 @@ void main(){
     gl_FragColor=vec4((base+leaves*vec3(.52,.75,.34))*(.23+1.4*mottled)*(.64+1.2*sunward),1.);
     return;
   }
-  if(kind==MAT_ROSE){gl_FragColor=vec4(texture2D(rose,st).rgb*1.41,1.);return;}
+  if(kind==MAT_ROSE){gl_FragColor=vec4(roseLight(st,0.8)*2.07,1.);return;}
   if(kind==MAT_LIGHT){
     float wick=step(length(lamp.xyz-p),.11);
     float glow=3.4+wick*(14.+2.2*sin(time*14.6)+sin(time*27.));
@@ -449,10 +453,9 @@ void main(){
   }
   env*=mix(.073,1.,aperture);
   if(spa>.0){
-    vec2 projected=p.xz+ref.xz*(8.8-p.y)/max(ref.y,.014);
-    vec2 uv=(projected+vec2(0.,80.))/vec2(12.32,22.)+.5;
-    float roof=1.-smoothstep(.43,.53,max(abs(uv.x-.5),abs(uv.y-.5)));
-    env=env*.28+vec3(.038,.024,.009)+1.63*texture2D(rose,uv).rgb*roof*step(.02,ref.y);
+    vec2 uv=roofUV(p,ref);
+    env=env*.28+vec3(.117,.085,.048)+2.15*glazing(uv)*step(.02,ref.y);
+    if(kind==MAT_BRASS)env+=vec3(.48,.321,.165)*(.38+.62*abs(ref.y));
   }
   vec3 fresnel=f0+(max(vec3(1.-rough),f0)-f0)*pow(1.-nv,5.);
   vec3 diffuseLight=shade+bounceLight+beam*nl*direct+endLights(nn,normal,view,f0,rough)+ceilingLight(nn);
@@ -474,11 +477,9 @@ void main(){
     float wake=sin(51.*dist-7.45*time)*exp(-6.*dist)*jets;
     vec2 waves=.013*vec2(sin(14.*uv.y-time),cos(19.*uv.x+time))+.069*radial*wake/(.02+dist);
     vec3 r=reflect(-view,normalize(vec3(waves.x,1.,waves.y)));
-    vec2 sky=p.xz+r.xz*(8.8-p.y)/max(.014,r.y);
-    vec2 mosaic=(sky+vec2(0.,80.))/vec2(12.32,22.)+.5;
+    vec2 mosaic=roofUV(p,r);
     vec3 color=vec3(.031,.147,.108)*(.56+.33*sin(9.*uv.x+13.*uv.y+2.*wake));
-    float light=(1.-smoothstep(.42,.6,max(abs(mosaic.x-.5),abs(mosaic.y-.5))))*sat(r.y);
-    color+=.79*light*texture2D(rose,mosaic).rgb;
+    color+=.79*sat(r.y)*glazing(mosaic);
     color+=jets*vec3(.66,.91,.82)*exp(-32.*dist)*(.74+.37*wake);
     gl_FragColor=vec4(color,1.);
     return;

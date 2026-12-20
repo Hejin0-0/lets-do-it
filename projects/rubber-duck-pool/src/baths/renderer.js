@@ -103,7 +103,7 @@ export async function renderer(canvas, groups, items) {
   const mirrored = new T.PerspectiveCamera();
   const post = {
     ...sun.u, torch: uniforms.torch, picture: { value: picture.texture }, reflection: { value: reflection.texture },
-    vapor: { value: vapor.texture }, sceneDepth: { value: picture.depthTexture }, dirt: uniforms.dirt,
+    vapor: { value: vapor.texture }, sceneDepth: { value: picture.depthTexture }, dirt: uniforms.dirt, rose: uniforms.rose,
     eye: { value: new T.Vector3() }, time: uniforms.time, ring: { value: new T.Vector3(0, 0, -20) },
     pool: { value: new T.Vector4() }, reading: uniforms.reading, frame: { value: new T.Vector2() },
     worldFromClip: { value: new T.Matrix4() }, mirrorVP: { value: new T.Matrix4() },

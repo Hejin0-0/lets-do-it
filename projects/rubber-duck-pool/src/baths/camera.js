@@ -1,9 +1,10 @@
-import { passageEnd } from './plan.js';
-import { sunshine } from './transport.js';
+import { bedLevel, passageEnd } from './plan.js';
+import { glassProjection, sunshine } from './transport.js';
 
 export const atmosphere = sunshine + `
 varying vec2 vUv;
-uniform sampler2D sceneDepth;
+uniform sampler2D sceneDepth, rose;
+${glassProjection}
 uniform mat4 worldFromClip;
 uniform vec3 eye;
 vec3 world(vec2 uv){
@@ -18,22 +19,29 @@ void main(){
   vec3 segment=normalize(ray)*lengthInAir/36.;
   vec3 pos=eye+segment*jitter(gl_FragCoord.xy);
   float scattering=0.;
+  vec3 color=vec3(0.);
   for(int i=0;i<36;i++){
     float inRoom=step(abs(pos.x),10.)*step(-2.6,pos.y)*step(pos.y,9.);
     float isHall=step(abs(pos.z),15.);
     float isLido=step(abs(pos.z+48.),14.);
-    scattering+=visibleSun(pos)*inRoom*(isHall+.22*isLido);
+    float visible=visibleSun(pos)*inRoom;
+    scattering+=visible*(isHall+.22*isLido);
+    if(i%3==0 && pos.z < -69. && eye.z < -65.){
+      vec2 panel=roofUV(pos,sun);
+      color+=visible*glazing(panel);
+    }
     pos+=segment;
   }
   float lit=scattering*lengthInAir/36.;
   float phase=pow(max(0.,dot(normalize(ray),sun)),6.);
   vec3 fog=vec3(1.,.666,.341)*lit*(.0044+.043*phase);
+  fog+=color*lengthInAir*(.00034+.00051*phase);
   gl_FragColor=vec4(fog,lengthInAir/34.);
 }`;
 
 export const lens = sunshine + `
 varying vec2 vUv;
-uniform sampler2D picture, reflection, sceneDepth, vapor, dirt;
+uniform sampler2D picture, reflection, sceneDepth, vapor, dirt, rose;
 uniform mat4 worldFromClip, mirrorVP;
 uniform vec3 eye;
 uniform vec4 pool;
@@ -104,6 +112,26 @@ vec3 mirrorWater(vec3 hit,vec3 ray,vec3 n,float level){
   vec2 coordinate=mix(base,projection,inside);
   return textureLod(reflection,coordinate,level).rgb;
 }
+vec3 tesserae(vec3 hit,vec3 ray,vec3 n,vec3 under){
+  vec3 transmitted=refract(ray,n,.7502);
+  float travel=(${bedLevel}-hit.y)/transmitted.y;
+  vec2 pos=hit.xz+travel*transmitted.xz;
+  vec2 location=vec2(pos.x,pos.y-.5*(pool.y+pool.z));
+  float inset=min(pool.x-abs(location.x),.5*(pool.z-pool.y)-abs(location.y));
+  float visibility=smoothstep(.15,.62,inset);
+  vec2 piece=pos*32.;
+  vec2 edge=abs(fract(piece)-.5);
+  float grout=1.-smoothstep(.393,.49,max(edge.x,edge.y));
+  vec2 cell=(floor(piece)+.5)/32.;
+  vec2 uv=vec2(cell.x/(2.*pool.x), (cell.y-pool.y)/(pool.z-pool.y));
+  float filtering=clamp(log2(max(2.,length(fwidth(uv))*1024.)),1.,5.);
+  vec3 mosaic=textureLod(rose,uv+vec2(.5,0.),filtering).rgb;
+  float focus=poolLight(vec3(cell.x,${bedLevel},cell.y),.035);
+  float intensity=.32+.37*focus+.52*noise(floor(piece));
+  vec3 ceramic=pow(mosaic,vec3(1.27))*vec3(.435,.574,.452);
+  vec3 extinction=exp(-travel*vec3(.35,.22,.24));
+  return mix(under,vec3(.003,.018,.019)+ceramic*intensity*extinction*(.73+.27*grout),visibility);
+}
 vec3 water(vec2 uv,vec3 p,vec3 ray,vec3 scene){
   float dist=(pool.w-eye.y)/min(ray.y,-.0001);
   vec3 hit=eye+dist*ray;
@@ -128,13 +156,13 @@ vec3 water(vec2 uv,vec3 p,vec3 ray,vec3 scene){
   vec3 extinction=exp(-depth*(hall?vec3(5.2,4.31,3.3):spa?vec3(1.52,.93,.96):vec3(1.07,.43,.297)));
   vec3 under=mix(medium,transmitted,extinction);
   if(hall)under*=.645;
-  else if(spa) under=mix(medium,under,.313);
+  else if(spa) under=tesserae(hit,ray,n,mix(medium,under,.4));
   else under*=vec3(.57,1.19,1.401)*poolLight(p,pixel);
   float nv=sat(dot(n,-ray));
   float f=.024+.973*pow(1.-nv,4.76);
   float level=.19+smoothstep(5.,19.,dist)*.64;
   vec3 reflected=mirrorWater(hit,ray,n,level);
-  if(spa) f=.248+.73*pow(1.-nv,2.28);
+  if(spa) f=.34+.64*pow(1.-nv,2.28);
   else if(!hall) f=.063+.911*pow(1.-nv,3.76);
   float wet=smoothstep(.009,.095,toWall);
   vec3 surface=mix(under,reflected,f*wet);
