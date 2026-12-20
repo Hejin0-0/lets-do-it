@@ -1,12 +1,8 @@
 import * as T from 'three';
-import { group, piece, pipe, rng, rod } from './kit.js';
-import { lido, spa } from './plan.js';
+import { box, group, piece, pipe, rng, rod } from './kit.js';
+import { clinic, lido, spa } from './plan.js';
 
-function tree(parent, random, x, h, z, lean) {
-  const root = group(parent, x, 0, z);
-  const bark = 0x62533a;
-  const at = (t) => [t * lean + 0.12 * Math.sin(t * 10), t * h, 0.18 * Math.sin(t * 7)];
-  pipe(root, [at(0), at(0.21), at(0.44), at(0.54), at(0.68)], 0.185, bark, 'wood');
+function foliage(root, random) {
   const vertices = [],
     colors = [];
   const tint = new T.Color();
@@ -28,6 +24,22 @@ function tree(parent, random, x, h, z, lean) {
     tint.setRGB(light * (0.53 + 0.53 * random()), light, light * (0.072 + 0.21 * random()));
     for (let i = 0; i < 3; i++) colors.push(tint.r, tint.g, tint.b);
   }
+  function finish() {
+    const cover = new T.BufferGeometry();
+    cover.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
+    cover.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+    cover.computeVertexNormals();
+    piece(root, cover, 0xffffff, 'canopy');
+  }
+  return { leaf, finish };
+}
+
+function tree(parent, random, x, h, z, lean) {
+  const root = group(parent, x, -0.36, z);
+  const bark = 0x62533a;
+  const at = (t) => [t * lean + 0.12 * Math.sin(t * 10), t * h, 0.18 * Math.sin(t * 7)];
+  pipe(root, [at(0), at(0.042), at(0.21), at(0.44), at(0.54), at(0.68)], 0.185, bark, 'wood');
+  const { leaf, finish } = foliage(root, random);
   for (let limb = 0; limb < 15; limb++) {
     const angle = limb * 2.4;
     const bottom = at(0.39 + 0.014 * limb);
@@ -61,21 +73,61 @@ function tree(parent, random, x, h, z, lean) {
       }
     }
   }
-  const cover = new T.BufferGeometry();
-  cover.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
-  cover.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
-  cover.computeVertexNormals();
-  piece(root, cover, 0xffffff, 'canopy');
+  finish();
 }
 
 const crownShape = new T.IcosahedronGeometry(1, 1);
 
+function arbor(parent, side, near, back) {
+  const random = rng(105 + back * side);
+  const gap = Math.sign(near - back);
+  const front = group(parent, 5.42 * side, 0, back + gap * .35, gap < 0 ? Math.PI : 0);
+  const { leaf, finish } = foliage(front, random);
+  box(front, 0, 0.114, 0, 7.42, 1.016, 0.302, 0x8e6d52, 'stone');
+  box(front, 0, 0.634, 0, 7.52, 0.094, 0.389, 0xb6a57f, 'stone');
+  for (let i = -7; i <= 7; i++) {
+    const x = i * 0.51;
+    const post = i % 7 === 0;
+    const top = post ? 3.9 : 3.58;
+    const width = post ? 0.142 : 0.029;
+    box(front, x, (0.68 + top) / 2, .08, width, top - 0.68, width, 0x5f543e, 'wood');
+    const h = 2.65 + .38 * Math.sin(x * 2.66) + 1.13 * random();
+    const lean = random() * .72 - .36;
+    const at = t => [x + t * lean + .12 * Math.sin(17 * t), .61 + (h - .61) * t, .29 + .085 * Math.sin(11 * t + i)];
+    pipe(front, Array.from({length: 12}, (_, j) => at(j / 11)), .026, 0x655032, 'wood', 14);
+    for (let j = 0; j < 285; j++) {
+      const t = random();
+      const [u,v,z] = at(t);
+      const a = random() * Math.PI * 2, r = .41 * Math.sqrt(random());
+      const color = .028 + (.48 + .52*t) * (.05 + .44*random()**2);
+      leaf([u + Math.cos(a)*r, v + .28*(random()-.5), z + .18 + Math.sin(a)*r], .044 + .136*random(), a, color);
+    }
+    for (let j = 0; j < 5; j++) {
+      const shrub = piece(front, crownShape, 0x4a651e, 'canopy');
+      const radius = .477 + .366 * random();
+      shrub.position.set(x + .45 * (random()-.5), radius - .41, .54 + .49 * random());
+      shrub.scale.set(.392, radius, .371);
+    }
+  }
+  for (let i = 0; i < 8; i++) {
+    const width = i === 7 ? 0.102 : 0.034;
+    box(front, 0, 0.8 + i * .4, .112, 7.42, width, width, 0x736046, 'wood');
+  }
+  finish();
+}
+
 export function garden(parent) {
   const random = rng(754);
-  const gap = (lido.end + spa.start) / 2;
-  for (const side of [-1, 1]) {
-    tree(parent, random, 2.53 * side, side < 0 ? 9.08 : 8.64, gap, -0.38 * side);
-    tree(parent, random, 7.69 * side, side < 0 ? 9.47 : 7.98, gap - 0.36, 0.22 * side);
+  for (const [wall, back] of [[lido.end, spa.start], [lido.start, clinic.end]]) {
+    const gap = (wall + back) / 2;
+    const grass = piece(parent, new T.PlaneGeometry(lido.half * 2, Math.abs(wall - back)), 0x777b3d, 'grass');
+    grass.rotation.x = -Math.PI / 2;
+    grass.position.set(0, -0.32, gap);
+    for (const side of [-1, 1]) {
+      arbor(parent, side, wall, back);
+      tree(parent, random, 2.53 * side, side < 0 ? 9.08 : 8.64, gap, -0.38 * side);
+      tree(parent, random, 7.69 * side, side < 0 ? 9.47 : 7.98, gap - 0.36, 0.22 * side);
+    }
   }
 }
 
