@@ -5,7 +5,7 @@ import { acoustics } from './acoustics.js';
 import { advanceStride, toysInMotion } from './motion.js';
 import { body } from './body.js';
 import { controls } from './controls.js';
-import { frame, selection, trip } from './interaction.js';
+import { advanceTrip, frame, selection, trip } from './interaction.js';
 import { clamp, doorCrossed, floorAt, footprints, move, poolAt } from './plan.js';
 import { cards } from './signs.js';
 import { renderer } from './renderer.js';
@@ -54,11 +54,12 @@ async function visit() {
   reset();
 
   function leave() {
+    if (ride?.direction && ride.elapsed === 0) ride = null;
     card = undefined;
     if (focus) focus.open = false;
     if (perch) {
-      const { at, duration } = perch;
-      ride = { elapsed: 0, duration, at: (t) => at(1 - t) };
+      const { at, duration, direction } = perch;
+      ride = direction ? perch : { elapsed: 0, duration, at: (t) => at(1 - t) };
       perch = null;
     }
     focus = null;
@@ -66,7 +67,7 @@ async function visit() {
     camera.updateProjectionMatrix();
   }
   function look(dx, dy) {
-    if (ride || !(dx || dy)) return;
+    if ((ride && (!ride.direction || ride.perch)) || !(dx || dy)) return;
     if (focus && focus.kind !== 'rest') {
       driftX += dx;
       driftY += dy;
@@ -104,7 +105,10 @@ async function visit() {
     return useTarget(x, y);
   }
   function useTarget(x, y) {
-    if (ride) return;
+    if (ride) {
+      leave();
+      return true;
+    }
     if (card !== undefined && card !== 1 && camera.aspect < 1) {
       card = (card + 1) % cards.length;
       return true;
@@ -133,17 +137,18 @@ async function visit() {
   function walk(dt) {
     const input = read(dt);
     if (ride) {
-      ride.elapsed += dt;
-      const t = Math.min(ride.elapsed / ride.duration, 1);
-      Object.assign(player, ride.at(ride.sliding ? t : ease(t)));
-      if (t === 1) {
-        if (ride.perch) perch = ride;
+      const next = advanceTrip(ride, ride.elapsed, input.z, dt);
+      ride.elapsed = next.elapsed;
+      Object.assign(player, next.pose);
+      if (next.done) {
+        if (ride.perch && next.elapsed > 0) perch = ride;
         ride = null;
       }
       return 0;
     }
     if (!input.x && !input.z) return 0;
     if (perch) {
+      if (perch.direction && input.z <= 0) return 0;
       leave();
       return 0;
     }

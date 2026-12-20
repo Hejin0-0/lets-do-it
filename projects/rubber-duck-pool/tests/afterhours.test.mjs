@@ -170,3 +170,29 @@ test('the deck continues beneath the recessed bays so daylight cannot leak throu
     assert.ok(Math.abs(ray.intersectObject(room)[0]?.point.y) < 0.01, 'light leak at ' + z);
   }
 });
+
+test('pool ladders wait for input, pause on release and reverse on the same rung', async () => {
+  const { trip, advanceTrip } = await import('../src/baths/interaction.js');
+  for (const [side, z, x] of [[1, -6.6, 7], [-1, -42, -7.5], [1, -75, 5]]) {
+    const item = { kind: 'ladder', side, z };
+    const deck = { x, y: 0, z };
+    const down = trip(item, deck);
+    assert.deepEqual(advanceTrip(down, 0, 0, 3).pose, deck);
+    const half = advanceTrip(down, 0, 1, down.duration * 0.55);
+    assert.ok(half.pose.y < -0.25 && half.pose.y > floorAt(half.pose));
+    assert.deepEqual(advanceTrip(down, half.elapsed, 0, 1).pose, half.pose);
+    const reverse = advanceTrip(down, half.elapsed, -1, 0.2);
+    assert.ok(reverse.pose.y > half.pose.y);
+    const back = advanceTrip(down, reverse.elapsed, -1, 3);
+    assert.deepEqual(back.pose, deck);
+    assert.ok(back.done);
+    const bottom = advanceTrip(down, half.elapsed, 1, 3);
+    assert.equal(bottom.pose.y, floorAt(bottom.pose));
+    assert.ok(bottom.done);
+    const up = trip(item, bottom.pose);
+    assert.deepEqual(advanceTrip(up, 0, 0, 1).pose, bottom.pose);
+    const top = advanceTrip(up, 0, -1, 3);
+    assert.equal(top.pose.y, 0);
+    assert.ok(Math.abs(top.pose.x) > Math.abs(bottom.pose.x) && top.done);
+  }
+});

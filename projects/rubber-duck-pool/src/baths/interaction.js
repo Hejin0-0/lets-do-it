@@ -74,9 +74,21 @@ function waterSlide(item, from) {
   return { at, duration: 8.4, sliding: true };
 }
 
+export function advanceTrip(ride, elapsed, inputZ, dt) {
+  const speed = ride.direction ? ride.direction * clamp(inputZ, -1, 1) : 1;
+  const next = clamp(elapsed + dt * speed, 0, ride.duration);
+  const t = next / ride.duration;
+  const done = t === 1 || (t === 0 && speed < 0);
+  const pose = ride.at(ride.sliding ? t : t * t * (3 - 2 * t));
+  return { pose, elapsed: next, done };
+}
+
 export function trip(item, from) {
   if (item.kind === 'slide') return waterSlide(item, from);
-  if (item.kind === 'ladder') return { duration: 1.38, at: (t) => ladderRide(from, item.side, item.z, t) };
+  if (item.kind === 'ladder') return {
+    duration: 2.1, direction: inPool(from) ? -1 : 1,
+    at: (t) => ladderRide(from, item.side, item.z, t),
+  };
   if (item.kind === 'stairs') return { duration: 1.75, at: stairRide(from, item.side) };
   if (item.climb && from.y > -0.3) {
     const tower = item.kind === 'tower';
@@ -85,7 +97,7 @@ export function trip(item, from) {
     const at = (t) => ({
       ...climb(t), pitch: from.pitch + (-0.21 - from.pitch) * t, yaw: from.yaw + delta * (tower ? Math.min(1, t * 2.8) : t),
     });
-    return { at, duration: tower ? 5.4 : 0.64, perch: item.id };
+    return { at, duration: tower ? 5.4 : 0.64, direction: tower ? -1 : 0, perch: item.id };
   }
 }
 

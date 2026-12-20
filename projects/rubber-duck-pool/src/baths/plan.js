@@ -47,7 +47,7 @@ export function ladderRide(start, side, z, t) {
   const dx = side * (half - 0.45);
   const progress = clamp(k * 2.5, 0, 1);
   const x = deck + (dx - deck) * progress + (water - dx) * clamp(5 * k - 4, 0, 1);
-  const y = floorAt({ x: water, z }) * clamp((k - 0.28) / 0.72, 0, 1) + 0.15 * Math.sin(k * Math.PI);
+  const y = floorAt({ x: water, z }) * clamp((k - 0.28) / 0.72, 0, 1) + (k === 1 ? 0 : 0.15 * Math.sin(k * Math.PI));
   return { x, y, z: start.z + (z - start.z) * Math.min(t * 3, 1) };
 }
 
