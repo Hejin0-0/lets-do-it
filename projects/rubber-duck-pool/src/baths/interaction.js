@@ -2,8 +2,7 @@ import * as T from 'three';
 import { clamp, inPool, ladderRide, stairRide } from './plan.js';
 
 const reach = { tube: 11, fanlight: 9.5, casement: 5.5, pennants: 9.5, read: 8, stairs: 3.35, ladder: 3.55, slide: 3.55, float: 4.2, fountain: 4.5 };
-const tall = { clock: 8, dolphins: 11, 'rose-window': 15 };
-const rangeFor = ({ id, kind }) => tall[id] ?? reach[kind] ?? 2.92;
+const rangeFor = ({ range, kind }) => range ?? reach[kind] ?? 2.92;
 const handholds = new Set(['ladder', 'stairs']);
 
 export function selection(camera, groups, items) {

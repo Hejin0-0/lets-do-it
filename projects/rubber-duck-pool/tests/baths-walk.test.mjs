@@ -378,3 +378,45 @@ test('a visitor can pass the diving base and lane drum to reach the west shutter
     assert.ok(Math.abs(back.z + 14.21) < 0.001);
   }
 });
+
+test('the swan spouts pour inside the circular fountain bowl', async () => {
+  const { objects } = await baths();
+  const fountain = objects.find(o => o.kind === 'fountain');
+  const streams = [];
+  fountain.root.traverseVisible(part => {
+    if (part.material?.name === 'glass') streams.push(part);
+  });
+  assert.equal(streams.length, 2);
+  for (const jet of streams) {
+    const vertices = jet.geometry.attributes.position;
+    const splash = [];
+    for (let i = 0; i < vertices.count; i++) {
+      const p = fountain.root.worldToLocal(jet.localToWorld(new Vector3().fromBufferAttribute(vertices, i)));
+      if (Math.abs(p.y - 1.13) < 0.06) splash.push(Math.hypot(p.x, p.z));
+    }
+    assert.ok(splash.length);
+    assert.ok(Math.max(...splash) < 1.38 && Math.min(...splash) > 0.77, 'water missed the bowl at ' + Math.max(...splash));
+  }
+});
+
+test('visitors can examine the six marble flower reliefs along the side galleries', async () => {
+  const { scene, objects } = await baths();
+  const { PerspectiveCamera } = await import('three');
+  const { selection, frame } = await import('../src/baths/interaction.js');
+  const camera = new PerspectiveCamera(64, 1.6, 0.035, 130);
+  const choose = selection(camera, [scene], objects);
+  const flowers = new Set();
+  for (const side of [-1, 1]) {
+    for (const z of [-74.5, -79.5, -84.5]) {
+      camera.position.set(side * 6.81, 1.61, z);
+      camera.lookAt(side * 8.75, 2.84, z);
+      camera.updateMatrixWorld();
+      const relief = choose(0, 0);
+      assert.equal(relief?.kind, 'inspect', 'no relief at ' + z);
+      frame(camera, relief);
+      assert.ok(camera.fov < 55);
+      flowers.add(relief.id);
+    }
+  }
+  assert.equal(flowers.size, 6);
+});

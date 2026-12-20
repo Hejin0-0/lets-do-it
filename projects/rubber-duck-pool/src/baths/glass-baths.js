@@ -36,13 +36,16 @@ function column(parent, use, id) {
   box(parent, 0, 4.303, 0, 1.39, 0.082, 1.39, gold, 'brass');
 }
 
-function medallion(parent, y, radius) {
-  rod(parent, [0, y, 0.03], [0, y, 0.085], radius, onyx, 'marble', 32);
-  const ring = piece(parent, new T.TorusGeometry(radius, 0.031, 7, 32), gold, 'brass');
-  ring.position.set(0, y, 0.103);
+function medallion(parent, use, id, y, radius) {
+  const plaque = group(parent, 0, y, 0);
+  use({ id, root: plaque, kind: 'inspect', range: y + 0.8 });
+  rod(plaque, [0, 0, 0.03], [0, 0, 0.085], radius, onyx, 'marble', 32);
+  const ring = piece(plaque, new T.TorusGeometry(radius, 0.031, 7, 32), gold, 'brass');
+  ring.position.z = 0.103;
+  rod(plaque, [0, 0, 0.09], [0, 0, 0.164], radius * 0.15, gold, 'brass', 16);
   for (let n = 0; n < 8; n++) {
     const a = Math.PI * n / 4;
-    const bloom = orb(parent, Math.sin(a) * radius * 0.45, y + Math.cos(a) * radius * 0.45, 0.115, 0.051, radius * 0.39, 0.038, gold, 'brass');
+    const bloom = orb(plaque, Math.sin(a) * radius * 0.45, Math.cos(a) * radius * 0.45, 0.115, 0.051, radius * 0.39, 0.038, gold, 'brass');
     bloom.rotation.z = -a;
   }
 }
@@ -62,6 +65,33 @@ function lamp(parent, use, x, id) {
   use({ id, root, kind: 'light', open: true, animate(t) { glow.visible = t > 0.12; } });
 }
 
+function giltFrame(parent, x, y, z, width, height, edge) {
+  for (const side of [-1, 1]) {
+    box(parent, x + side * width / 2, y, z, edge, height + edge, edge, gold, 'brass');
+    box(parent, x, y + side * height / 2, z, width, edge, edge, gold, 'brass');
+  }
+}
+
+function friezePanel(parent, x, z, width) {
+  box(parent, x, 7.915, z, width - 0.02, 0.76, 0.14, 0x856342, 'marble');
+  box(parent, x, 7.916, z + 0.076, width - 0.17, 0.604, 0.041, onyx, 'marble');
+  giltFrame(parent, x, 7.916, z + 0.115, width - 0.19, 0.58, 0.039);
+  const relief = box(parent, x, 7.916, z + 0.119, 0.286, 0.286, 0.065, gold, 'brass');
+  relief.rotation.z = Math.PI / 4;
+  for (const d of [-1, 1]) {
+    box(parent, x + d * 0.426, 7.916, z + 0.126, 0.286, 0.052, 0.055, ivory, 'marble');
+  }
+}
+
+function frieze(parent, width, z, count) {
+  const step = width / count;
+  for (let i = 0; i < count; i++) friezePanel(parent, (i + 0.5) * step - width / 2, z, step);
+  for (const y of [7.44, 8.41]) {
+    box(parent, 0, y, z + 0.05, width, 0.16, 0.19, onyx, 'marble');
+    box(parent, 0, y, z + 0.16, width, 0.054, 0.06, gold, 'brass');
+  }
+}
+
 function entablature(face, side, span) {
   for (const [x, width] of [[-9, 4], [9.5, 3]]) {
     box(face, x * side, 6.55, 2.45, width, 4.43, 0.3, onyx, 'marble');
@@ -69,28 +99,40 @@ function entablature(face, side, span) {
   for (const [y, thick, skin] of [[7.31, 0.17, 'marble'], [7.49, 0.063, 'brass'], [8.33, 0.24, 'brass'], [8.62, 0.37, 'marble']]) {
     box(face, 0, y, 2.45, span, thick, 0.72, skin === 'brass' ? gold : ivory, skin);
   }
-  for (let i = -24; i <= 24; i++) box(face, i * 0.44, 8.13, 2.68, 0.16, 0.23, 0.19, gold, 'brass');
+  frieze(face, span, 2.833, 14);
+  for (let i = -24; i <= 24; i++) box(face, i * 0.44, 8.535, 2.87, 0.16, 0.115, 0.19, gold, 'brass');
+}
+
+function galleryWall(face, span) {
+  box(face, 0, spa.height / 2, -0.14, span, spa.height, 0.28, 0xbda87f, 'marble');
+  box(face, 0, 0.54, 0.036, span, 1.08, 0.084, onyx, 'marble');
+  for (const y of [0.21, 0.42, 1.08, 4.22, 4.45]) {
+    box(face, 0, y, 0.089, span, 0.115, 0.098, 0x3f463e, 'marble');
+    box(face, 0, y, 0.142, span, 0.026, 0.031, gold, 'brass');
+  }
 }
 
 function arcade(parent, use, side) {
   const mid = (spa.start + spa.end) / 2;
   const span = spa.start - spa.end;
   const face = group(parent, side * spa.half, 0, mid, -side * quarter);
-  box(face, 0, spa.height / 2, -0.14, span, spa.height, 0.28, 0xbda87f, 'marble');
-  for (const y of [0.21, 0.42, 4.22]) box(face, 0, y, 0.05, span, 0.101, 0.12, onyx, 'marble');
+  galleryWall(face, span);
   for (const [i, z] of posts.entries()) {
     const x = side * (z - mid);
     column(group(face, x, 0, 2.45), use, 'column-' + side + '-' + i);
-    medallion(group(face, x, 0, 2.61), 6.89, 0.3);
+    medallion(group(face, x, 0, 2.61), use, 'capital-' + side + '-' + i, 6.89, 0.3);
     lamp(face, use, x, 'sconce-' + (side < 0 ? 'west-' : 'east-') + i);
     if (!i) continue;
     const bay = group(face, x + side * 2.5, 0, 2.45);
     arch(bay, 4.34, 2.5, spa.height, 0.3, onyx, 'marble');
     for (const r of [2.5, 2.65]) rim(bay, 4.34, r, 0.16, 0.049, gold, 'brass');
-    const inset = group(face, x + side * 2.5, 0, 0.045);
+    const inset = group(face, x + side * 2.5, 0, 0.145);
+    rim(inset, 4.32, 2.29, -0.023, 0.068, onyx, 'marble');
+    rim(inset, 4.32, 2.11, -0.024, 0.031, gold, 'brass');
+    giltFrame(inset, 0, 2.33, 0.096, 1.635, 3.11, 0.038);
     box(inset, 0, 2.33, 0, 1.81, 3.31, 0.081, 0x60513c, 'marble');
     box(inset, 0, 2.33, 0.056, 1.69, 3.2, 0.042, 0xbeb18c, 'marble');
-    medallion(group(inset, 0, 0, 0.099), 2.84, 0.54);
+    medallion(group(inset, 0, 0, 0.099), use, 'rosette-' + side + '-' + i, 2.84, 0.54);
     for (const sign of [-1, 1]) {
       pipe(inset, [[0, 1.11, 0.15], [sign * 0.36, 1.58, 0.15], [sign * 0.25, 1.92, 0.15], [0, 2.28, 0.15]], 0.03, gold, 'brass');
     }
@@ -99,7 +141,7 @@ function arcade(parent, use, side) {
 }
 
 function swan(parent, side) {
-  const bird = group(parent, side * 0.58, 1.28, 0, side * 0.41);
+  const bird = group(parent, side * 0.58, 1.28, 0, -side * 0.115);
   orb(bird, 0, 0.42, 0, 0.414, 0.38, 0.735, alabaster, 'marble');
   const neck = [[0, 0.36, 0.37], [-side * 0.19, 0.75, 0.51], [-side * 0.315, 1.06, 0.49],
     [-side * 0.12, 1.46, 0.31], [side * 0.17, 1.6, 0.39], [side * 0.24, 1.44, 0.58]];
@@ -119,9 +161,11 @@ function swan(parent, side) {
   }
   const bill = orb(bird, side * 0.245, 1.368, 0.788, 0.089, 0.057, 0.149, gold, 'brass');
   bill.rotation.x = 0.45;
-  const jet = pipe(bird, [[side * 0.245, 1.322, 0.89], [side * 0.237, 1.1, 1.06],
-    [side * 0.14, 0.52, 1.18], [0, -0.199, 1.24]], 0.019, 0xf6fff9, 'glass');
-  return jet;
+  const stream = Array.from({ length: 17 }, (_, i) => {
+    const t = 0.5 * i / 16;
+    return [side * (0.245 - 0.15 * t), 1.322 - 0.56 * t - 4.905 * t * t, 0.89 + 0.52 * t];
+  });
+  return pipe(bird, stream, 0.022, 0xf6fff9, 'glass');
 }
 
 function fountain(parent, use) {
@@ -145,14 +189,33 @@ function fountain(parent, use) {
   } });
 }
 
+function apseTrim(gable) {
+  frieze(gable, 12.52, 0.725, 8);
+  for (const y of [0.24, 0.36, 1.03, 4.14, 4.37]) {
+    box(gable, 0, y, 0.272, 17.81, 0.076, 0.13, onyx, 'marble');
+    box(gable, 0, y, 0.348, 17.83, 0.031, 0.05, gold, 'brass');
+  }
+  for (const side of [-1, 1]) {
+    const x = side * 5.05;
+    const niche = group(gable, x, 4.58, 0.421);
+    for (const size of [1.12, 1.24]) rim(niche, 0, size, 0.3, 0.044, gold, 'brass');
+    for (const edge of [-1, 1]) {
+      box(niche, edge * 1.18, -2.24, 0.185, 0.175, 4.48, 0.18, onyx, 'marble');
+      box(niche, edge * 1.18, -2.24, 0.292, 0.053, 4.48, 0.045, gold, 'brass');
+    }
+    giltFrame(niche, 0.03 * side, -1.79, 0.236, 1.52, 4.8, 0.052);
+  }
+}
+
 function apse(parent, use) {
   const gable = wall(parent, spa, spa.end, []);
+  apseTrim(gable);
   const surround = group(gable, 0, 0, 0.4);
   const backing = box(surround, 0, 2, 0, 6.53, 4, 0.32, onyx, 'marble');
   use({ id: 'marble-screen', root: backing, kind: 'inspect', solid: [backing.scale.x, backing.scale.z] });
   const window = piece(surround, new T.CircleGeometry(3.26, 40, 0, Math.PI), 0x1f3934, 'marble');
   window.position.set(0, 4, 0.16);
-  for (const radius of [1.07, 1.34, 3.24, 3.38, 3.79]) rim(surround, 4, radius, 0.23, 0.045, gold, 'brass');
+  for (const radius of [1.07, 1.34, 3.24, 3.38, 3.51]) rim(surround, 4, radius, 0.23, 0.045, gold, 'brass');
   for (let i = 0; i <= 28; i++) {
     const a = Math.PI * i / 28;
     rod(surround, [Math.cos(a) * 1.08, 4 + Math.sin(a) * 1.08, 0.177],
@@ -162,7 +225,7 @@ function apse(parent, use) {
     column(group(surround, side * 3.67, 0, 0.25), use, 'apse-' + side);
     lamp(surround, use, side * 2.66, side === 1 ? 'sconce-right' : 'sconce-left');
     box(surround, side * 5.08, 2.79, 0.08, 1.64, 4.98, 0.261, 0x96754b, 'marble');
-    medallion(group(surround, side * 5.08, 0, 0.21), 3.63, 0.69);
+    medallion(group(surround, side * 5.08, 0, 0.21), use, 'roundel-' + side, 3.63, 0.69);
   }
 }
 
@@ -179,6 +242,6 @@ export function glassBaths(parent, use) {
   }
   const rose = panel(parent, 0, spa.height, mid, 12.32, span, null, 0, 'rose');
   rose.rotation.x = Math.PI / 2;
-  use({ id: 'rose-window', root: rose, kind: 'inspect' });
+  use({ id: 'rose-window', root: rose, range: 15, kind: 'inspect' });
   fountain(parent, use);
 }

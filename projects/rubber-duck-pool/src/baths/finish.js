@@ -342,6 +342,14 @@ void main(){
   }
   if(item==target && item>0.) radiance+=vec3(.065,.049,.023)*(.14+pow(1.-nv,1.8));
   if(kind==MAT_GLASS){
+    if(spa>.5){
+      float drop=sqrt(max(0.,2.62-p.y));
+      float trail=drop*7.6-time*18.2;
+      float broken=texture2D(dirt,vec2(trail*.14,p.x*.4)).r;
+      float shine=pow(sat(.5+.5*sin(trail*3.+5.*broken+6.*nv)),3.);
+      gl_FragColor=vec4(env*.56+vec3(.36,.48,.52)*(.4+2.1*shine),.34+.42*shine+.19*(1.-nv));
+      return;
+    }
     float film=texture2D(lime,plane(p,nn)*.84).g;
     gl_FragColor=vec4(mix(radiance,env,.44),.045+.19*(1.-film)+.3*pow(1.-nv,3.));
     return;

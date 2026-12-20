@@ -19,7 +19,7 @@ function clock(parent, use) {
   box(hour, 0, 0.19, 0, 0.085, 0.75, 0.025, 0x221f1d);
   box(minute, 0, 0.31, 0, 0.046, 1, 0.02, 0x221f1d);
   orb(dial, 0, 0, 0.345, 0.076, 0.076, 0.04, rust);
-  use({ root: dial, id: 'clock', kind: 'toggle', animate(t) {
+  use({ root: dial, id: 'clock', range: 8, kind: 'toggle', animate(t) {
     hour.rotation.z = -2.39 - t * Math.PI / 6;
     minute.rotation.z = -3.6 - t * Math.PI * 2;
   } });
@@ -84,7 +84,7 @@ function headwalls(parent, use) {
     box(mural, d * 6.27, 0, 0, 0.145, 4.5, 0.23, trim, 'stone');
   }
   panel(mural, 0, 0, 0.09, 12.4, 4.3, null, 0, 'mosaic');
-  use({ root: mural, id: 'dolphins', kind: 'inspect' });
+  use({ root: mural, id: 'dolphins', range: 11, kind: 'inspect' });
   for (const side of [-1, 1]) {
     const tag = panel(end, side * 5.48, 1.62, 0.231, 7.6, 3.1, null, 0, 'tag');
     if (side === -1) tag.geometry.scale(-1, 1, 1);
