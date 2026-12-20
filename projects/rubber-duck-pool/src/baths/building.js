@@ -1,3 +1,4 @@
+import { verge } from './garden.js';
 import { litter } from './remains.js';
 import { fittings } from './fixtures.js';
 import { lostToys } from './play.js';
@@ -217,6 +218,7 @@ export function flags(parent, use, z, width, y, torn) {
 
 export function drained(parent, use) {
   vessel(parent, use, hall, main);
+  verge(parent, hall, -1);
   colonnade(parent, use, hall, -1, 6, true);
   colonnade(parent, use, hall, 1, 6, false);
   headwalls(parent, use);

@@ -33,7 +33,7 @@ The ten settings below describe the visual choices on a five-point scale. They e
 | Lens | 3 | A 64° vertical walking view, subtle edge darkening, glare, grain and exposure for reading |
 | Motion | 5 | Continuous head movement, physical steps, rolling, buoyancy and the seated slide trajectory |
 
-Photo studies included [Gigi Cifali’s Absence of Water](https://dienacht-magazine.com/2014/03/06/gigi-cifali-absence-of-water-portfolio/), [David Dixon’s Victoria Baths](https://www.geograph.org.uk/photo/3958979) and [the Victoria Baths photo series in Time Out](https://www.timeout.com/manchester/things-to-do/19-moody-photos-of-victoria-baths-in-manchester). The scene is built in code. The eight original images in `public/baths` supply surface patterns, wall art, glass and the distant park. No reference photograph is used as a room.
+Photo studies included [Gigi Cifali’s Absence of Water](https://dienacht-magazine.com/2014/03/06/gigi-cifali-absence-of-water-portfolio/), [David Dixon’s Victoria Baths](https://www.geograph.org.uk/photo/3958979) and [the Victoria Baths photo series in Time Out](https://www.timeout.com/manchester/things-to-do/19-moody-photos-of-victoria-baths-in-manchester). The scene is built in code. The eight original images in `public/baths` supply surface patterns, wall art, glass and the distant park. The grass below the windows uses the [Leafy Grass scan from Poly Haven](https://polyhaven.com/a/leafy_grass), converted to WebP from the 1K diffuse map. No reference photograph is used as a room.
 
 ## Rendering and interaction glossary
 

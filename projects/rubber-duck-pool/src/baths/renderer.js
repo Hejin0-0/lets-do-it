@@ -7,7 +7,7 @@ import { bath, main, playPool } from './plan.js';
 
 async function surfaces() {
   const load = new T.TextureLoader();
-  const files = { yard: 'courtyard', tags: 'graffiti', faience: 'faience', scrawl: 'scrawl', dolphins: 'dolphins', rose: 'clerestory', lime: 'limewash', dirt: 'spall' };
+  const files = { yard: 'courtyard', meadow: 'meadow', tags: 'graffiti', faience: 'faience', scrawl: 'scrawl', dolphins: 'dolphins', rose: 'clerestory', lime: 'limewash', dirt: 'spall' };
   const textures = {};
   await Promise.all(Object.entries(files).map(async ([key, name]) => {
     const tex = await load.loadAsync(import.meta.env.BASE_URL + 'baths/' + name + '.webp');

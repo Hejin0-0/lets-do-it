@@ -3,14 +3,18 @@ import { inputs } from './batch.js';
 import { diffuse, moisture, sunshine } from './transport.js';
 
 const shared = `
-uniform sampler2D yard;
+uniform sampler2D yard, meadow;
 uniform vec4 lamp;
 uniform vec3 look;
 uniform float torch, time;
 vec3 exterior(vec3 ray){
   float horizon=ray.y/max(.2,length(ray.xz));
   vec2 uv=vec2(atan(ray.z,-ray.x)*.38+.55,.236+horizon*.95);
-  vec3 landscape=texture2D(yard,vec2(uv.x+cameraPosition.z*.005,clamp(uv.y,0.,1.))).rgb;
+  float ground=1.-smoothstep(.012,.05,uv.y);
+  vec2 field=cameraPosition.xz+ray.xz*(cameraPosition.y+.32)/max(-ray.y,.015);
+  vec2 bottom=field*.22;
+  vec3 landscape=texture2D(yard,vec2(uv.x+cameraPosition.z*.005,uv.y)).rgb;
+  landscape=mix(landscape,texture2D(meadow,bottom).rgb*vec3(1.32,1.45,.84),ground);
   vec3 sky=mix(vec3(1.25,1.48,1.84),vec3(.31,.57,1.03),smoothstep(.1,1.3,horizon));
   float glow=pow(max(dot(ray,sun),0.),35.);
   return mix(landscape*3.6,sky*2.,smoothstep(.77,1.,uv.y)) + vec3(6.,3.9,1.8)*glow;
@@ -274,6 +278,17 @@ void main(){
   if(p.y<clipY) discard;
   vec3 normal=normalize(gl_FrontFacing?n:-n);
   vec3 view=normalize(cameraPosition-p);
+  if(kind==MAT_GRASS){
+    float mottled=texture2D(dirt,p.xz*.138).g;
+    float wallShade=smoothstep(10.2,13.5,abs(p.x));
+    float light=(.65+.44*smoothstep(.18,.54,mottled))*(.31+.69*wallShade);
+    vec3 grass=texture2D(meadow,p.xz*.22).rgb;
+    vec3 turf=grass*vec3(4.75,5.22,3.02);
+    vec3 blade=base*vec3(3.3,3.5,2.)+grass*.23;
+    vec3 color=mix(turf,blade,step(-.319,p.y))*light;
+    gl_FragColor=vec4(mix(color,exterior(-view),smoothstep(4.,8.,length(cameraPosition-p))),1.);
+    return;
+  }
   if(kind==MAT_CANOPY){
     vec3 leaves=texture2D(yard,vec2(.43,.52)+p.xy*vec2(.012,.034)+p.z*.001).rgb;
     float mottled=texture2D(dirt,p.xy*1.58).g;

@@ -420,3 +420,14 @@ test('visitors can examine the six marble flower reliefs along the side gallerie
   }
   assert.equal(flowers.size, 6);
 });
+
+test('looking down through a window meets the planted ground outside each glazed wall', async () => {
+  const { scene } = await baths();
+  for (const [x, z] of [[-10, 1.44], [-11, -38.8], [11, -54]]) {
+    for (const tilt of [0.31, 0.54, 0.86]) {
+      const ray = new Raycaster(new Vector3(x * 1.05, 1.32, z), new Vector3(Math.sign(x), -tilt, 0.32).normalize(), 0, 9);
+      const ground = ray.intersectObject(scene).find(hit => hit.point.y < 0.36);
+      assert.ok(ground, 'no ground below window ' + [x, z, tilt]);
+    }
+  }
+});

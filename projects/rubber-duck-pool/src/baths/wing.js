@@ -6,7 +6,7 @@ import { clinic, lido, hall, passage, playPool, spa } from './plan.js';
 import { door, flags, wall } from './building.js';
 import { colonnade, vessel } from './masonry.js';
 import { infirmary } from './possessions.js';
-import { garden } from './garden.js';
+import { garden, verge } from './garden.js';
 import { glassBaths } from './glass-baths.js';
 
 const ivory = 0xd4c69e, slate = 0x2e3d3c, wood = 0x75513c;
@@ -162,6 +162,7 @@ function recreation(parent, use) {
   const z = (lido.end + lido.start) / 2;
   vessel(parent, use, lido, playPool);
   for (const side of [-1, 1]) {
+    verge(parent, lido, side);
     colonnade(parent, use, lido, side, 7, true);
     const x = side * (lido.half - 0.61);
     rod(parent, [x, 7.21, lido.start], [x, 7.21, lido.end], 0.179, 0x6f7776, 'metal', 24);

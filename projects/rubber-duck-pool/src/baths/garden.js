@@ -78,3 +78,31 @@ export function garden(parent) {
     tree(parent, random, 7.69 * side, side < 0 ? 9.47 : 7.98, gap - 0.36, 0.22 * side);
   }
 }
+
+export function verge(parent, room, side) {
+  const random = rng(7927 + room.start * side);
+  const length = room.start - room.end;
+  const root = group(parent, side * room.half, -0.32, (room.end + room.start) / 2);
+  const earth = piece(root, new T.PlaneGeometry(12, length + 14), 0x918459, 'grass');
+  earth.rotation.x = -Math.PI / 2;
+  earth.position.x = side * 6;
+  const points = [], colors = [];
+  for (let i = 0; i < length * 35; i++) {
+    const x = side * (0.4 + 5.2 * random());
+    const z = length * (random() - 0.5);
+    const height = 0.12 + random() ** 2 * 0.48;
+    const tint = new T.Color(random() < 0.26 ? 0xc6a465 : 0x859747);
+    for (let j = 0; j < 7; j++) {
+      const u = random() * 6.28, r = height * (0.05 + 0.43 * random());
+      const dx = Math.cos(u) * r, dz = Math.sin(u) * r;
+      points.push(x + dx, 0, z + dz, x + dx + 0.014, 0, z + dz + 0.022,
+        x + dx * 2.6 + 0.065, height * (0.52 + 0.56 * random()), z + dz * 2.6);
+      for (const k of [0.19, 0.28, 1.15]) colors.push(tint.r * k, tint.g * k, tint.b * k);
+    }
+  }
+  const blades = new T.BufferGeometry();
+  blades.setAttribute('position', new T.Float32BufferAttribute(points, 3));
+  blades.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+  blades.computeVertexNormals();
+  piece(root, blades, 0xffffff, 'grass');
+}
