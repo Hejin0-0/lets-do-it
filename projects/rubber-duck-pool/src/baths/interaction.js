@@ -3,6 +3,7 @@ import { clamp, inPool, ladderRide, stairRide } from './plan.js';
 
 const reach = { tube: 11, fanlight: 9.5, casement: 5.5, pennants: 9.5, read: 8, stairs: 3.35, ladder: 3.55, slide: 3.55, float: 4.2, fountain: 4.5 };
 const tall = { clock: 8, dolphins: 11, 'rose-window': 15 };
+const rangeFor = ({ id, kind }) => tall[id] ?? reach[kind] ?? 2.92;
 const handholds = new Set(['ladder', 'stairs']);
 
 export function selection(camera, groups, items) {
@@ -12,15 +13,14 @@ export function selection(camera, groups, items) {
   const targets = items.filter((item) => item.kind !== 'body').map((item) => {
     const bounds = new T.Box3().setFromObject(item.root);
     const padding = handholds.has(item.kind) ? 0.088 : 0.025;
-    return { item, bounds: bounds.expandByScalar(padding), range: tall[item.id] ?? reach[item.kind] ?? 2.92 };
+    return { item, bounds: bounds.expandByScalar(padding), range: rangeFor(item) };
   });
   function owner(mesh) {
     for (let m = mesh; m; m = m.parent) {
       if (registry.has(m)) return registry.get(m);
     }
   }
-  return (x, y) => {
-    ray.setFromCamera({ x, y }, camera);
+  function candidates() {
     let max = 0;
     let rail, near = Infinity;
     for (const { item, bounds, range } of targets) {
@@ -34,6 +34,11 @@ export function selection(camera, groups, items) {
         near = distance;
       }
     }
+    return { max, rail, near };
+  }
+  return (x, y) => {
+    ray.setFromCamera({ x, y }, camera);
+    const { max, rail, near } = candidates();
     if (!max) return;
     ray.far = max;
     for (const hit of ray.intersectObjects(groups, true)) {
@@ -41,7 +46,7 @@ export function selection(camera, groups, items) {
       const item = owner(hit.object);
       if (item?.kind === 'body') continue;
       if (!item) return near < hit.distance + 0.06 ? rail : undefined;
-      if (hit.distance <= (tall[item.id] ?? reach[item.kind] ?? 2.92)) return item;
+      if (hit.distance <= rangeFor(item)) return item;
       return;
     }
     return rail;
@@ -85,26 +90,28 @@ export function trip(item, from) {
   }
 }
 
+function facePage(camera, item, card, at, size) {
+  const { root } = item;
+  const distance = root.isMesh ? Math.max(0.55, root.geometry.parameters.width * 0.96) : item.id === 'guide' ? 2.26 : 1.38;
+  const narrow = card !== undefined && camera.aspect < 1;
+  const offset = narrow ? 1.236 * (card - 1) : 0;
+  camera.position.copy(root.localToWorld(new T.Vector3(offset, 0, distance)));
+  root.getWorldQuaternion(camera.quaternion);
+  if (root.isMesh) {
+    const { width, height } = root.geometry.parameters;
+    size.set(width, height, 0);
+  }
+  if (narrow) {
+    at.copy(root.localToWorld(new T.Vector3(offset, 0, 0.08)));
+    size.x = 1.24;
+  }
+}
+
 export function frame(camera, item, card) {
   const bounds = new T.Box3().setFromObject(item.root);
   const at = bounds.getCenter(new T.Vector3());
   const size = bounds.getSize(new T.Vector3());
-  if (item.kind === 'read') {
-    const { root } = item;
-    const distance = root.isMesh ? Math.max(0.55, root.geometry.parameters.width * 0.96) : item.id === 'guide' ? 2.26 : 1.38;
-    const narrow = card !== undefined && camera.aspect < 1;
-    const offset = narrow ? 1.236 * (card - 1) : 0;
-    camera.position.copy(root.localToWorld(new T.Vector3(offset, 0, distance)));
-    root.getWorldQuaternion(camera.quaternion);
-    if (root.isMesh) {
-      const { width, height } = root.geometry.parameters;
-      size.set(width, height, 0);
-    }
-    if (narrow) {
-      at.copy(root.localToWorld(new T.Vector3(offset, 0, 0.08)));
-      size.x = 1.24;
-    }
-  }
+  if (item.kind === 'read') facePage(camera, item, card, at, size);
   const half = 0.56 * Math.max(size.y, size.x / camera.aspect, size.z / camera.aspect);
   const fit = Math.atan2(half, camera.position.distanceTo(at)) * 360 / Math.PI;
   if (item.kind === 'read') camera.fov = clamp(fit, 8, 145);

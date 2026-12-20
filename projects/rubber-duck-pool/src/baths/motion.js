@@ -63,18 +63,8 @@ export function drift(toys, dt) {
   }
 }
 
-export function roll(ball, dt) {
-  const { root, velocity: v, radius } = ball;
-  const p = root.position;
-  if (v.lengthSq() < 0.00001 && !ball.floating) return false;
-  const wasIn = inPool(p);
-  p.x += v.x * dt;
-  p.z += v.z * dt;
-  p.y += (v.y - 4.905 * dt) * dt;
-  v.y -= 9.81 * dt;
-  if (wasIn && p.y < radius) contain(ball, main, 0.72);
-  else contain(ball, hall, 0.77);
-  const deck = floorAt(p);
+function land(ball, deck, dt) {
+  const { root: { position: p }, velocity: v, radius } = ball;
   const water = inPool(p) && deck < main.level;
   const floating = water && v.y <= 0 && p.y < main.level + radius * 0.54;
   const splash = !ball.floating && floating;
@@ -88,6 +78,22 @@ export function roll(ball, dt) {
     v.y = v.y < -0.64 ? -v.y * 0.58 : 0;
     v.multiplyScalar(Math.exp(-dt * 1.84));
   }
+  return splash;
+}
+
+export function roll(ball, dt) {
+  const { root, velocity: v, radius } = ball;
+  const p = root.position;
+  if (v.lengthSq() < 0.00001 && !ball.floating) return false;
+  const wasIn = inPool(p);
+  p.x += v.x * dt;
+  p.z += v.z * dt;
+  p.y += (v.y - 4.905 * dt) * dt;
+  v.y -= 9.81 * dt;
+  if (wasIn && p.y < radius) contain(ball, main, 0.72);
+  else contain(ball, hall, 0.77);
+  const deck = floorAt(p);
+  const splash = land(ball, deck, dt);
   const speed = Math.hypot(v.x, v.z);
   if (speed > 0.003) root.rotateOnWorldAxis(spin.set(v.z, 0, -v.x).normalize(), speed * dt / radius);
   return splash;

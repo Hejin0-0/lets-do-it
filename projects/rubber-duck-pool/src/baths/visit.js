@@ -101,6 +101,9 @@ async function visit() {
     if (key === 'leave') return leave();
     if (key === 'torch') return torch = !torch;
     if (key === 'mute') return muted = audio.mute();
+    return useTarget(x, y);
+  }
+  function useTarget(x, y) {
     if (ride) return;
     if (card !== undefined && card !== 1 && camera.aspect < 1) {
       card = (card + 1) % cards.length;
@@ -148,6 +151,12 @@ async function visit() {
     const s = Math.sin(player.yaw), c = Math.cos(player.yaw);
     const step = dt * 2.65 / Math.max(1, Math.hypot(input.x, input.z));
     const q = move(player, (c * input.x + s * input.z) * step, (c * input.z - s * input.x) * step, solids);
+    checkExit(q);
+    const distance = Math.hypot(q.x - player.x, q.z - player.z);
+    Object.assign(player, q, { y: floorAt(q) });
+    return distance;
+  }
+  function checkExit(q) {
     const exit = exits.find((item) => Math.abs(item.root.matrixWorld.elements[12] - q.x) < 0.84);
     if (exit && q.z > 12.52 && q.z > player.z) exit.open = true;
     const destination = doorCrossed(player, q);
@@ -155,9 +164,6 @@ async function visit() {
       document.exitPointerLock?.();
       location.assign(destination);
     }
-    const distance = Math.hypot(q.x - player.x, q.z - player.z);
-    Object.assign(player, q, { y: floorAt(q) });
-    return distance;
   }
   let lastRing = -1, wasWet = false, travelled = 0;
   function observe(dt, time) {
@@ -174,6 +180,9 @@ async function visit() {
     if (focus && focus.kind !== 'rest') frame(camera, focus, card);
     camera.updateMatrixWorld();
     stride(player, player.yaw, phase, pace);
+    footsteps(distance, wet, dt, time);
+  }
+  function footsteps(distance, wet, dt, time) {
     const strideSound = advanceStride(travelled, wasWet, wet, distance, dt, time - lastRing >= 0.24);
     travelled = strideSound.acc;
     audio.frame({ x: player.x, z: player.z, yaw: player.yaw, step: strideSound.step });

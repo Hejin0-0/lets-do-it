@@ -134,8 +134,10 @@ export function acoustics() {
       setP(b.pan.pan, m.beds[i].pan, t, 0.1, snap);
     });
   };
+  const audible = () => ctx && !hidden && !muted && ctx.state === 'running';
+  const ready = (kind) => SHOTS[kind].clips.some((key) => rec.has(key));
   const trigger = (kind, sx, sz, scale = 1, pan = null, rate = 1) => {
-    if (!ctx || hidden || muted || ctx.state !== 'running') return false;
+    if (!audible()) return false;
     const t = ctx.currentTime,
       { clips, gap } = SHOTS[kind];
     if (kind === 'splash' && t - lastSplashT < gap) return false;
@@ -170,12 +172,12 @@ export function acoustics() {
     return true;
   };
   const flush = () => {
-    if (!pending || hidden || muted || ctx.state !== 'running') return;
+    if (!pending || !audible()) return;
     if (performance.now() - pending.at > 600) {
       pending = null;
       return;
     }
-    if (SHOTS[pending.kind].clips.some((k) => rec.has(k))) {
+    if (ready(pending.kind)) {
       const p = pending;
       pending = null;
       trigger(p.kind, p.x, p.z);
@@ -268,7 +270,7 @@ export function acoustics() {
       lx = x;
       lz = z;
       lyaw = yaw;
-      if (!ctx || hidden || muted || ctx.state !== 'running') return;
+      if (!audible()) return;
       mixRoom(ctx.currentTime, false);
       if (step) {
         stepSide = -stepSide;
@@ -276,12 +278,12 @@ export function acoustics() {
       }
     },
     play(kind, x, z) {
-      if (!woken || !ctx || hidden || muted || (kind !== 'splash' && kind !== 'duck')) return;
+      if (!ctx || hidden || muted || (kind !== 'splash' && kind !== 'duck')) return;
       if (ctx.state !== 'running') {
         pending = { kind, x, z, at: performance.now() };
         return;
       }
-      if (!trigger(kind, x, z) && !SHOTS[kind].clips.some((k) => rec.has(k)))
+      if (!trigger(kind, x, z) && !ready(kind))
         pending = { kind, x, z, at: performance.now() };
     },
     suspend(isHidden) {

@@ -47,18 +47,20 @@ export function controls(canvas, act, look, wake) {
     hand.dx = dx;
     hand.dy = dy;
   });
+  function tap(e, hand) {
+    if (e.pointerType === 'touch' && e.timeStamp - hand.time >= 530) return act('torch');
+    const hit = act('tap', e.clientX / canvas.clientWidth * 2 - 1, 1 - e.clientY / canvas.clientHeight * 2);
+    if (!hit && e.pointerType === 'mouse' && canvas.requestPointerLock) {
+      canvas.requestPointerLock()?.catch(() => { canvas.style.cursor = 'grab'; });
+    }
+  }
   function release(e) {
     const hand = hands.get(e.pointerId);
     hands.delete(e.pointerId);
     if (e.type === 'pointerup' && e.pointerType !== 'mouse') wake();
     if (!hand) return;
     if (hand.walk) stick.x = stick.z = 0;
-    if (hand.moved || e.type !== 'pointerup') return;
-    if (e.pointerType === 'touch' && e.timeStamp - hand.time >= 530) return act('torch');
-    const hit = act('tap', e.clientX / canvas.clientWidth * 2 - 1, 1 - e.clientY / canvas.clientHeight * 2);
-    if (!hit && e.pointerType === 'mouse' && canvas.requestPointerLock) {
-      canvas.requestPointerLock()?.catch(() => { canvas.style.cursor = 'grab'; });
-    }
+    if (!hand.moved && e.type === 'pointerup') tap(e, hand);
   }
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('pointerup', release);

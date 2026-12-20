@@ -23,12 +23,8 @@ function combine(entries, atlas) {
   const uv = buffer('uv', 2), surface = buffer('surface', 3);
   const v = new T.Vector3(), normalMatrix = new T.Matrix3();
   let base = 0, offset = 0;
-  for (const { mesh, row, id } of entries) {
-    const { geometry: g, material, matrixWorld } = mesh;
+  function append({ geometry: g, material, matrixWorld }, row, id, kind, [u, w, du, dw]) {
     const { position, normal, color, uv: coords } = g.attributes;
-    const kind = defines['MAT_' + material.name.toUpperCase()];
-    if (kind === undefined) throw Error('Unknown surface ' + material.name);
-    const [u, w, du, dw] = mesh.userData.image ? atlas.locate(mesh.userData.image) : [0, 0, 1, 1];
     normalMatrix.getNormalMatrix(matrixWorld);
     for (let j = 0; j < position.count; j++) {
       const n = base + j;
@@ -44,9 +40,16 @@ function combine(entries, atlas) {
       if (coords) uv.setXY(n, u + du * coords.getX(j), w + dw * coords.getY(j));
       surface.setXYZ(n, kind, row, id);
     }
-    const count = g.index?.count ?? position.count;
+  }
+  for (const { mesh, row, id } of entries) {
+    const { geometry: g, material } = mesh;
+    const kind = defines['MAT_' + material.name.toUpperCase()];
+    if (kind === undefined) throw Error('Unknown surface ' + material.name);
+    const region = mesh.userData.image ? atlas.locate(mesh.userData.image) : [0, 0, 1, 1];
+    append(mesh, row, id, kind, region);
+    const count = g.index?.count ?? g.attributes.position.count;
     for (let i = 0; i < count; i++) indices[offset++] = base + (g.index ? g.index.getX(i) : i);
-    base += position.count;
+    base += g.attributes.position.count;
   }
   geom.setIndex(new T.BufferAttribute(indices, 1));
   return geom;

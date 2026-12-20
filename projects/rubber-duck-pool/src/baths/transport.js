@@ -137,7 +137,7 @@ float sunMask(vec3 at,vec3 normal){
 
 export const diffuse = `
 uniform sampler2D probes;
-uniform float center, bounce;
+uniform float center;
 vec3 sampleLobe(vec3 c, float k){
   vec2 uv=(c.xz+.5+vec2(32.*floor(c.y),44.*k))/vec2(512.,264.);
   vec3 a=texture2D(probes,uv).rgb;
@@ -147,7 +147,7 @@ vec3 indirect(vec3 p,vec3 n){
   vec3 c=clamp((p+n*.24-vec3(-11.,-2.75,center-16.))*vec3(31./22.,15./12.,43./32.),vec3(0.),vec3(31.,15.,43.));
   vec3 face=vec3(0,2,4)+step(n,vec3(0.));
   vec3 w=n*n;
-  return bounce*(w.x*sampleLobe(c,face.x)+w.y*sampleLobe(c,face.y)+w.z*sampleLobe(c,face.z));
+  return w.x*sampleLobe(c,face.x)+w.y*sampleLobe(c,face.y)+w.z*sampleLobe(c,face.z);
 }`;
 
 export function daylight(renderer, solid, uniforms, type) {
@@ -166,7 +166,7 @@ export function daylight(renderer, solid, uniforms, type) {
     sunDepth: { value: map.depthTexture }, flux: { value: map.texture },
     lightVP: { value: new T.Matrix4() }, inverseLight: { value: new T.Matrix4() },
     levels: { value: type === T.HalfFloatType ? 32 : 8 },
-    sun: { value: sunlight }, center: { value: 0 }, probes: { value: null }, bounce: { value: 1 },
+    sun: { value: sunlight }, center: { value: 0 }, probes: { value: null },
   };
   const flux = new T.ShaderMaterial({ uniforms, defines, vertexShader: worldVertex, fragmentShader: fluxFragment, side: T.DoubleSide });
   const depth = new T.ShaderMaterial({
