@@ -1,6 +1,6 @@
 import { clinic, fountain, hall, passage, passageEnd } from './plan.js';
 import { inputs } from './batch.js';
-import { diffuse, moisture, sunshine } from './transport.js';
+import { diffuse, glassProjection, moisture, sunshine } from './transport.js';
 
 const shared = `
 uniform sampler2D yard, meadow;
@@ -48,6 +48,7 @@ uniform sampler2D beamDepth;
 uniform mat4 beamVP;
 uniform sampler2D lime, dirt, paper, dolphins, tags, rose, faience, scrawl;
 ${moisture}
+${glassProjection}
 uniform float clipY, target;
 uniform vec4 sconces[SCONCE_COUNT], tubes[TUBE_COUNT];
 const vec3 gold=vec3(1.,.731,.435);
@@ -149,7 +150,8 @@ vec3 tilework(vec2 coord,vec3 normal,vec3 albedo,float age,float damp,out float 
   albedo*=mix(1.,.072+1.64*damp,age);
   albedo=mix(albedo,vec3(.097,.079,.064)*(.51+damp),wear);
   float rim=1.-smoothstep(.0,.54,abs(p.y))*(1.-step(.65,normal.y));
-  float wet=moisture(coord)*age;
+  float wet=moisture(coord,p.y)*age;
+  if(pool&&age>.5)wet=.51+.49*wet;
   if(deck){
     float wallDist=min(${hall.half.toFixed(1)}-abs(p.x),${hall.start.toFixed(1)}-abs(p.z));
     if(p.z<${hall.end.toFixed(1)}){
@@ -354,16 +356,11 @@ vec3 wardLight(vec3 nn,vec3 view,float rough){
   return lit;
 }
 vec3 galleryLight(vec3 nn){
-  vec2 roof=p.xz+vec2(-.34,.165)*(8.8-p.y);
-  vec2 coords=(roof+vec2(0,80.))/vec2(12.32,22.)+.5;
-  vec3 filterColor=texture2D(rose,coords).rgb;
-  vec2 aperture=1.-smoothstep(vec2(.46,.415),vec2(.5,.469),abs(coords-.5));
-  float diffuse=sat(dot(nn,normalize(vec3(-.34,1.,.165))));
-  float center=1.-smoothstep(5.2,7.15,abs(p.x));
-  float opening=aperture.x*aperture.y*diffuse*center;
+  vec3 filterColor=glazing(roofUV(p,sun));
+  float opening=sat(dot(nn,sun))*sunMask(p,nn);
   float depth=smoothstep(.0,2.2,9.-abs(p.x))*smoothstep(.0,3.,11.-abs(p.z+80.));
   vec3 light=vec3(.047,.038,.032)+vec3(.17,.18,.172)*(.33+.67*nn.y)*depth;
-  light+=filterColor*2.33*opening;
+  light+=filterColor*2.12*opening;
   for(int i=0;i<SCONCE_COUNT;i++){
     vec3 v=sconces[i].xyz-p;
     float d2=dot(v,v);
@@ -416,7 +413,7 @@ void main(){
   float aperture=room+lido;
   float direct=nl>0. && aperture>.01 ? sunMask(p,normal)*aperture:0.;
   vec3 beam=vec3(8.42,5.77,3.32);
-  vec3 bounceLight=indirect(p,normal)*beam*aperture;
+  vec3 bounceLight=indirect(p,normal)*(beam*aperture*1.51+vec3(2.11,1.94,1.73)*spa);
   float corner=smoothstep(.0,1.8,10.-abs(p.x));
   float sky=aperture*(.10+.22*sat(nn.y)+.32*sat(-nn.x)+.16*sat(-nn.x-nn.y*.32))*(1.12-.041*p.x);
   vec3 shade=mix(vec3(.019,.04,.074),vec3(.024,.038,.064),aperture);

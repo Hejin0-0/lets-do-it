@@ -1,8 +1,20 @@
 import * as T from 'three';
 import { defines, inputs, worldVertex } from './batch.js';
-import { hall, lido, main } from './plan.js';
+import { bath, hall, lido, main, playPool, spa, wetStart, slope, shallow, bottom } from './plan.js';
 
 export const sunlight = new T.Vector3(-1, 0.324, -0.308).normalize();
+
+const skylight = new T.Vector3(0.326, 1, 0.178).normalize();
+export const glassProjection = `
+vec2 roofUV(vec3 p,vec3 ray){
+  vec2 location=p.xz+ray.xz*(${spa.height}-p.y)/max(.003,ray.y);
+  return (location+vec2(.0,${-(spa.start + spa.end) / 2}.))/vec2(12.32,${spa.start - spa.end}.)+.5;
+}
+vec3 glazing(vec2 uv){
+  vec2 coverage=1.-smoothstep(vec2(.463,.438),vec2(.502,.484),abs(uv-.5));
+  vec3 visible=textureLod(rose,uv,1.65).rgb;
+  return (visible+.018)*coverage.x*coverage.y;
+}`;
 
 export function quad(fragmentShader, uniforms) {
   const mat = new T.ShaderMaterial({
@@ -19,17 +31,19 @@ export function quad(fragmentShader, uniforms) {
 }
 
 export const moisture = `
-float moisture(vec2 pos){
+float moisture(vec2 pos,float y){
   float film=texture2D(dirt,pos*.38).g*.65+texture2D(dirt,pos.yx*.129).g*.35;
-  return max(1.-smoothstep(-2.28,-2.04,p.y),smoothstep(.44,.67,1.-film));
+  return max(1.-smoothstep(-2.28,-2.04,y),smoothstep(.44,.67,1.-film));
 }`;
 
 const fluxFragment = inputs + `
-uniform sampler2D dirt, faience;
+uniform sampler2D dirt, faience, rose;
+uniform vec3 sun;
+${glassProjection}
 uniform float levels;
 ${moisture}
 void main(){
-  if(kind == MAT_TAG || kind == MAT_PRINT) discard;
+  if(kind == MAT_TAG || kind == MAT_PRINT || kind == MAT_ROSE || kind == MAT_GRASS) discard;
   vec3 normal = normalize(gl_FrontFacing ? n : -n);
   vec3 albedo = base;
   float wet=0.;
@@ -41,9 +55,10 @@ void main(){
       vec3 enamel=texture2D(faience,(coord+vec2(.02,.012))/(12.*size)).rgb;
       vec3 ceramic=kind==MAT_DECK?vec3(.75,.69,.56):mix(vec3(.74),enamel*3.48,.72);
       albedo*=ceramic*(.38+.694*mineral);
-      wet=step(.5,moisture(coord));
+      wet=step(.5,moisture(coord,p.y));
     }
   }
+  if(p.z< -68.) albedo*=glazing(roofUV(p,sun));
   // The high bit selects the wet BRDF. Keep all codes representable even on RGBA8 targets.
   vec3 d = normal / dot(abs(normal),vec3(1.));
   vec2 oct = d.z < 0. ? (1.-abs(d.yx))*mix(vec2(-1.),vec2(1.),step(0.,d.xy)) : d.xy;
@@ -52,11 +67,21 @@ void main(){
   gl_FragColor=vec4(albedo,(code.x+levels*code.y+bins*wet)/(bins*2.-1.));
 }`;
 
+const probeGrid = `
+void probe(out vec3 r,out vec3 axis){
+  float lobe=floor(gl_FragCoord.y/44.);
+  axis=lobe<2.?vec3(1,0,0):lobe<4.?vec3(0,1,0):vec3(0,0,1);
+  axis*=mod(lobe,2.)==0.?1.:-1.;
+  vec3 cell=vec3(mod(gl_FragCoord.x,32.),floor(gl_FragCoord.x/32.)+.5,mod(gl_FragCoord.y,44.));
+  r=(cell-.5)*vec3(22./31.,12./15.,32./43.)+vec3(-11.,-2.75,center-16.);
+}`;
+
 const transfer = `
 uniform mat4 inverseLight;
 uniform sampler2D flux, sunDepth;
-uniform float center, levels;
+uniform float center, levels, projectedArea;
 uniform vec3 sun;
+${probeGrid}
 const vec2 poolSize = vec2(${main.half}.,${main.start}.);
 vec3 decode(float code){
   vec2 f=vec2(mod(code,levels),floor(code/levels))/(levels-1.)*2.-1.;
@@ -65,11 +90,8 @@ vec3 decode(float code){
   return normalize(d);
 }
 void main(){
-  float lobe=floor(gl_FragCoord.y/44.);
-  vec3 axis=lobe<2.?vec3(1,0,0):lobe<4.?vec3(0,1,0):vec3(0,0,1);
-  axis*=mod(lobe,2.)==0.?1.:-1.;
-  vec3 cell=vec3(mod(gl_FragCoord.x,32.),floor(gl_FragCoord.x/32.)+.5,mod(gl_FragCoord.y,44.));
-  vec3 r=(cell-.5)*vec3(22./31.,12./15.,32./43.)+vec3(-11.,-2.75,center-16.);
+  vec3 r,axis;
+  probe(r,axis);
   vec3 sum=vec3(0.);
   for(int i=0;i<1024;i++){
     vec2 uv=vec2(fract((float(i)+.5)*.754877666), (float(i)+.5)/1024.);
@@ -95,13 +117,15 @@ void main(){
     if(packedN>=bins){
       float fresnel=.034+.966*pow(1.-clamp(dot(normal,sun),0.,1.),5.);
       float alignment=max(0.,dot(reflect(-sun,normal),normalize(-delta)));
-      light=mix(source.rgb,vec3(9.*pow(alignment,16.)),fresnel);
+      // The narrow reflected lobe on horizontal surfaces is integrated separately.
+      float tail=normal.y>.78?.14:1.;
+      light=mix(source.rgb,vec3(9.*tail*pow(alignment,16.)),fresnel);
     }
     float dd=dot(delta,delta)+1.36;
     sum+=light*receive*emit/(dd*dd);
   }
   // The sun map samples projected area, already weighted by the incidence cosine.
-  gl_FragColor=vec4(sum*40.*24./(1024.*3.14159265),1.);
+  gl_FragColor=vec4(sum*projectedArea/(1024.*3.14159265),1.);
 }`;
 
 export const sunshine = `
@@ -150,6 +174,89 @@ vec3 indirect(vec3 p,vec3 n){
   return w.x*sampleLobe(c,face.x)+w.y*sampleLobe(c,face.y)+w.z*sampleLobe(c,face.z);
 }`;
 
+const scatter = diffuse + probeGrid + sunshine + `
+uniform vec3 shell,well;
+uniform sampler2D dirt;
+${moisture}
+vec3 leaveBox(vec3 ro,vec3 dir,vec3 extent,out vec3 n){
+  vec3 exitT=(sign(dir)*extent-ro)/dir;
+  float t=min(exitT.x,min(exitT.y,exitT.z));
+  n=-sign(dir)*step(exitT,vec3(t));
+  return ro+dir*t;
+}
+vec3 returnFromWall(vec3 origin,vec3 ray){
+  vec3 n,at;
+  bool below=origin.y<0.;
+  if(!below){
+    vec3 mid=vec3(0.,shell.y*.5,0.);
+    at=mid+leaveBox(origin-mid,ray,vec3(shell.x,mid.y,shell.z),n);
+    if(n.y>.5&&all(lessThan(abs(at.xz),well.xz))){
+      below=true;
+      origin=at;
+    }
+  }
+  if(below){
+    vec3 mid=vec3(0.,-well.y*.5,0.);
+    at=mid+leaveBox(origin-mid,ray,vec3(well.x,-mid.y,well.z),n);
+    if(n.y<-.5){
+      mid.y=shell.y*.5;
+      at=mid+leaveBox(at-mid,ray,vec3(shell.x,mid.y,shell.z),n);
+    }
+  }
+  bool gallery=center< -65.;
+  bool play=center< -25. && !gallery;
+  if(!gallery && abs(n.x)>.5 && at.y>1.2 && (play||at.x<0.)) return vec3(0.);
+  if(play && abs(n.z)>.5 && at.y>1.5) return vec3(0.);
+  if(gallery && n.y<-.5 && abs(at.x)<6.1)return vec3(0.);
+  vec3 tile=play?vec3(.39,.714,.78):vec3(.118,.351,.319);
+  vec3 chalk=gallery?vec3(.52,.4,.25):vec3(.29,.249,.181);
+  vec3 material=at.y<-.001?tile:n.y>.5?vec3(.41,.34,.256):chalk;
+  at.z+=center;
+  return material*indirect(at,n);
+}
+float wetPath(vec3 r,vec3 axis,vec3 dir){
+  if(dir.y<.075 || dot(dir,axis)<.0)return 0.;
+  float level=0.;
+  vec3 at=r-dir*(r.y/dir.y);
+  if(r.y<0.||all(lessThan(abs(at.xz),well.xz))){
+    float grade=${(shallow-bottom)/(slope.high-slope.low)};
+    float t=(r.y-(${shallow})-grade*(r.z-${slope.high}.))/(dir.y-grade*dir.z);
+    level=clamp(r.y-t*dir.y,${main.level},${shallow});
+    at=r-dir*((r.y-level)/dir.y);
+    if(abs(at.x)>well.x || abs(at.z)>well.z)return 0.;
+  }
+  if(r.y<=level || abs(at.x)>shell.x || abs(at.z)>shell.z) return 0.;
+  float damp=moisture(at.xz,level);
+  if(level<0.)damp=mix(1.,.51+.49*damp,smoothstep(${wetStart},${slope.high}.,at.z));
+  if(damp<.02) return 0.;
+  float f=.041+.959*pow(1.-sun.y,5.);
+  return f*damp*visibleSun(at+vec3(0.,.036,0.))*dot(dir,axis);
+}
+void main(){
+  vec3 r,axis;
+  probe(r,axis);
+  vec3 origin=r-vec3(.0,.0,center);
+  float low=all(lessThan(abs(origin.xz),well.xz))?-well.y:0.;
+  origin=clamp(origin,vec3(-shell.x,low,-shell.z)+.064,shell-.064);
+  vec3 tangent=abs(axis.y)<.5?vec3(0.,1.,0.):vec3(1.,0.,0.);
+  vec3 second=vec3(0.);
+  float gloss=0.;
+  vec3 reflected=reflect(-sun,vec3(0.,1.,0.));
+  vec3 side=normalize(cross(reflected,vec3(0.,1.,0.)));
+  for(int i=0;i<48;i++){
+    float s=(float(i)+.5)/48.;
+    vec2 disk=sqrt(s)*vec2(cos(float(i)*2.39996+.85),sin(float(i)*2.39996+.85));
+    vec3 ray=tangent*disk.x+cross(axis,tangent)*disk.y+axis*sqrt(1.-s);
+    second+=returnFromWall(origin,ray);
+    if(center==0.){
+      vec3 spec=normalize(reflected+.285*(disk.x*side+disk.y*cross(reflected,side)));
+      gloss+=wetPath(origin,axis,spec);
+    }
+  }
+  vec3 first=texelFetch(probes,ivec2(gl_FragCoord.xy),0).rgb;
+  gl_FragColor=vec4(first+(second+vec3(gloss)*.86)/48.,1.);
+}`;
+
 export function daylight(renderer, solid, uniforms, type) {
   const size = renderer.capabilities.maxTextureSize >= 4096 ? 3072 : 1536;
   const height = Math.round(size * 0.6);
@@ -168,6 +275,9 @@ export function daylight(renderer, solid, uniforms, type) {
   const u = {
     beamDepth: { value: beamMap.depthTexture }, beamVP: { value: new T.Matrix4() },
     emitter: { value: beam.position },
+    projectedArea: { value: 960 },
+    shell: { value: new T.Vector3() }, well: { value: new T.Vector3() },
+    dirt: uniforms.dirt,
     movingDepth: { value: mobile.depthTexture },
     sunDepth: { value: map.depthTexture }, flux: { value: map.texture },
     lightVP: { value: new T.Matrix4() }, inverseLight: { value: new T.Matrix4() },
@@ -187,24 +297,37 @@ export function daylight(renderer, solid, uniforms, type) {
     renderer.render(solid, from);
     solid.overrideMaterial = null;
   }
-  const bake = quad(transfer, u);
+  const first = new T.WebGLRenderTarget(512, 264, { type, depthBuffer: false });
+  const bake = quad(transfer, u), exchange = quad(scatter, u);
   const volumes = new Map();
   let current;
   function fixed(z, changed) {
-    const room = z < -25 ? lido : hall;
+    const room = z < -65 ? spa : z < -25 ? lido : hall;
     const moved = current !== room;
     if (!moved && !changed.depth) return;
     current = room;
     const center = (room.start + room.end) * 0.5;
     u.center.value = center;
-    light.position.set(0, 3.2, center).addScaledVector(sunlight, 36);
+    const pool = room === spa ? bath : room === lido ? playPool : main;
+    u.shell.value.set(room.half, room.height, (room.start - room.end) / 2);
+    u.well.value.set(pool.half, pool === main ? -bottom : 1.37, (pool.start - pool.end) / 2);
+    u.sun.value = room === spa ? skylight : sunlight;
+    light.top = room === spa ? 16 : 12;
+    light.bottom = -light.top;
+    light.updateProjectionMatrix();
+    u.projectedArea.value = (light.right - light.left) * (light.top - light.bottom);
+    light.position.set(0, 3.2, center).addScaledVector(u.sun.value, 36);
     light.lookAt(0, 3.2, center);
     light.updateMatrixWorld();
     u.lightVP.value.multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse);
     u.inverseLight.value.copy(u.lightVP.value).invert();
     capture(map, flux, 0);
     const volume = volumes.get(room) ?? new T.WebGLRenderTarget(512, 264, { type, depthBuffer: false });
-    if (!volumes.has(room) || changed.bounce) bake(renderer, volume);
+    if (!volumes.has(room) || changed.bounce) {
+      bake(renderer, first);
+      u.probes.value = first.texture;
+      exchange(renderer, volume);
+    }
     volumes.set(room, volume);
     u.probes.value = volume.texture;
   }
