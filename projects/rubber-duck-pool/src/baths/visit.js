@@ -185,13 +185,13 @@ async function visit() {
     if (focus && focus.kind !== 'rest') frame(camera, focus, card);
     camera.updateMatrixWorld();
     stride(player, player.yaw, phase, pace);
-    footsteps(distance, wet, dt, time);
+    footsteps(distance, wet, dt, time, wet ? speed : 0);
   }
-  function footsteps(distance, wet, dt, time) {
-    const strideSound = advanceStride(travelled, wasWet, wet, distance, dt, time - lastRing >= 0.24);
-    travelled = strideSound.acc;
-    audio.frame({ x: player.x, z: player.z, yaw: player.yaw, step: strideSound.step });
-    if (wet && (!wasWet || strideSound.step)) {
+  function footsteps(distance, wet, dt, time, wading) {
+    const footfall = advanceStride(travelled, wasWet, wet, distance, dt, time - lastRing >= 0.24);
+    travelled = footfall.acc;
+    audio.frame({ x: player.x, z: player.z, yaw: player.yaw, wading });
+    if (wet && (!wasWet || footfall.step)) {
       view.ring.set(player.x, player.z, time);
       lastRing = time;
       if (!wasWet) audio.play('splash', player.x, player.z);

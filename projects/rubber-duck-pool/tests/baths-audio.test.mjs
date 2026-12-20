@@ -19,13 +19,13 @@ test('acoustics() exposes the exact synchronous interface and degrades safely wi
 
   assert.equal(audio.mute(), false, 'mute before wake is a no-op');
   assert.doesNotThrow(() => {
-    audio.frame({ x: 0, z: -48, yaw: 0, step: 1 });
+    audio.frame({ x: 0, z: -48, yaw: 0, wading: 1 });
     audio.play('splash', 0, -48);
     audio.play('duck', 0, -48);
     audio.suspend(true);
     audio.suspend(false);
     audio.wake();
-    audio.frame({ x: 0, z: -48, yaw: 0, step: 1 });
+    audio.frame({ x: 0, z: -48, yaw: 0, wading: 1 });
     audio.play('duck', 0, -48);
     audio.mute();
     audio.suspend(true);
@@ -40,7 +40,7 @@ test('local pool and duck recordings exist and exclude the sea and music', () =>
     assert.ok(url, `recording key exists in pool/sound.js: ${key}`);
     assert.ok(existsSync(new URL(url)), `audio file exists on disk: ${url}`);
     assert.ok(statSync(new URL(url)).size > 512, 'playable audio file for ' + key);
-    assert.ok(!['sea', 'surf', 'music'].includes(key), `no sea or music asset: ${url}`);
+    assert.ok(!['sea', 'surf', 'music', 'slide', 'tube'].includes(key), `unexpected recording: ${url}`);
   }
 });
 
@@ -106,6 +106,7 @@ test('shotMix applies yaw-correct stereo pan, distance attenuation, and clinic w
 
   const acrossWall = shotMix('splash', 0, (clinic.end + clinic.start) / 2, 0, 0, lz);
   assert.ok(acrossWall.gain < near.gain * 0.02, 'splash in leisure pool is barely audible from clinic');
+  assert.equal(shotMix('step', 0, lz, 0, 0, lz), null, 'strides should only produce ripples');
   assert.equal(shotMix('music', 0, lz, 0, 0, lz), null, 'unknown kind produces no mix');
 });
 

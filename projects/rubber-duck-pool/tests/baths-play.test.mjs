@@ -174,3 +174,18 @@ test('the lost duck crosses the flooded part of the slope and stays afloat', asy
   }
   assert.ok(duck.root.position.z > -6.5, 'the duck could not leave the flat bottom');
 });
+
+test('swimming into a toy displaces it without triggering a hiss or a duck call', async () => {
+  const { toysInMotion } = await import('../src/baths/motion.js');
+  const actors = build();
+  const sounds = [];
+  const toys = toysInMotion(actors, { play: kind => sounds.push(kind) }, new Vector3());
+  for (const type of ['duck', 'ball']) {
+    const toy = actors.find(o => o.kind === 'float' && o.id.includes(type));
+    const start = toy.root.position.clone();
+    const visitor = { x: start.x + 0.15, y: -1.37, z: start.z };
+    for (let i = 0; i < 45; i++) toys.update(1 / 60, i / 60, visitor);
+    assert.ok(toy.root.position.distanceTo(start) > 0.2, toy.id + ' blocked the swimmer');
+    assert.deepEqual(sounds, []);
+  }
+});

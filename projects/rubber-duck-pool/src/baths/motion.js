@@ -124,7 +124,7 @@ export function toysInMotion(items, audio, ring) {
         root.rotation.x = Math.cos(t * 0.84) * 0.046 + velocity.z * 0.056;
         root.rotation.y += dt * (velocity.x * 0.26 + velocity.z * 0.32);
         if (Math.hypot(player.x - p.x, player.z - p.z) < item.radius + 0.245 && inPool(player) && player.y < 0) {
-          if (velocity.lengthSq() < 0.4) push(item, player, time);
+          if (velocity.lengthSq() < 0.4) knock(item, player);
         }
       }
     }

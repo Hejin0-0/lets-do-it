@@ -24,7 +24,22 @@ const HALLS = [
 const SHOTS = {
   splash: { gain: 0.63, ref: 4.0, gap: 0.06, clips: ['splash', 'splash2', 'slideSplash'] },
   duck: { gain: 0.71, ref: 4.5, gap: 0, clips: ['duck0', 'duck1', 'duck2', 'duck3', 'duck4', 'duck5'] },
-  step: { gain: 0.32, ref: 2.5, clips: ['tube', 'splash2', 'slide'] },
+};
+const WADE = {
+  gain: 0.16,
+  curve: 1.35,
+  highpass: 220,
+  cutoffMin: 520,
+  cutoffMax: 1620,
+  rateMin: 0.95,
+  rateMax: 1.12,
+  offset: 0.62,
+  attack: 0.09,
+  tail: 0.24,
+  filterAttack: 0.12,
+  filterTail: 0.26,
+  rateTc: 0.18,
+  loopFade: 0.8,
 };
 export const RECORDING_KEYS = ['lapping', ...new Set(Object.values(SHOTS).flatMap((s) => s.clips))];
 const MASTER = 0.55,
@@ -46,6 +61,29 @@ const panTo = (lx, lz, yaw, sx, sz) => {
     d = Math.hypot(dx, dz);
   return d < 1e-4 ? 0 : clamp((dx * Math.cos(yaw) - dz * Math.sin(yaw)) / d, -1, 1) * 0.85 * Math.min(1, d / 0.5);
 };
+
+// Equal-power overlap-add across the trimmed interior keeps wrap samples consecutive and RMS steady.
+function seamlessLoop(ctx, buffer, trimSec, fadeSec) {
+  const sr = buffer.sampleRate,
+    total = buffer.length,
+    trim = Math.min(Math.round(trimSec * sr), Math.floor(total / 4)),
+    active = total - 2 * trim,
+    fade = Math.min(Math.round(fadeSec * sr), Math.floor(active / 4)),
+    len = active - fade;
+  if (fade < 2 || len <= fade) return buffer;
+  const out = ctx.createBuffer(buffer.numberOfChannels, len, sr);
+  const halfPi = Math.PI * 0.5;
+  for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
+    const src = buffer.getChannelData(ch),
+      dst = out.getChannelData(ch);
+    for (let i = 0; i < fade; i++) {
+      const a = (i / fade) * halfPi;
+      dst[i] = src[trim + i] * Math.sin(a) + src[trim + len + i] * Math.cos(a);
+    }
+    dst.set(src.subarray(trim + fade, trim + len), fade);
+  }
+  return out;
+}
 
 export function roomMix(x, z, yaw = 0) {
   const inf = inClinic(x, z),
@@ -71,7 +109,7 @@ export function roomMix(x, z, yaw = 0) {
 }
 
 export function shotMix(kind, lx, lz, yaw, sx, sz) {
-  const cfg = SHOTS[kind];
+  const cfg = Object.hasOwn(SHOTS, kind) ? SHOTS[kind] : null;
   if (!cfg) return null;
   const dist = Math.hypot(sx - lx, sz - lz),
     diff = Math.abs(inClinic(lx, lz) - inClinic(sx, sz));
@@ -84,21 +122,23 @@ export function acoustics() {
     master = null,
     echoSend = null,
     echoLp = null,
-    beds = null;
+    beds = null,
+    wade = null;
   let woken = false,
     muted = false,
     hidden = false,
     lx = 0,
     lz = 10,
     lyaw = 0,
+    lwade = 0,
     mixX = NaN,
     mixZ = NaN,
-    mixYaw = NaN;
-  let stepSide = 1,
-    lastSplashT = -Infinity,
+    mixYaw = NaN,
+    appliedWade = NaN;
+  let lastSplashT = -Infinity,
     pending = null;
   const rec = new Map(),
-    cursor = { splash: 0, step: 0, duck: 0 },
+    cursor = { splash: 0, duck: 0 },
     voices = [];
 
   const setP = (p, v, t, tc, snap) =>
@@ -117,7 +157,12 @@ export function acoustics() {
     v.src.stop(t + 0.025);
   };
   const silence = (tc) => {
-    while (voices.length) cut(voices.shift(), ctx.currentTime);
+    const t = ctx.currentTime;
+    while (voices.length) cut(voices.shift(), t);
+    if (wade) {
+      wade.gain.gain.setTargetAtTime(0, t, tc);
+      appliedWade = 0;
+    }
     fade(0, tc);
   };
   const mixRoom = (t, snap) => {
@@ -134,9 +179,20 @@ export function acoustics() {
       setP(b.pan.pan, m.beds[i].pan, t, 0.1, snap);
     });
   };
+  const syncWade = (t, snap) => {
+    if (!wade || (!snap && lwade === appliedWade)) return;
+    const rising = lwade > (Number.isFinite(appliedWade) ? appliedWade : 0);
+    appliedWade = lwade;
+    const gain = lwade > 0 ? WADE.gain * lwade ** WADE.curve * wade.level : 0;
+    const cutoff = WADE.cutoffMin + (WADE.cutoffMax - WADE.cutoffMin) * lwade;
+    const rate = WADE.rateMin + (WADE.rateMax - WADE.rateMin) * lwade;
+    setP(wade.gain.gain, gain, t, rising ? WADE.attack : WADE.tail, snap);
+    setP(wade.filter.frequency, cutoff, t, rising ? WADE.filterAttack : WADE.filterTail, snap);
+    setP(wade.src.playbackRate, rate, t, WADE.rateTc, snap);
+  };
   const audible = () => ctx && !hidden && !muted && ctx.state === 'running';
   const ready = (kind) => SHOTS[kind].clips.some((key) => rec.has(key));
-  const trigger = (kind, sx, sz, scale = 1, pan = null, rate = 1) => {
+  const trigger = (kind, sx, sz) => {
     if (!audible()) return false;
     const t = ctx.currentTime,
       { clips, gap } = SHOTS[kind];
@@ -146,7 +202,7 @@ export function acoustics() {
     const next = (cursor[kind] + off) % clips.length,
       entry = rec.get(clips[next]);
     const m = shotMix(kind, lx, lz, lyaw, sx, sz),
-      g = m.gain * scale * entry.level;
+      g = m.gain * entry.level;
     if (g < 0.002) return false;
     cursor[kind] = (next + 1) % clips.length;
     if (kind === 'splash') lastSplashT = t;
@@ -155,9 +211,8 @@ export function acoustics() {
       gain = ctx.createGain(),
       panner = ctx.createStereoPanner();
     src.buffer = entry.buffer;
-    src.playbackRate.value = rate;
     gain.gain.value = g;
-    panner.pan.value = pan ?? m.pan;
+    panner.pan.value = m.pan;
     src.connect(gain).connect(panner).connect(master);
     gain.connect(echoSend);
     const v = { src, gain };
@@ -183,7 +238,15 @@ export function acoustics() {
       trigger(p.kind, p.x, p.z);
     }
   };
-  const resume = () => ctx.resume().then(flush, warn);
+  const resume = () =>
+    ctx.resume().then(() => {
+      if (audible()) {
+        const t = ctx.currentTime;
+        mixRoom(t, false);
+        syncWade(t, false);
+      }
+      flush();
+    }, warn);
   const build = () => {
     if (!globalThis.AudioContext) return;
     try {
@@ -216,28 +279,49 @@ export function acoustics() {
             flush();
             return;
           }
-          const dur = buffer.duration,
-            trim = Math.min(TRIM.lapping, dur / 4),
-            t = ctx.currentTime;
-          beds = WATERS.map((w) => {
+          const loopBuf = seamlessLoop(ctx, buffer, TRIM.lapping, WADE.loopFade),
+            t = ctx.currentTime,
+            m = roomMix(lx, lz, lyaw);
+          beds = WATERS.map((w, i) => {
             const src = ctx.createBufferSource(),
               filter = ctx.createBiquadFilter(),
               pan = ctx.createStereoPanner(),
               gain = ctx.createGain();
-            src.buffer = buffer;
+            src.buffer = loopBuf;
             src.loop = true;
-            src.loopStart = trim;
-            src.loopEnd = dur - trim;
             src.playbackRate.value = w.rate;
             filter.type = 'lowpass';
             filter.Q.value = 0.6;
+            filter.frequency.value = m.beds[i].cutoff;
+            pan.pan.value = m.beds[i].pan;
             gain.gain.value = 0;
             src.connect(filter).connect(pan).connect(gain).connect(master);
             gain.connect(echoSend);
-            src.start(t, trim + Math.max(0.1, dur - 2 * trim) * w.offset);
+            src.start(t, loopBuf.duration * w.offset);
             return { filter, pan, gain, level };
           });
-          mixRoom(t, true);
+          const src = ctx.createBufferSource(),
+            hp = ctx.createBiquadFilter(),
+            filter = ctx.createBiquadFilter(),
+            gain = ctx.createGain();
+          src.buffer = loopBuf;
+          src.loop = true;
+          src.playbackRate.value = WADE.rateMin + (WADE.rateMax - WADE.rateMin) * lwade;
+          hp.type = 'highpass';
+          hp.frequency.value = WADE.highpass;
+          hp.Q.value = 0.7;
+          filter.type = 'lowpass';
+          filter.frequency.value = WADE.cutoffMin + (WADE.cutoffMax - WADE.cutoffMin) * lwade;
+          filter.Q.value = 0.6;
+          gain.gain.value = 0;
+          src.connect(hp).connect(filter).connect(gain).connect(master);
+          gain.connect(echoSend);
+          src.start(t, loopBuf.duration * WADE.offset);
+          wade = { src, filter, gain, level };
+          mixX = NaN;
+          mixRoom(t, false);
+          if (audible()) syncWade(t, false);
+          else appliedWade = 0;
         })
         .catch(warn);
     }
@@ -260,25 +344,28 @@ export function acoustics() {
       if (!ctx) return muted;
       if (muted) silence(0.03);
       else if (!hidden) {
-        const s = ctx.state !== 'running';
+        const t = ctx.currentTime,
+          s = ctx.state !== 'running';
+        mixRoom(t, s);
+        syncWade(t, s);
         if (s) resume();
         fade(MASTER, 0.08, s);
       }
       return muted;
     },
-    frame({x, z, yaw, step}) {
+    frame({ x, z, yaw, wading = 0 }) {
       lx = x;
       lz = z;
       lyaw = yaw;
+      const w = Number.isFinite(wading) ? clamp(wading, 0, 1) : 0;
+      lwade = w < 0.001 ? 0 : w;
       if (!audible()) return;
-      mixRoom(ctx.currentTime, false);
-      if (step) {
-        stepSide = -stepSide;
-        trigger('step', lx, lz, step, stepSide * 0.14, 0.94 + (cursor.step % 3) * 0.06);
-      }
+      const t = ctx.currentTime;
+      mixRoom(t, false);
+      syncWade(t, false);
     },
     play(kind, x, z) {
-      if (!ctx || hidden || muted || (kind !== 'splash' && kind !== 'duck')) return;
+      if (!ctx || hidden || muted || !Object.hasOwn(SHOTS, kind)) return;
       if (ctx.state !== 'running') {
         pending = { kind, x, z, at: performance.now() };
         return;
@@ -294,7 +381,13 @@ export function acoustics() {
         silence(0.015);
         ctx.suspend().catch(warn);
       } else if (!muted) {
-        mixRoom(ctx.currentTime, true);
+        const t = ctx.currentTime;
+        mixRoom(t, true);
+        if (wade) {
+          setP(wade.gain.gain, 0, t, 0, true);
+          appliedWade = 0;
+          syncWade(t, false);
+        }
         fade(MASTER, 0.12, true);
         if (ctx.state !== 'running') resume();
       }
