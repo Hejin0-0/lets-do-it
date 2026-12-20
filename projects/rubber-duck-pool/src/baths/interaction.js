@@ -7,9 +7,10 @@ const handholds = new Set(['ladder', 'stairs']);
 
 export function selection(camera, groups, items) {
   const ray = new T.Raycaster();
-  const registry = new Map(items.map((item) => [item.root, item]));
+  const interactive = items.filter(item => item.kind !== 'curtain');
+  const registry = new Map(interactive.map((item) => [item.root, item]));
   const point = new T.Vector3();
-  const targets = items.filter((item) => item.kind !== 'body').map((item) => {
+  const targets = interactive.filter((item) => item.kind !== 'body').map((item) => {
     const bounds = new T.Box3().setFromObject(item.root);
     const padding = handholds.has(item.kind) ? 0.088 : 0.025;
     return { item, bounds: bounds.expandByScalar(padding), range: rangeFor(item) };

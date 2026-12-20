@@ -431,3 +431,26 @@ test('looking down through a window meets the planted ground outside each glazed
     }
   }
 });
+
+test('each island route has an opening leaf, a continuous floor, a ceiling and an opaque end curtain', async () => {
+  const { scene, objects } = await baths();
+  for (const x of [-3.4, 3.4]) {
+    const walk = () => move({ x, z: 13.1 }, 0, 7.3, footprints(objects));
+    const doors = objects.filter(actor => actor.kind === 'exit');
+    assert.ok(walk().z < 15, 'walked through a shut leaf');
+    for (const door of doors) door.animate(1);
+    assert.ok(walk().z > 20, 'could not enter the passage');
+    for (const z of [15.15, 16.2, 19.3, 22.5]) {
+      for (const sign of [-1, 1]) {
+        const ray = new Raycaster(new Vector3(x, 1.6, z), new Vector3(0, sign, 0), 0, 2);
+        const hit = ray.intersectObject(scene)[0];
+        assert.ok(hit, 'open to the sky or missing floor at ' + [x, z]);
+        if (sign < 0) assert.ok(Math.abs(hit.point.y) < 0.025, 'unexpected step');
+      }
+    }
+    const ray = new Raycaster(new Vector3(x + 0.14, 1.6, 16.2), new Vector3(0, 0, 1));
+    const end = ray.intersectObject(scene)[0];
+    assert.ok(end && end.point.z > 22 && end.object.material.name === 'cloth', 'not a walkable curtained exit');
+    for (const door of doors) door.animate(0);
+  }
+});

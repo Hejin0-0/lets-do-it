@@ -1,3 +1,4 @@
+import { passageEnd } from './plan.js';
 import { sunshine } from './transport.js';
 
 export const atmosphere = sunshine + `
@@ -132,5 +133,10 @@ void main(){
   hdr*=mix(vec3(1.),vec3(1.05,.972,.926),veil);
   vec3 color=film(hdr*vignette);
   color+=.014*(noise(gl_FragCoord.xy+fract(time))-.5);
+  if(eye.z>${(passageEnd - 1.5).toFixed(2)}){
+    float close=smoothstep(${(passageEnd - 1.45).toFixed(2)},${(passageEnd - .16).toFixed(2)},eye.z);
+    float border=abs(vUv.x-.5)+.018*cos(7.*vUv.y+time*.9);
+    color*=1.-smoothstep(.52,.65,border+.66*close);
+  }
   gl_FragColor=vec4(color,1.);
 }`;

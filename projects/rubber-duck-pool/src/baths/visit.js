@@ -31,7 +31,7 @@ async function visit() {
   const stride = body(groups[0], use);
   let solids = footprints(items);
   const pennants = items.filter((item) => item.flutter);
-  const exits = items.filter((item) => item.kind === 'exit');
+  const curtains = items.filter((item) => item.kind === 'curtain');
   const camera = new T.PerspectiveCamera(64, 1, 0.035, 130);
   const view = await renderer(canvas, groups, items);
   const select = selection(camera, groups, items);
@@ -162,8 +162,6 @@ async function visit() {
     return distance;
   }
   function checkExit(q) {
-    const exit = exits.find((item) => Math.abs(item.root.matrixWorld.elements[12] - q.x) < 0.84);
-    if (exit && q.z > 12.52 && q.z > player.z) exit.open = true;
     const destination = doorCrossed(player, q);
     if (destination) {
       document.exitPointerLock?.();
@@ -204,6 +202,7 @@ async function visit() {
     last = now;
     const changed = animate(dt);
     observe(dt, now * 0.001);
+    for (const curtain of curtains) curtain.draw(player);
     toys.update(dt, now * 0.001, player);
     if (!reduced.matches) for (const line of pennants) line.flutter(now * 0.001);
     for (const root of groups) root.updateMatrixWorld();

@@ -1,4 +1,4 @@
-import { clinic, hall, passage } from './plan.js';
+import { clinic, hall, passage, passageEnd } from './plan.js';
 import { inputs } from './batch.js';
 import { diffuse, moisture, sunshine } from './transport.js';
 
@@ -7,7 +7,22 @@ uniform sampler2D yard, meadow;
 uniform vec4 lamp;
 uniform vec3 look;
 uniform float torch, time;
+vec3 seaView(vec3 ray){
+  vec2 uv=ray.xz/max(.012,-ray.y)*(cameraPosition.y+.75)+cameraPosition.xz;
+  vec2 swell=texture2D(meadow,uv*.034+vec2(time*.006,0.)).rg;
+  float chop=texture2D(meadow,uv*vec2(.063,.41)+vec2(0.,time*.022)).g;
+  float peaks=smoothstep(.1,.32,.32*swell.x+chop);
+  vec3 water=mix(vec3(.025,.39,.46),vec3(.034,.184,.27),exp(5.*min(0.,ray.y)));
+  water*=.81+.9*peaks;
+  float sunline=exp(-18.*abs(ray.y)-5.*abs(ray.x+.11));
+  water+=vec3(3.,2.64,1.71)*sunline*peaks;
+  float island=.029+.012*sin(33.*ray.x)+.025*sin(12.*ray.x)+.005*cos(103.*ray.x);
+  vec3 ridge=vec3(.24,.43,.46)+.08*sin(66.*ray.x);
+  vec3 sky=mix(vec3(1.98,1.87,1.48),vec3(.22,.76,1.64),smoothstep(.0,.45,ray.y));
+  return mix(water,mix(ridge,sky,smoothstep(island-.002,island+.002,ray.y)),smoothstep(-.006,.0,ray.y));
+}
 vec3 exterior(vec3 ray){
+  if(cameraPosition.z>14. && ray.z>.25) return seaView(ray);
   float horizon=ray.y/max(.2,length(ray.xz));
   vec2 uv=vec2(atan(ray.z,-ray.x)*.38+.55,.236+horizon*.95);
   float ground=1.-smoothstep(.012,.05,uv.y);
@@ -230,6 +245,18 @@ vec3 materialColor(vec3 normal,out float height,out float rough,out float metal)
   if(kind==MAT_RUBBER||kind==MAT_ENAMEL) rough=.24;
   return albedo*mix(1.,.63+.79*damp,age);
 }
+vec3 corridor(vec3 nn){
+  vec3 q=p-vec3(sign(p.x)*3.4,0.,${hall.start.toFixed(2)});
+  vec3 v=vec3(q.z<4.375?-.81:.81,1.76,q.z<4.375?2.35:6.4)-q;
+  float lampPower=(.06+.94*sat(dot(nn,normalize(v))))/(.11+dot(v,v));
+  float sunward=sat(nn.z)*smoothstep(5.6,8.4,q.z);
+  float edge=exp(-max(0.,${passageEnd.toFixed(2)}-1.18-p.z)*2.);
+  vec3 spill=vec3(.78,.64,.5)*(.08+sunward)*edge;
+  float curtain=exp(-abs(q.z-8.42)*3.2)*sat(-nn.z);
+  return vec3(.94,.47,.18)*lampPower*.49+spill+vec3(.91,.55,.29)*exp(-q.z*1.32)*sat(-nn.z+.26)
+        +vec3(.73,.67,.49)*curtain*(.16+.73*sat(q.y*.49));
+}
+
 vec3 endLights(vec3 nn){
   vec3 offset=lamp.xyz-p;
   float d=length(offset);
@@ -304,7 +331,7 @@ void main(){
   float nl=sat(dot(nn,sun));
   float nv=sat(dot(nn,view));
   float lido=smoothstep(33.,35.,-p.z)*(1.-smoothstep(61.,64.,-p.z));
-  float room=1.-smoothstep(14.9,19.,-p.z);
+  float room=(1.-smoothstep(14.9,19.,-p.z))*(1.-smoothstep(14.82,15.25,p.z));
   float spa=smoothstep(67.5,71.,-p.z);
   float aperture=room+lido;
   float direct=nl>0. && aperture>.01 ? sunMask(p,normal)*aperture:0.;
@@ -316,6 +343,7 @@ void main(){
   shade+=sky*vec3(.28,.405,.583)*(.63+.37*corner);
   shade+=vec3(.021,.042,.093)*lido;
   if(spa>0.) shade+=spa*galleryLight(nn);
+  if(p.z>15.02 && abs(p.x)<4.62 && p.y<3.1) shade+=corridor(nn);
   if(room>.01){
     float corners=min(10.-abs(p.x),15.-abs(p.z));
     float base=smoothstep(-.12,.65,p.y);

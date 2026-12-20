@@ -1,3 +1,4 @@
+import { exitHall } from './exit-hall.js';
 import { verge } from './garden.js';
 import { litter } from './remains.js';
 import { fittings } from './fixtures.js';
@@ -98,7 +99,7 @@ function headwalls(parent, use) {
     const side = -Math.sign(e.x);
     placard(entry, use, 'exit-sign-' + e.x, -e.x, 3.18, 0.297, 2.34, 0.5, e.name, teal, 0xfde2aa);
     door(entry, use, e.href.includes('index') ? 'island' : 'sanctuary', -e.x, 1.96, e.name, side, 'exit');
-    box(entry, -e.x, 1.4, -0.72, 2.12, 3, 0.11, 0xffedb5, 'light');
+    exitHall(parent, use, e);
   }
 }
 

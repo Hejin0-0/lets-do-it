@@ -14,6 +14,7 @@ export const bottom = -2.55;
 export const slope = { high: 4, low: -6.5 };
 export const wetStart = slope.low + (main.level - bottom) * (slope.high - slope.low) / (shallow - bottom);
 export const blocks = [-4.5, -1.5, 1.5, 4.5];
+export const passageEnd = hall.start + 9.6;
 export const exits = [
   { x: 3.4, name: '01   ISLAND', href: './index.html' },
   { x: -3.4, name: '02   SANCTUARY', href: './sanctuary.html' },
@@ -138,10 +139,11 @@ function blocked(blocks, from, x, z) {
 }
 
 function clearDeck(from, x, z, solids) {
-  if (z > hall.start - 0.47 || z < spa.end + 0.46) return false;
+  if (blocked(fixtures, from, x, z) || blocked(solids, from, x, z)) return false;
+  if (z > hall.start - 0.47) return z <= passageEnd + 0.21 && exits.some(e => Math.abs(e.x - x) <= 1 - radius);
+  if (z < spa.end + 0.46) return false;
   const room = rooms.find((r) => z < r.start - 0.38 && z > r.end + 0.38);
   if (Math.abs(x) > (room ? room.half - 0.48 : passage - radius)) return false;
-  if (blocked(fixtures, from, x, z) || blocked(solids, from, x, z)) return false;
   if (Math.abs(x) < risers.width / 2 && z >= main.start - risers.depth * risers.count) return true;
   return !pools.some((p) => {
     const edge = Math.max(Math.abs(x) - p.half, z - p.start, p.end - z);
@@ -170,6 +172,5 @@ export function move(p, dx, dz, solids = []) {
 }
 
 export function doorCrossed(from, to) {
-  const sill = hall.start - 0.76;
-  if (from.z < sill && to.z >= sill) return exits.find((door) => Math.abs(door.x - to.x) < 0.84)?.href;
+  if (from.z < passageEnd && to.z >= passageEnd) return exits.find((door) => Math.abs(door.x - to.x) <= 1 - radius)?.href;
 }

@@ -91,7 +91,7 @@ test('passage walls, furniture and pools keep walkers on the deck', () => {
   }
 });
 
-test('only walking into the labelled doors leaves the building, left for island, right for Sanctuary', async () => {
+test('only walking through the far curtains leaves the building, left for Island, right for Sanctuary', async () => {
   const { doorCrossed } = await import('../src/baths/plan.js');
   for (const [x, destination] of [
     [3.4, './index.html'],
@@ -99,9 +99,16 @@ test('only walking into the labelled doors leaves the building, left for island,
     [0, undefined],
   ]) {
     const start = { x, z: 14.18 };
-    const end = move(start, 0, 0.12);
-    assert.equal(doorCrossed(start, end), destination);
-    assert.equal(doorCrossed(end, start), undefined);
+    const inside = move(start, 0, 4.5);
+    assert.equal(doorCrossed(start, inside), undefined, 'left before reaching the curtain');
+    if (destination) {
+      assert.ok(inside.z > 18, 'the door opens onto a wall');
+      assert.ok(Math.abs(move(inside, 3, 0).x - x) < 1, 'crossed the side wall');
+      assert.ok(move(inside, 0, -5).z < 14, 'cannot turn back to the pool');
+    } else assert.ok(inside.z < 15);
+    const end = move(inside, 0, 7);
+    assert.equal(doorCrossed(inside, end), destination);
+    assert.equal(doorCrossed(end, inside), undefined);
   }
 });
 
