@@ -186,7 +186,7 @@ function recreation(parent, use) {
   flags(parent, use, -54.6, 22, 6.61, false);
 }
 
-export function adjoining(use) {
+export function adjoining(use, sculpture) {
   const ward = new T.Group(), leisure = new T.Group(), gallery = new T.Group();
   passageway(ward, use, hall, clinic);
   firstAid(ward, use);
@@ -196,6 +196,6 @@ export function adjoining(use) {
   play(leisure, use);
   passageway(gallery, use, lido, spa);
   threshold(gallery, use, spa, spa.start, 'LIDO', 'GLASS BATHS');
-  glassBaths(gallery, use);
+  glassBaths(gallery, use, sculpture);
   return [ward, leisure, gallery];
 }

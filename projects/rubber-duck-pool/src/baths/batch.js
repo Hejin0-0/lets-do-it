@@ -2,7 +2,7 @@ import * as T from 'three';
 import { paperAtlas } from './signs.js';
 
 const skins = ['paint', 'plaster', 'iron', 'metal', 'brass', 'cloth', 'wood', 'rubber', 'paper', 'enamel',
-  'stone', 'light', 'tile', 'deck', 'pool', 'cap', 'grate', 'print', 'mosaic', 'tag', 'glass', 'rose', 'leaf', 'marble', 'canopy', 'grass'];
+  'stone', 'light', 'tile', 'deck', 'pool', 'cap', 'grate', 'print', 'mosaic', 'tag', 'glass', 'rose', 'leaf', 'marble', 'canopy', 'grass', 'basin'];
 
 export const defines = Object.fromEntries(skins.map((name, i) => ['MAT_' + name.toUpperCase(), i]));
 

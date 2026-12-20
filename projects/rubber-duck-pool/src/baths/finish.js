@@ -1,4 +1,4 @@
-import { clinic, hall, passage, passageEnd } from './plan.js';
+import { clinic, fountain, hall, passage, passageEnd } from './plan.js';
 import { inputs } from './batch.js';
 import { diffuse, moisture, sunshine } from './transport.js';
 
@@ -42,7 +42,7 @@ void main(){gl_FragColor = vec4(exterior(normalize(direction)),1.);}
 `;
 
 export const surfaceFragment = inputs + sunshine + diffuse + shared + `
-uniform float reading;
+uniform float reading,jets;
 uniform vec3 emitter,paperLamp;
 uniform sampler2D beamDepth;
 uniform mat4 beamVP;
@@ -470,6 +470,22 @@ void main(){
     radiance=color*fill;
   }
   if(item==target && item>0.) radiance+=vec3(.065,.049,.023)*(.14+pow(1.-nv,1.8));
+  if(kind==MAT_BASIN){
+    vec2 uv=p.xz-vec2(0.,${fountain.z});
+    vec2 radial=vec2(abs(uv.x),uv.y)-vec2(.556,.927);
+    float dist=length(radial);
+    float wake=sin(51.*dist-7.45*time)*exp(-6.*dist)*jets;
+    vec2 waves=.013*vec2(sin(14.*uv.y-time),cos(19.*uv.x+time))+.069*radial*wake/(.02+dist);
+    vec3 r=reflect(-view,normalize(vec3(waves.x,1.,waves.y)));
+    vec2 sky=p.xz+r.xz*(8.8-p.y)/max(.014,r.y);
+    vec2 mosaic=(sky+vec2(0.,80.))/vec2(12.32,22.)+.5;
+    vec3 color=vec3(.031,.147,.108)*(.56+.33*sin(9.*uv.x+13.*uv.y+2.*wake));
+    float light=(1.-smoothstep(.42,.6,max(abs(mosaic.x-.5),abs(mosaic.y-.5))))*sat(r.y);
+    color+=.79*light*texture2D(rose,mosaic).rgb;
+    color+=jets*vec3(.66,.91,.82)*exp(-32.*dist)*(.74+.37*wake);
+    gl_FragColor=vec4(color,1.);
+    return;
+  }
   if(kind==MAT_GLASS){
     if(distance(lamp.xyz,p)<.19){
       float ember=exp(-13.*abs(p.y-lamp.y+.036))*lamp.w;
@@ -477,7 +493,7 @@ void main(){
       return;
     }
     if(spa>.5){
-      float drop=sqrt(max(0.,2.62-p.y));
+      float drop=sqrt(max(0.,2.821-p.y));
       float trail=drop*7.6-time*18.2;
       float broken=texture2D(dirt,vec2(trail*.14,p.x*.4)).r;
       float shine=pow(sat(.5+.5*sin(trail*3.+5.*broken+6.*nv)),3.);

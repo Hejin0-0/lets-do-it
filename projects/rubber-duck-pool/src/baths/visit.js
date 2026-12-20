@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { drained } from './building.js';
+import { carvedSwans } from './sculpture.js';
 import { adjoining } from './wing.js';
 import { acoustics } from './acoustics.js';
 import { advanceStride, toysInMotion } from './motion.js';
@@ -16,6 +17,11 @@ const entrance = { x: 6.82, z: -2.67, yaw: 0.647, pitch: -0.024 };
 const ease = (t) => t * t * (3 - 2 * t);
 
 async function visit() {
+  const sculpture = fetch(import.meta.env.BASE_URL + 'baths/fountain.glb')
+    .then(response => {
+      if (!response.ok) throw Error('Fountain load failed with HTTP ' + response.status);
+      return response.arrayBuffer();
+    }).then(carvedSwans);
   const audio = acoustics();
   document.addEventListener('visibilitychange', () => audio.suspend(document.hidden));
   const items = [];
@@ -27,7 +33,7 @@ async function visit() {
   };
   const groups = [new T.Group()];
   drained(groups[0], use);
-  groups.push(...adjoining(use));
+  groups.push(...adjoining(use, await sculpture));
   const stride = body(groups[0], use);
   let solids = footprints(items);
   const pennants = items.filter((item) => item.flutter);

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { sculpture } from './baths-fixture.mjs';
 import test from 'node:test';
 import { Box3, Group, Raycaster, Vector3 } from 'three';
 import { adjoining } from '../src/baths/wing.js';
@@ -9,7 +10,7 @@ function build() {
   const objects = [];
   const use = (o) => objects.push(o);
   drained(new Group(), use);
-  adjoining(use);
+  adjoining(use, sculpture());
   return objects;
 }
 

@@ -1,3 +1,4 @@
+import { sculpture } from './baths-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Box3, Group, Raycaster, Vector3 } from 'three';
@@ -12,7 +13,7 @@ async function baths() {
   }
   drained(scene, use);
   const { adjoining } = await import('../src/baths/wing.js');
-  for (const section of adjoining(use)) scene.add(section);
+  for (const section of adjoining(use, sculpture())) scene.add(section);
   scene.updateMatrixWorld(true);
   return { scene, objects };
 }
@@ -396,7 +397,7 @@ test('the swan spouts pour inside the circular fountain bowl', async () => {
     const splash = [];
     for (let i = 0; i < vertices.count; i++) {
       const p = fountain.root.worldToLocal(jet.localToWorld(new Vector3().fromBufferAttribute(vertices, i)));
-      if (Math.abs(p.y - 1.13) < 0.06) splash.push(Math.hypot(p.x, p.z));
+      if (Math.abs(p.y - 1.075) < 0.038) splash.push(Math.hypot(p.x, p.z));
     }
     assert.ok(splash.length);
     assert.ok(Math.max(...splash) < 1.38 && Math.min(...splash) > 0.77, 'water missed the bowl at ' + Math.max(...splash));
@@ -486,5 +487,48 @@ test('the reception wicket has a solid counter clear of walkers, with a lit way 
     assert.ok(at(x,-18.64) < 0.04);
     assert.ok(move({ x, z: -21 }, 0, 5.9, solids).z > -15.14);
     assert.ok(move({ x, z: -15.1 }, 0, -5.9, solids).z < -20.95);
+  }
+});
+
+test('a person wading up to the carved swans sees their crests and both jets start at the bills', async () => {
+  const {objects} = await baths();
+  const fountain = objects.find(item => item.kind === 'fountain');
+  const shape = new Box3().setFromObject(fountain.root, true);
+  assert.ok(shape.max.y > 3.66 && shape.max.y < 3.71, 'fountain height ' + shape.max.y);
+  const lips = [];
+  fountain.root.traverse(node => {
+    if (node.material?.name !== 'glass') return;
+    const vertices = node.geometry.attributes.position;
+    let nearest = Infinity;
+    for (let i = 0; i < vertices.count; i++) {
+      const p = fountain.root.worldToLocal(node.localToWorld(new Vector3().fromBufferAttribute(vertices, i)));
+      nearest = Math.min(nearest, Math.hypot(Math.abs(p.x)-0.15, p.y-2.821, p.z-0.247));
+    }
+    lips.push(nearest);
+  });
+  assert.equal(lips.length, 2);
+  for (const gap of lips) assert.ok(gap < 0.033, 'detached stream ' + gap);
+  fountain.animate(0);
+  let stone = 0;
+  fountain.root.traverseVisible(node => {
+    if (node.material?.name === 'marble') stone++;
+    assert.notEqual(node.material?.name, 'glass');
+  });
+  assert.ok(stone > 0, 'shutting off the water hid the carving');
+});
+
+test('walking around the circular fountain keeps shoes outside its projected lip', async () => {
+  const {objects} = await baths();
+  const solids = footprints(objects);
+  const startAt = { x: -4.67, z: -86.393 };
+  const crossing = move(startAt, 9.34, 0, solids);
+  assert.ok(crossing.x > 4.61, 'the fountain pinches off the deck at ' + crossing.x);
+  for (const angle of [-1.22, -1.57, 1.22, 1.57, 2.8, -2.8]) {
+    const dx = Math.sin(angle), dz = Math.cos(angle);
+    const center = objects.find(o => o.kind === 'fountain').root.position.z;
+    const start = {x: 2.34 * dx, z: center + 2.34 * dz};
+    const p = move(start, -dx * 2.33, -dz * 2.33, solids);
+    const r = Math.hypot(p.x, p.z - center);
+    assert.ok(r > 1.698 && r < 1.94, 'distance from the fountain ' + r);
   }
 });

@@ -75,7 +75,7 @@ export async function renderer(canvas, groups, items) {
   const { sections, transforms, paper } = pack(groups, items);
   const uniforms = {
     ...await assets, transforms: { value: transforms.map }, paper: { value: paper },
-    paperLamp: { value: new T.Vector3() },
+    paperLamp: { value: new T.Vector3() }, jets: { value: 1 },
     reading: { value: 0 }, lamp: { value: new T.Vector4(0, 0, 0, 0) }, target: { value: 0 }, torch: { value: 0 },
     look: { value: new T.Vector3() }, time: { value: 0 }, clipY: { value: -10 },
   };
@@ -122,8 +122,10 @@ export async function renderer(canvas, groups, items) {
     post.frame.value.set(width, height);
   }
   const light = items.find((a) => a.id === 'shelter-lantern')?.root.getObjectByProperty('isPointLight', true);
+  const swans = items.find(item => item.kind === 'fountain');
   const paperLamp = items.find(a => a.id === 'infirmary-cart').root.getObjectByName('paper-lamp');
   function updateLight() {
+    uniforms.jets.value = swans.fraction;
     uniforms.paperLamp.value.setFromMatrixPosition(paperLamp.matrixWorld).y += 0.25;
     for (const [i, tube] of tubes.entries()) uniforms.tubes.value[i].w = tube.fraction * tube.power;
     for (const [i, sconce] of sconces.entries()) uniforms.sconces.value[i].w = sconce.fraction * 0.78;

@@ -1,10 +1,11 @@
+import { installSwans } from './sculpture.js';
 import * as T from 'three';
 import { box, group, orb, panel, piece, pipe, rod } from './kit.js';
 import { spa, bath } from './plan.js';
 import { arch, rim, vessel } from './masonry.js';
 import { wall } from './building.js';
 
-const ivory = 0xe5d6b3, onyx = 0x28403d, gold = 0xc39243, alabaster = 0xe9deca;
+const ivory = 0xe5d6b3, onyx = 0x28403d, gold = 0xc39243;
 const quarter = Math.PI / 2;
 const posts = [-72, -77, -82, -87];
 
@@ -140,55 +141,6 @@ function arcade(parent, use, side) {
   entablature(face, side, span);
 }
 
-function swan(parent, side) {
-  const bird = group(parent, side * 0.58, 1.28, 0, -side * 0.115);
-  orb(bird, 0, 0.42, 0, 0.414, 0.38, 0.735, alabaster, 'marble');
-  const neck = [[0, 0.36, 0.37], [-side * 0.19, 0.75, 0.51], [-side * 0.315, 1.06, 0.49],
-    [-side * 0.12, 1.46, 0.31], [side * 0.17, 1.6, 0.39], [side * 0.24, 1.44, 0.58]];
-  pipe(bird, neck, 0.113, alabaster, 'marble', 35);
-  orb(bird, side * 0.24, 1.44, 0.58, 0.156, 0.14, 0.198, ivory, 'marble');
-  for (const sign of [-1, 1]) {
-    orb(bird, side * 0.24 + sign * 0.136, 1.47, 0.65, 0.035, 0.034, 0.034, onyx, 'enamel');
-    for (let i = 0; i < 8; i++) {
-      const r = i / 7, x = sign * (0.26 + r * 0.123);
-      const plume = orb(bird, x, 0.49 + r * 0.252, 0.18 - r * 0.624, 0.102, 0.152, 0.39 + r * 0.18, alabaster, 'marble');
-      plume.rotation.x = 0.33 + r * 0.72;
-      plume.rotation.y = -0.22 * sign;
-      const tip = plume.localToWorld(new T.Vector3(0, 0, -1));
-      bird.worldToLocal(tip);
-      rod(bird, [x + 0.053 * sign, 0.39, 0.23 - r * 0.44], tip.toArray(), 0.017, gold, 'brass', 6);
-    }
-  }
-  const bill = orb(bird, side * 0.245, 1.368, 0.788, 0.089, 0.057, 0.149, gold, 'brass');
-  bill.rotation.x = 0.45;
-  const stream = Array.from({ length: 17 }, (_, i) => {
-    const t = 0.5 * i / 16;
-    return [side * (0.245 - 0.15 * t), 1.322 - 0.56 * t - 4.905 * t * t, 0.89 + 0.52 * t];
-  });
-  return pipe(bird, stream, 0.022, 0xf6fff9, 'glass');
-}
-
-function fountain(parent, use) {
-  const base = group(parent, 0, 0, -87.65);
-  turned(base, [[0, 0], [1.49, 0], [1.49, 0.14], [1.42, 0.22], [1.31, 0.24], [1.25, 0.35],
-    [1.17, 0.55], [1.19, 0.72], [1.43, 0.87], [1.51, 1.02], [1.51, 1.145], [1.39, 1.15],
-    [1.19, 0.95], [0.77, 0.97], [0.71, 1.33], [0, 1.33]], ivory, 'marble');
-  for (const [y, radius] of [[0.22, 1.433], [0.83, 1.395], [1.09, 1.534], [1.28, 0.763]]) {
-    rod(base, [0, y - 0.03, 0], [0, y + 0.03, 0], radius, gold, 'brass', 48);
-  }
-  for (let i = 0; i < 24; i++) {
-    const a = i * Math.PI / 12;
-    orb(base, 1.196 * Math.cos(a), 0.55, 1.196 * Math.sin(a), 0.082, 0.193, 0.082, onyx, 'marble');
-  }
-  rod(base, [0, 1.096, 0], [0, 1.13, 0], 1.38, 0x388575, 'enamel', 48);
-  turned(base, [[0.52, 1.29], [0.45, 1.59], [0.2, 2.1], [0.13, 2.49], [0.32, 2.87],
-    [0.452, 3.05], [0.452, 3.13], [0.39, 3.13], [0.14, 3.02], [0, 3.02]], gold, 'brass');
-  const jets = [-1, 1].map((side) => swan(base, side));
-  use({ id: 'swan-fountain', kind: 'fountain', root: base, open: true, animate(t) {
-    for (const jet of jets) jet.visible = t > 0.15;
-  } });
-}
-
 function apseTrim(gable) {
   frieze(gable, 12.52, 0.725, 8);
   for (const y of [0.24, 0.36, 1.03, 4.14, 4.37]) {
@@ -229,7 +181,7 @@ function apse(parent, use) {
   }
 }
 
-export function glassBaths(parent, use) {
+export function glassBaths(parent, use, sculpture) {
   vessel(parent, use, spa, bath);
   apse(parent, use);
   const mid = (spa.end + spa.start) / 2;
@@ -243,5 +195,5 @@ export function glassBaths(parent, use) {
   const rose = panel(parent, 0, spa.height, mid, 12.32, span, null, 0, 'rose');
   rose.rotation.x = Math.PI / 2;
   use({ id: 'rose-window', root: rose, range: 15, kind: 'inspect' });
-  fountain(parent, use);
+  installSwans(parent, use, sculpture);
 }

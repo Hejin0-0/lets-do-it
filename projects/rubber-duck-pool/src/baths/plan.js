@@ -8,6 +8,7 @@ export const reception = 0.84;
 export const main = { half: 6, end: -11, start: 11, rails: [-6.6, 7.3], level: -2.26 };
 export const playPool = { half: 6.5, end: -58, start: -38, rails: [-42, -54], level: -0.12 };
 export const bath = { half: 4, end: -86, start: -73, rails: [-75, -84], level: -0.12 };
+export const fountain = { z: -88.23, radius: 1.507 };
 export const pools = [main, playPool, bath];
 export const risers = { count: 6, width: 3.2, depth: 0.36, height: 0.175 };
 export const shallow = -risers.count * risers.height;
@@ -115,7 +116,6 @@ export function footprints(objects) {
 const fixtures = [
   ...blocks.map((x) => footprint(x, main.end - 0.43, 0.78, 0.8)),
   ...[-1, 1].map((s) => footprint(s * risers.width / 2, 10.2, 0.07, 2.8)),
-  footprint(0, -87.65, 2.7, 2.15),
   footprint(-4.56, -25.82, 0.2, 1.42),
   footprint(-5.72, -12.68, 1.65, 1.76),
   footprint(8.12, -51.98, 3.3, 4.7),
@@ -142,7 +142,7 @@ function blocked(blocks, from, x, z) {
 
 function withinWalls(x, z, inset) {
   if (z > hall.start - 0.47) return z <= passageEnd + 0.21 && exits.some(e => Math.abs(e.x - x) <= 1 - inset);
-  if (z < spa.end + 0.46) return false;
+  if (z < spa.end + 0.46 || Math.hypot(x, z - fountain.z) < fountain.radius + inset) return false;
   if (Math.abs(z - (hall.end - 1.02)) < 0.34) return Math.abs(x) <= 0.89 - inset;
   if (Math.abs(z - clinic.start) < 0.53) return Math.abs(x) <= reception - inset;
   const room = rooms.find((r) => z < r.start - 0.38 && z > r.end + 0.38);
