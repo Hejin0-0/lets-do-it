@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { box, group, panel, piece, pipe, placard, rng, rod } from './kit.js';
+import { box, graffiti, group, piece, pipe, placard, rng, rod } from './kit.js';
 import { basin, bottom, hall, ladderSides, main, risers, shallow, slope } from './plan.js';
 
 const bone = 0xe5d5af, blue = 0x276766, oxide = 0x806042, steel = 0xa1a09c;
@@ -172,7 +172,7 @@ export function colonnade(parent, use, room, side, count, windows) {
     } else {
       box(bay, 0, room.height / 2, -0.36, step, room.height, 0.26, 0x908573, 'plaster');
       box(bay, 0, 0.93, -0.206, step, 1.86, 0.06, 0x446a61, 'tile');
-      panel(bay, 0, 1.52, -0.16, 4.14, 2.52, null, 0, 'tag').geometry.scale(i % 2 ? -1 : 1, 1, 1);
+      graffiti(bay, 0, 1.52, -0.16, 4.14, 2.52, i % 2);
     }
   }
   for (let i = 0; i <= count; i++) {

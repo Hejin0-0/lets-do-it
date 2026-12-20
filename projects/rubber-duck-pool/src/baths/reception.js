@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { box, group, orb, panel, patch, piece, pipe, print, rng, rod } from './kit.js';
+import { box, graffiti, group, orb, patch, piece, pipe, print, rng, rod } from './kit.js';
 import { clinic } from './plan.js';
 
 const enamel = 0xc3b99c, wood = 0x7e5130, nickel = 0x847c65, ink = 0x2a3639, green = 0x457774;
@@ -62,7 +62,7 @@ function reception(parent, use) {
   }
   box(parent, 0, 2.392, -16.058, 1.976, 0.089, 0.232, green, 'wood');
   const notice = group(side, 0.092, 1.946, -0.062);
-  panel(notice, 0.5, 0, 0, 1.44, 0.79, 'scrawl', 0, 'tag');
+  graffiti(notice, 0.5, 0, 0, 1.44, 0.79, false);
 }
 
 function surgeryLamp(parent) {

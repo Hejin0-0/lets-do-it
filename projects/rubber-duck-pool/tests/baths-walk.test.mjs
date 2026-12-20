@@ -532,3 +532,17 @@ test('walking around the circular fountain keeps shoes outside its projected lip
     assert.ok(r > 1.698 && r < 1.94, 'distance from the fountain ' + r);
   }
 });
+
+test('painted wall faces receive light from the same side as their plaster', async () => {
+  const {scene} = await baths();
+  const backwards = [];
+  scene.traverse(part => {
+    if (part.material?.name !== 'tag') return;
+    const ink = part.geometry.attributes.position;
+    const [a, b, c] = [0,1,2].map(i => new Vector3().fromBufferAttribute(ink, part.geometry.index.getX(i)));
+    const outward = b.sub(a).cross(c.sub(a)).normalize();
+    const n = new Vector3().fromBufferAttribute(part.geometry.attributes.normal, 0);
+    if (outward.dot(n) < 0.99) backwards.push(part.getWorldPosition(new Vector3()).toArray());
+  });
+  assert.equal(backwards.length, 0, 'wrong lighting side at ' + JSON.stringify(backwards));
+});

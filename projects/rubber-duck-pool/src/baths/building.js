@@ -4,7 +4,7 @@ import { litter } from './remains.js';
 import { fittings } from './fixtures.js';
 import { lostToys } from './play.js';
 import * as T from 'three';
-import { box, group, orb, panel, piece, pipe, placard, print, rng, rod } from './kit.js';
+import { box, graffiti, group, orb, panel, piece, pipe, placard, print, rng, rod } from './kit.js';
 import { ascent, blocks, exits, hall, main, passage } from './plan.js';
 import { colonnade, vessel } from './masonry.js';
 import { shelter } from './possessions.js';
@@ -87,8 +87,7 @@ function headwalls(parent, use) {
   panel(mural, 0, 0, 0.09, 12.4, 4.3, null, 0, 'mosaic');
   use({ root: mural, id: 'dolphins', range: 11, kind: 'inspect' });
   for (const side of [-1, 1]) {
-    const tag = panel(end, side * 5.48, 1.62, 0.231, 7.6, 3.1, null, 0, 'tag');
-    if (side === -1) tag.geometry.scale(-1, 1, 1);
+    graffiti(end, side * 5.48, 1.62, 0.231, 7.6, 3.1, side === -1);
     door(end, use, side < 0 ? 'ward-left' : 'ward-right', side * 0.7, 1.385, 'BASIN', side, 'passage');
   }
   placard(end, use, 'aid-sign', 0, 3.14, 0.32, 2.15, 0.39, 'FIRST AID', 0x213435, 0xefe4c7);

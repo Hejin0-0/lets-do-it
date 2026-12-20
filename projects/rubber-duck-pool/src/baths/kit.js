@@ -64,6 +64,14 @@ export function panel(parent, x, y, z, width, height, image, yaw = 0, skin = 'pr
   return mesh;
 }
 
+export function graffiti(parent, x, y, z, w, h, mirrored) {
+  const mesh = panel(parent, x, y, z, w, h, null, 0, 'tag');
+  if (mirrored) {
+    const uv = mesh.geometry.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
+  }
+}
+
 export function print(parent, x, y, z, width, height, text, background, foreground, yaw = 0) {
   return panel(parent, x, y, z, width, height, { text, background, foreground, aspect: width / height }, yaw);
 }
