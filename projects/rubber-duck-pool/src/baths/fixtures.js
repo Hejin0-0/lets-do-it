@@ -90,7 +90,7 @@ function creeper(parent, z, seed) {
 }
 
 function laneDrum(parent, use) {
-  const root = group(parent, -8.03, 0, -12.38);
+  const root = group(parent, -8.59, 0, -10.02);
   const spool = group(root, 0, 0.764, 0);
   for (const side of [-1, 1]) {
     const x = side * 0.779;

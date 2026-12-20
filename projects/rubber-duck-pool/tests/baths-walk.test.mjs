@@ -367,3 +367,14 @@ test('the corridor light can only be reached through an unobstructed doorway', a
   assert.equal(aim(0)?.kind, 'tube');
   assert.equal(aim(2.4)?.id, undefined);
 });
+
+test('a visitor can pass the diving base and lane drum to reach the west shutters', async () => {
+  const { objects } = await baths();
+  const solids = footprints(objects);
+  for (const x of [-7.12, -7.36]) {
+    const byWindow = move({ x, z: -14.21 }, 0, 6.8, solids);
+    assert.ok(Math.abs(byWindow.z + 7.41) < 0.001, 'the path pinches shut at ' + byWindow.z);
+    const back = move(byWindow, 0, -6.8, solids);
+    assert.ok(Math.abs(back.z + 14.21) < 0.001);
+  }
+});
