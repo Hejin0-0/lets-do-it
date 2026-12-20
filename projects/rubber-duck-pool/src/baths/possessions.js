@@ -333,7 +333,7 @@ function privacyPanel(part, phase) {
       1.665 * v + hem(u) * (1 - v) - 0.025 * v ** 9 * Math.sin(u * 8 * Math.PI) ** 2,
       0.037 * Math.cos(f) + 0.009 * Math.sin(f * 2) + 0.016 * Math.sin(12 * u + 7 * v)];
   };
-  patch(part, 88, 22, 0xaac5ad, fold);
+  patch(part, 88, 22, 0x96a48b, fold);
   for (let i = 0; i < 63; i++) {
     const [x, y, z] = fold((i + 0.5) / 63, 0);
     rod(part, [x, y + 0.011, z], [x - 0.014, y - 0.036 * (1 + Math.sin(47 * i)), z], 0.0024, 0x9eac92, 'cloth', 4);
@@ -407,8 +407,9 @@ function cartSupplies(parent) {
   rim.rotation.x = Math.PI / 2;
   rim.position.y = 0.092;
   const shade = group(top, -0.183, 0, 0.07);
+  shade.name = 'paper-lamp';
   cylinder(shade, 0, 0.05, 0, 0.087, 0.088, 0.1, 0x805039, 'iron');
-  patch(shade, 60, 7, 0xc38e38, (u, v) => {
+  patch(shade, 60, 7, 0xab8553, (u, v) => {
     const a = -tau * u, r = 0.075 + 0.004 * Math.sin(18 * a + v);
     return [r * Math.cos(a), 0.092 + v * (0.313 + 0.018 * Math.sin(417 * u)), r * Math.sin(a)];
   }, 'light');

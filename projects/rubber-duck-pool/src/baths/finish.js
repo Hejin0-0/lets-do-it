@@ -43,6 +43,9 @@ void main(){gl_FragColor = vec4(exterior(normalize(direction)),1.);}
 
 export const surfaceFragment = inputs + sunshine + diffuse + shared + `
 uniform float reading;
+uniform vec3 emitter,paperLamp;
+uniform sampler2D beamDepth;
+uniform mat4 beamVP;
 uniform sampler2D lime, dirt, paper, dolphins, tags, rose, faience, scrawl;
 ${moisture}
 uniform float clipY, target;
@@ -105,7 +108,8 @@ vec3 ceramics(vec2 uv,vec3 tint,float lip,out float glaze){
 vec3 tilework(vec2 coord,vec3 normal,vec3 albedo,float age,float damp,out float height,out float rough){
   bool deck=kind==MAT_DECK;
   bool pool=kind==MAT_POOL;
-  float size=deck?.256:pool?.151:.164;
+  bool ward=p.z< -15.1 && p.z> -33.9;
+  float size=ward?.145:deck?.256:pool?.151:.164;
   vec2 uv=(coord+vec2(.02,.012))/size;
   vec2 i=floor(uv);
   float rng=hash(i), lip=bevel(uv);
@@ -117,6 +121,14 @@ vec3 tilework(vec2 coord,vec3 normal,vec3 albedo,float age,float damp,out float 
     if(deck){
       float value=(.23+worn.g*1.48);
       worn=vec3(.51,.422,.32)*value*(.23+1.37*damp)*(.56+scar);
+    }
+    if(ward){
+      float row=mod(i.y,9.);
+      vec3 pattern=row==0.||row==6.?vec3(.205,.31,.35):vec3(.54,.61,.51);
+      float waterline=texture2D(dirt,coord*vec2(2.1,.18)).r;
+      float runs=1.-smoothstep(.24,.48,waterline);
+      worn=deck?worn*vec3(1.02,1.18,1.56):mix(worn,pattern,.522)*(.49+.62*lip);
+      worn*=1.-.61*runs;
     }
     albedo=mix(albedo,worn,age);
   }
@@ -148,6 +160,7 @@ vec3 tilework(vec2 coord,vec3 normal,vec3 albedo,float age,float damp,out float 
     float edge=smoothstep(.015,1.27,wallDist+.5*damp-.32);
     albedo*=mix(.19,1.,mix(1.,edge,age));
   } else if(!pool) albedo*=1.-.64*rim*age;
+  if(ward&&deck) albedo+=vec3(.095,.104,.107)*lip*(1.-wear);
   height=lip*.0025+age*(.0027*glaze+.002*scar)+.0012*rng-gone*.012;
   rough=mix(deck?.54:.281,.151,wet)*(.82+.26*glaze)+wear*.313;
   return albedo;
@@ -194,6 +207,13 @@ vec3 materialColor(vec3 normal,out float height,out float rough,out float metal)
     rough=.91;
     vec3 finish=mix(base*.9,base*(flake*.97+.16),age);
     finish*=mix(vec3(1.),patina*.48+.019,mold);
+    if(p.z< -15.46 && p.z> -33.5){
+      float grime=texture2D(dirt,coord*vec2(1.25,.114)).g;
+      float drip=smoothstep(.12,.45,grime)*(.63+.55*erode);
+      finish*=vec3(.56,.71,.894)*(.47+.66*drip);
+      finish+=vec3(.052,.071,.076)*sat(drip);
+      height+=.002*drip;
+    }
     if(p.z< -14.7 && p.z> -15.2 && abs(p.x)>1.62 && p.y<3.51){
       float left=step(p.x,0.);
       vec2 uv=(vec2(p.x,p.y)-vec2(left>.5?-4.45:4.23,2.129))/vec2(4.14,2.37)+.5;
@@ -235,7 +255,10 @@ vec3 materialColor(vec3 normal,out float height,out float rough,out float metal)
     float thread=texture2D(dirt,coord*6.).g;
     height=.00049*thread;
     rough=.88;
-    return base*(.39+.91*thread+.28*damp);
+    vec2 yarn=sin(coord*vec2(953.,1397.));
+    float weave=yarn.x*yarn.y*(1.-smoothstep(.00083,.003,length(fwidth(coord))));
+    height+=weave*.00017;
+    return base*(.337+.94*thread+.31*damp+.18*weave);
   }
   if(kind==MAT_MARBLE){
     rough=.21;
@@ -257,15 +280,37 @@ vec3 corridor(vec3 nn){
         +vec3(.73,.67,.49)*curtain*(.16+.73*sat(q.y*.49));
 }
 
-vec3 endLights(vec3 nn){
+float torchVisibility(vec3 position,vec3 normal,vec3 direction){
+  float facing=sat(dot(normal,direction));
+  vec4 q=beamVP*vec4(position+normal*.0075+direction*.0032,1.);
+  if(q.w<=0. || q.z>=q.w)return 0.;
+  vec3 uvz=q.xyz/q.w*.5+.5;
+  float visibility=0.;
+  float bias=.000004+(.00018*(1.-facing))/q.w;
+  for(int i=0;i<9;i++){
+    float a=2.4*float(i);
+    vec2 offset=vec2(cos(a),sin(a))*sqrt(float(i))*.00067;
+    visibility+=step(uvz.z-bias,texture2D(beamDepth,uvz.xy+offset).r);
+  }
+  return visibility/9.;
+}
+vec3 endLights(vec3 nn,vec3 normal,vec3 view,vec3 f0,float rough){
   vec3 offset=lamp.xyz-p;
   float d=length(offset);
   vec3 local=vec3(1.,.44,.12)*lamp.w*max(dot(nn,offset/max(.001,d)),0.)/(.085+d*d);
-  vec3 front=cameraPosition-p;
-  float len=length(front);
-  float cone=dot(-look,front/max(len,.001));
-  float beam=smoothstep(.86,.99,cone)+smoothstep(.967,1.,cone)*.8;
-  return local+vec3(.87,.91,1.)*torch*beam*sat(dot(nn,normalize(front)))*7./(1.+len*len*.37);
+  if(torch<.5) return local;
+  vec3 v=emitter-p;
+  float len=length(v);
+  vec3 dir=v/max(len,.001);
+  float cone=dot(-look,normalize(cameraPosition-p));
+  if(cone<.759||len>13.9)return local;
+  float falloff=smoothstep(.76,.935,cone)*.14+.85*smoothstep(.898,.991,cone)+.26*smoothstep(.966,1.,cone);
+  float beam=falloff*torchVisibility(p,normal,dir);
+  float at=sat(dot(nn,dir)), h=sat(dot(normalize(view+dir),nn));
+  float highlight=min(11.,ggx(h,max(.28,rough)))*at;
+  vec3 power=vec3(.661,.81,1.003)*beam*(1.-smoothstep(10.,13.9,len))*6.47/(1.81+.24*len*len);
+  return local+power*(at+f0*highlight+.09*sat(-nn.y+1.)+.38*sat(nn.y));
+
 }
 vec3 ceilingLight(vec3 nn){
   if(p.z > -15. || p.z < -69.)return vec3(0.);
@@ -281,6 +326,32 @@ vec3 ceilingLight(vec3 nn){
     total+=tubes[i].w*range*(.075+.925*cosine)*(.27+.73*direction.y)/d2;
   }
   return vec3(.839,1.,.949)*total;
+}
+vec3 wardLight(vec3 nn,vec3 view,float rough){
+  vec3 v=paperLamp-p;
+  float len=length(v);
+  float soft=sat(dot(nn,v/max(.01,len)));
+  float shadow=smoothstep(-.07,.04,p.y-.8)+.18;
+  vec3 local=vec3(1.,.618,.22)*(.17+.83*soft)*shadow*.062/(.052+len*len*2.06);
+  vec3 lit=vec3(.022,.038,.074)*(.54+.42*sat(nn.y+.41)) + local;
+  float entry=min(abs(p.z+20.),abs(p.z+29.));
+  float inDoor=1.-smoothstep(.73,1.81,abs(p.x));
+  float sky=exp(-.811*entry)*inDoor;
+  float spill=exp(-.119*pow(abs(p.z+16.),2.))*inDoor;
+  vec3 light=vec3(1.,.659,.328)*spill*(.102+.796*sat(nn.y));
+  lit+=light+vec3(.21,.27,.36)*sky*(.29+.75*sat(nn.y));
+  vec3 dir=reflect(-view,nn);
+  if(dir.y>.012 && kind==MAT_DECK){
+    vec2 roof=p.xz+dir.xz*(2.8-p.y)/dir.y;
+    vec2 glow=abs(roof-vec2(.23,-16.17));
+    float reflected=exp(-.76*glow.x*glow.x-.42*glow.y*glow.y);
+    lit+=vec3(1.85,1.145,.58)*reflected*(1.-smoothstep(.11,.51,rough));
+  }
+  vec2 streak=p.xz-vec2(.11,-17.64);
+  float strip=abs(streak.y+streak.x*.29);
+  float gold=exp(-strip*strip*12.)*exp(-.64*streak.x*streak.x);
+  lit+=vec3(2.2,1.29,.53)*gold*sat(nn.y)*exp(-4.*p.y);
+  return lit;
 }
 vec3 galleryLight(vec3 nn){
   vec2 roof=p.xz+vec2(-.34,.165)*(8.8-p.y);
@@ -327,6 +398,10 @@ void main(){
   if(kind==MAT_LIGHT){
     float wick=step(length(lamp.xyz-p),.11);
     float glow=3.4+wick*(14.+2.2*sin(time*14.6)+sin(time*27.));
+    if(distance(p,paperLamp)<.27){
+      float grain=texture2D(dirt,p.xy*vec2(1.9,.51)).g;
+      glow=(1.02+grain*1.42)*(1.1+.29*sin(p.x*241.));
+    }
     gl_FragColor=vec4(base*glow,1.);
     return;
   }
@@ -348,6 +423,7 @@ void main(){
   shade+=sky*vec3(.28,.405,.583)*(.63+.37*corner);
   shade+=vec3(.021,.042,.093)*lido;
   if(spa>0.) shade+=spa*galleryLight(nn);
+  if(p.z< -15.01 && p.z> -33.95) shade+=wardLight(nn,view,rough);
   if(p.z>15.02 && abs(p.x)<4.62 && p.y<3.1) shade+=corridor(nn);
   if(room>.01){
     float corners=min(10.-abs(p.x),15.-abs(p.z));
@@ -382,8 +458,13 @@ void main(){
     env=env*.28+vec3(.038,.024,.009)+1.63*texture2D(rose,uv).rgb*roof*step(.02,ref.y);
   }
   vec3 fresnel=f0+(max(vec3(1.-rough),f0)-f0)*pow(1.-nv,5.);
-  vec3 diffuseLight=shade+bounceLight+beam*nl*direct+endLights(nn)+ceilingLight(nn);
+  vec3 diffuseLight=shade+bounceLight+beam*nl*direct+endLights(nn,normal,view,f0,rough)+ceilingLight(nn);
   vec3 radiance=color*diffuseLight*(1.-metal)+sunGloss+env*fresnel*(1.-rough*.82);
+  if(p.z< -15. && p.z> -34. && torch>.0 && metal>.3){
+    float gleam=pow(sat(dot(ref,normalize(emitter-p))),12.);
+    radiance+=color*vec3(.32,.456,.67)*gleam*metal*torchVisibility(p,normal,normalize(emitter-p));
+  }
+  if(kind==MAT_PRINT && abs(p.z+20.31)<.019) radiance*=.66+.74*texture2D(lime,p.xy*2.).g;
   if(kind==MAT_PRINT && reading>.5){
     vec3 fill=sqrt(diffuseLight+.013);
     radiance=color*fill;

@@ -6,7 +6,7 @@ import { advanceStride, toysInMotion } from './motion.js';
 import { body } from './body.js';
 import { controls } from './controls.js';
 import { advanceTrip, frame, selection, trip } from './interaction.js';
-import { clamp, doorCrossed, floorAt, footprints, move, poolAt } from './plan.js';
+import { clamp, clinic, doorCrossed, floorAt, footprints, move, poolAt } from './plan.js';
 import { cards } from './signs.js';
 import { renderer } from './renderer.js';
 
@@ -39,8 +39,11 @@ async function visit() {
   view.resize(camera);
   window.addEventListener('resize', () => view.resize(camera));
 
-  let player, eyeY, phase, ride, perch, focus, pace, torch = false, muted = false;
+  let player, eyeY, phase, ride, perch, focus, pace, manualTorch, muted = false;
   let card, driftX, driftY;
+  function torchOn() {
+    return manualTorch ?? (player.z < clinic.start + 0.92 && player.z > clinic.end - 0.92);
+  }
   function reset() {
     if (focus) focus.open = false;
     card = undefined;
@@ -106,7 +109,7 @@ async function visit() {
       else if (!ride && !perch && !focus) toys.release(player, true, solids);
       return;
     }
-    if (key === 'torch' || key === 'hold') return torch = !torch;
+    if (key === 'torch' || key === 'hold') return manualTorch = !torchOn();
     if (key === 'mute') return muted = audio.mute();
     return useTarget(x, y);
   }
@@ -218,12 +221,12 @@ async function visit() {
     for (const root of groups) root.updateMatrixWorld();
     target = select(0, 0, toys.held);
     canvas.style.cursor = target ? 'pointer' : 'grab';
-    view.draw(camera, now * 0.001, items.indexOf(target) + 1, torch, changed, focus);
+    view.draw(camera, now * 0.001, items.indexOf(target) + 1, torchOn(), changed, focus);
     requestAnimationFrame(tick);
   }
   window.__pool = {
     position: (id) => items.find((item) => item.id === id)?.root.getWorldPosition(new T.Vector3()),
-    state: () => ({ ...player, eye: eyeY, torch, muted, target: target?.id, view: focus?.id, card: cards[card]?.[0],
+    state: () => ({ ...player, eye: eyeY, torch: torchOn(), muted, target: target?.id, view: focus?.id, card: cards[card]?.[0],
       holding: toys.held?.id, climbing: !!ride, standing: perch?.perch, active: items.filter((i) => i.open).map((i) => i.id) }),
   };
   requestAnimationFrame(tick);

@@ -474,3 +474,17 @@ test('the reception and pool signs mark two successive doorways, with solid jamb
   assert.ok(move({x: 1.04, z: -21}, 0, 2, obstacles).z < -20);
   assert.ok(move({x: 0.54, z: -21}, 0, 2, obstacles).z > -19.1);
 });
+
+test('the reception wicket has a solid counter clear of walkers, with a lit way through in both directions', async () => {
+  const {scene, objects} = await baths();
+  const at = (x,z) => new Raycaster(new Vector3(x, 1.45, z), new Vector3(0,-1,0), 0, 1.6).intersectObject(scene)[0]?.point.y;
+  const counter = at(-1.01, -18.64);
+  assert.ok(counter > 0.79 && counter < 1.21, 'counter height ' + counter);
+  const solids = footprints(objects);
+  assert.ok(move({ x: 0, z: -18.64 }, -1.1, 0, solids).x > -0.8, 'walked inside the counter');
+  for (const x of [-0.4, 0.4]) {
+    assert.ok(at(x,-18.64) < 0.04);
+    assert.ok(move({ x, z: -21 }, 0, 5.9, solids).z > -15.14);
+    assert.ok(move({ x, z: -15.1 }, 0, -5.9, solids).z < -20.95);
+  }
+});

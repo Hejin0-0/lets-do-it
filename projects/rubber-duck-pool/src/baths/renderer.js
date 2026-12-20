@@ -3,6 +3,7 @@ import { defines, pack, worldVertex } from './batch.js';
 import { daylight, quad } from './transport.js';
 import { surfaceFragment, skyFragment } from './finish.js';
 import { atmosphere, lens } from './camera.js';
+import { dust } from './dust.js';
 import { bath, main, playPool } from './plan.js';
 
 async function surfaces() {
@@ -74,6 +75,7 @@ export async function renderer(canvas, groups, items) {
   const { sections, transforms, paper } = pack(groups, items);
   const uniforms = {
     ...await assets, transforms: { value: transforms.map }, paper: { value: paper },
+    paperLamp: { value: new T.Vector3() },
     reading: { value: 0 }, lamp: { value: new T.Vector4(0, 0, 0, 0) }, target: { value: 0 }, torch: { value: 0 },
     look: { value: new T.Vector3() }, time: { value: 0 }, clipY: { value: -10 },
   };
@@ -90,6 +92,7 @@ export async function renderer(canvas, groups, items) {
   const scene = drawables(sections, uniforms);
   const sun = daylight(device, scene, uniforms, type);
   Object.assign(uniforms, sun.u);
+  scene.add(dust(uniforms));
   const picture = new T.WebGLRenderTarget(1, 1, {
     type, depthTexture: new T.DepthTexture(1, 1), generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter,
   });
@@ -97,7 +100,7 @@ export async function renderer(canvas, groups, items) {
   const vapor = new T.WebGLRenderTarget(1, 1, { type, depthBuffer: false });
   const mirrored = new T.PerspectiveCamera();
   const post = {
-    ...sun.u, picture: { value: picture.texture }, reflection: { value: reflection.texture },
+    ...sun.u, torch: uniforms.torch, picture: { value: picture.texture }, reflection: { value: reflection.texture },
     vapor: { value: vapor.texture }, sceneDepth: { value: picture.depthTexture }, dirt: uniforms.dirt,
     eye: { value: new T.Vector3() }, time: uniforms.time, ring: { value: new T.Vector3(0, 0, -20) },
     pool: { value: new T.Vector4() }, reading: uniforms.reading, frame: { value: new T.Vector2() },
@@ -119,7 +122,9 @@ export async function renderer(canvas, groups, items) {
     post.frame.value.set(width, height);
   }
   const light = items.find((a) => a.id === 'shelter-lantern')?.root.getObjectByProperty('isPointLight', true);
+  const paperLamp = items.find(a => a.id === 'infirmary-cart').root.getObjectByName('paper-lamp');
   function updateLight() {
+    uniforms.paperLamp.value.setFromMatrixPosition(paperLamp.matrixWorld).y += 0.25;
     for (const [i, tube] of tubes.entries()) uniforms.tubes.value[i].w = tube.fraction * tube.power;
     for (const [i, sconce] of sconces.entries()) uniforms.sconces.value[i].w = sconce.fraction * 0.78;
     if (light) {
@@ -141,7 +146,7 @@ export async function renderer(canvas, groups, items) {
     post.reading.value = Number(focus?.kind === 'read');
     transforms.update();
     updateLight();
-    sun.update(z, changed);
+    sun.update(camera, changed);
     mirrorEye(camera, mirrored, pool.level);
     post.mirrorVP.value.multiplyMatrices(mirrored.projectionMatrix, mirrored.matrixWorldInverse);
     uniforms.clipY.value = pool.level - 0.18;

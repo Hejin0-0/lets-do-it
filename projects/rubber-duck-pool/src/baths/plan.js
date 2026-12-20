@@ -116,6 +116,7 @@ const fixtures = [
   ...blocks.map((x) => footprint(x, main.end - 0.43, 0.78, 0.8)),
   ...[-1, 1].map((s) => footprint(s * risers.width / 2, 10.2, 0.07, 2.8)),
   footprint(0, -87.65, 2.7, 2.15),
+  footprint(-4.56, -25.82, 0.2, 1.42),
   footprint(-5.72, -12.68, 1.65, 1.76),
   footprint(8.12, -51.98, 3.3, 4.7),
 ];
@@ -142,6 +143,7 @@ function blocked(blocks, from, x, z) {
 function withinWalls(x, z, inset) {
   if (z > hall.start - 0.47) return z <= passageEnd + 0.21 && exits.some(e => Math.abs(e.x - x) <= 1 - inset);
   if (z < spa.end + 0.46) return false;
+  if (Math.abs(z - (hall.end - 1.02)) < 0.34) return Math.abs(x) <= 0.89 - inset;
   if (Math.abs(z - clinic.start) < 0.53) return Math.abs(x) <= reception - inset;
   const room = rooms.find((r) => z < r.start - 0.38 && z > r.end + 0.38);
   return Math.abs(x) <= (room ? room.half - 0.25 : passage) - inset;

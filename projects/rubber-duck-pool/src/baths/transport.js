@@ -161,7 +161,13 @@ export function daylight(renderer, solid, uniforms, type) {
   const mobile = new T.WebGLRenderTarget(size / 2, Math.ceil(height / 2), {
     format: T.RedFormat, depthTexture: new T.DepthTexture(size / 2, Math.ceil(height / 2)),
   });
+  const beam = new T.PerspectiveCamera(82, 1, 0.04, 14);
+  const beamMap = new T.WebGLRenderTarget(1024, 1024, {
+    format: T.RedFormat, depthTexture: new T.DepthTexture(1024, 1024),
+  });
   const u = {
+    beamDepth: { value: beamMap.depthTexture }, beamVP: { value: new T.Matrix4() },
+    emitter: { value: beam.position },
     movingDepth: { value: mobile.depthTexture },
     sunDepth: { value: map.depthTexture }, flux: { value: map.texture },
     lightVP: { value: new T.Matrix4() }, inverseLight: { value: new T.Matrix4() },
@@ -170,14 +176,15 @@ export function daylight(renderer, solid, uniforms, type) {
   };
   const flux = new T.ShaderMaterial({ uniforms, defines, vertexShader: worldVertex, fragmentShader: fluxFragment, side: T.DoubleSide });
   const depth = new T.ShaderMaterial({
-    uniforms, vertexShader: worldVertex, fragmentShader: 'void main(){gl_FragColor=vec4(0.);}',
+    uniforms, vertexShader: worldVertex, defines,
+    fragmentShader: inputs + 'void main(){if(kind==MAT_LIGHT) discard;gl_FragColor=vec4(0.);}',
     side: T.DoubleSide, colorWrite: false,
   });
-  function capture(target, material, layer) {
+  function capture(target, material, layer, from = light) {
     renderer.setRenderTarget(target);
-    light.layers.set(layer);
+    from.layers.set(layer);
     solid.overrideMaterial = material;
-    renderer.render(solid, light);
+    renderer.render(solid, from);
     solid.overrideMaterial = null;
   }
   const bake = quad(transfer, u);
@@ -201,8 +208,16 @@ export function daylight(renderer, solid, uniforms, type) {
     volumes.set(room, volume);
     u.probes.value = volume.texture;
   }
-  function update(z, changed) {
-    fixed(z, changed);
+  const aim = new T.Vector3();
+  function update(camera, changed) {
+    fixed(camera.position.z, changed);
+    if (uniforms.torch.value) {
+      beam.position.set(0.19, -0.215, -0.09).applyMatrix4(camera.matrixWorld);
+      beam.lookAt(aim.set(0, -0.075, -3.8).applyMatrix4(camera.matrixWorld));
+      beam.updateMatrixWorld();
+      u.beamVP.value.multiplyMatrices(beam.projectionMatrix, beam.matrixWorldInverse);
+      capture(beamMap, depth, 0, beam);
+    }
     capture(mobile, depth, 1);
     renderer.setRenderTarget(null);
   }

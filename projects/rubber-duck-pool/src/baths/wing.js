@@ -1,3 +1,4 @@
+import { wardDetails } from './reception.js';
 import { wardFloor } from './remains.js';
 import { play } from './play.js';
 import * as T from 'three';
@@ -77,8 +78,9 @@ function firstAid(parent, use) {
       fixture(parent, use, side * 2.2, 3.62, ward.position.z + z, 1.68, 4.5, false);
     }
   }
-  const chart = group(ward, -half + 0.12, 1.9, 1.75, Math.PI / 2);
+  const chart = group(parent, -3.622, 2.037, -20.299, Math.PI);
   box(chart, 0, 0, 0, 0.87, 1.27, 0.08, wood, 'wood');
+  chart.rotation.z = -0.061;
   panel(chart, 0, 0, 0.042, 0.79, 1.19, 'vision');
   use({ id: 'eye-chart', root: chart, kind: 'read' });
   const front = wall(parent, clinic, start, [[0, reception]], 2.56);
@@ -89,6 +91,7 @@ function firstAid(parent, use) {
   threshold(parent, use, clinic, end, 'LIDO', 'FIRST AID');
   infirmary(parent, use);
   wardFloor(parent, use);
+  wardDetails(parent, use);
 }
 
 const vaultRise = 3.88;

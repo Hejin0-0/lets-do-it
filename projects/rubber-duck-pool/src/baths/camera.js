@@ -38,7 +38,7 @@ uniform mat4 worldFromClip, mirrorVP;
 uniform vec3 eye;
 uniform vec4 pool;
 uniform vec3 ring;
-uniform float time, reading;
+uniform float time, reading, torch;
 uniform vec2 frame;
 float sat(float v){return clamp(v,0.,1.);}
 float noise(vec2 x){
@@ -126,7 +126,16 @@ void main(){
     float average=dot(textureLod(picture,vec2(.5),12.).rgb,vec3(.2126,.7152,.0722));
     hdr*=clamp(.265/max(.001,average),.04,34.);
   } else hdr+=.057*max(vec3(0.),bloom-.89);
+  float ward=smoothstep(16.,21.,-eye.z)*(1.-smoothstep(28.,33.,-eye.z));
+  float scatter=ward*torch*(1.-reading);
+  float spot=exp(-17.*r2);
+  hdr+=vec3(.019,.031,.054)*spot*scatter*(1.-exp(-.319*d));
+  hdr+=ward*vec3(.004,.011,.023)*smoothstep(2.5,16.,d);
+  hdr*=1.+.037*ward;
   float vignette=1.-.97*r2;
+  vec2 edge=pow(abs(screen)*2.,vec2(5.));
+  vignette*=1.-ward*(1.-reading)*smoothstep(.42,1.45,edge.x+edge.y)*.9;
+  vignette*=1.-ward*(1.-reading)*.76*smoothstep(.032,.236,r2);
   float veil=1.-smoothstep(15.,19.,-eye.z);
   float day=smoothstep(32.,36.,-eye.z)*(1.-smoothstep(60.,65.,-eye.z));
   hdr*=1.-.281*veil-.442*day;
