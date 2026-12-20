@@ -38,12 +38,16 @@ test('pushes transfer momentum, bounce off coping and settle without a frame rat
   assert.equal(balls.length, 2);
   const { knock, drift } = await import('../src/baths/motion.js');
   const [a, b] = balls;
+  let reference;
   for (const hz of [30, 90]) {
     a.root.position.set(0, playPool.level, -49);
     b.root.position.set(1, playPool.level, -49);
+    b.velocity.set(0, 0, 0);
     knock(a, { x: -1, z: -49 });
     for (let i = 0; i < hz; i++) drift(balls, 1 / hz);
     assert.ok(b.root.position.x > 1.3, 'second ball stayed at ' + b.root.position.x);
+    if (reference) assert.ok(b.root.position.distanceTo(reference) < 0.05, 'rates disagree on the second ball');
+    reference = b.root.position.clone();
     b.root.position.x = playPool.half - b.radius - 0.002;
     knock(b, { x: 0, z: -49 });
     drift(balls, 1 / hz);
@@ -129,4 +133,24 @@ test('examining the flume from the water keeps the part under the gaze in view a
   const aim = lip.project(eye);
   assert.ok(eye.fov > 20 && eye.fov <= 64, 'inspection widened to ' + eye.fov);
   assert.ok(Math.hypot(aim.x, aim.y) < 0.15, 'the slide lip left the centre of the picture');
+});
+
+test('a floating ball can be kicked clear of the water and lands once at any refresh rate', async () => {
+  const ball = build().find((o) => o.kind === 'ball');
+  const { knock, roll } = await import('../src/baths/motion.js');
+  for (const hz of [30, 60, 90, 120, 144]) {
+    ball.root.position.set(0, main.level, -9);
+    ball.velocity.set(0, -0.2, 0);
+    roll(ball, 1 / hz);
+    const rest = ball.root.position.y;
+    knock(ball, { x: -1, z: -9 });
+    let peak = rest, landings = 0;
+    for (let i = 0; i < hz; i++) {
+      if (roll(ball, 1 / hz)) landings++;
+      peak = Math.max(peak, ball.root.position.y);
+    }
+    assert.ok(Math.abs(peak - rest - 0.238) < 0.01, hz + ' Hz kick lifted the ball by ' + (peak - rest));
+    assert.equal(landings, 1);
+    assert.equal(ball.root.position.y, rest);
+  }
 });

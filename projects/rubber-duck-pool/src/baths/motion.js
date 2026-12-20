@@ -76,7 +76,7 @@ export function roll(ball, dt) {
   else contain(ball, hall, 0.77);
   const deck = floorAt(p);
   const water = inPool(p) && deck < main.level;
-  const floating = water && p.y < main.level + radius * 0.54;
+  const floating = water && v.y <= 0 && p.y < main.level + radius * 0.54;
   const splash = !ball.floating && floating;
   ball.floating = floating;
   if (floating) {
