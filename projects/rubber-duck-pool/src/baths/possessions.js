@@ -151,13 +151,32 @@ function campLantern(parent, use) {
   const root = group(parent, 8.02, 0, 5.11);
   cylinder(root, 0, 0.055, 0, 0.13, 0.15, 0.11, 0x574c3f, 'iron');
   cylinder(root, 0, 0.13, 0, 0.11, 0.13, 0.06, RUST, 'iron');
-  cylinder(root, 0, 0.29, 0, 0.10, 0.10, 0.25, 0xc7a474, 'glass');
+  const chimney = new T.LatheGeometry([[0.064, 0.135], [0.094, 0.16], [0.102, 0.185], [0.1, 0.216],
+    [0.069, 0.315], [0.068, 0.389], [0.077, 0.424]].map(a => new T.Vector2(...a)), 40);
+  piece(root, chimney, 0xd8cdb2, 'glass');
+  cylinder(root, 0, 0.168, 0, 0.019, 0.069, 0.036, 0xc18b4d, 'brass');
+  cylinder(root, 0, 0.187, 0, 0.011, 0.012, 0.031, 0x39261a, 'cloth');
+  for (const y of [0.012, 0.106, 0.145, 0.413, 0.433]) {
+    const trim = y < 0.11 ? 0.144 : y === 0.145 ? 0.112 : 0.131;
+    cylinder(root, 0, y, 0, trim, trim, 0.009, 0x98734c, 'brass', 36);
+  }
+  rod(root, [0, 0.085, 0.108], [0, 0.085, 0.155], 0.014, 0x826237, 'brass');
+  rod(root, [0, 0.085, 0.15], [0, 0.085, 0.164], 0.027, 0xb98444, 'brass');
+  for (let i = 0; i < 12; i++) {
+    const rib = group(root, 0, 0, 0, i * Math.PI / 6);
+    const hue = i % 3 ? 0x22221a : 0x4d372a;
+    box(rib, 0, 0.456, 0.091, 0.022, 0.021, 0.008, hue, 'metal').rotation.x = -0.88;
+    if (i % 2 === 0) pipe(rib, [[0, 0.144, 0.1], [0, 0.212, 0.109], [0, 0.41, 0.096]], 0.0026, IRON, 'iron');
+  }
+  cylinder(root, 0, 0.474, 0, 0.058, 0.075, 0.027, IRON, 'iron');
+  cylinder(root, 0, 0.492, 0, 0.071, 0.071, 0.012, 0x453627, 'brass');
   for (const x of [-0.12, 0.12]) {
     rod(root, [x, 0.14, 0], [x * 0.7, 0.43, 0], 0.009, IRON, 'iron');
   }
   cylinder(root, 0, 0.44, 0, 0.07, 0.14, 0.06, 0x5f5547, 'iron');
   pipe(root, [[-0.08, 0.46, 0], [-0.07, 0.59, 0], [0, 0.64, 0], [0.07, 0.59, 0], [0.08, 0.46, 0]], 0.009, IRON, 'iron');
-  const flame = orb(root, 0, 0.27, 0, 0.037, 0.085, 0.037, 0xffbb63, 'light');
+  const flame = piece(root, new T.LatheGeometry([[0, 0.196], [0.017, 0.208], [0.021, 0.231],
+    [0.015, 0.257], [0.007, 0.282], [0, 0.30]].map(a => new T.Vector2(...a)), 16), 0xffb23e, 'light');
   const light = new T.PointLight(0xffae68, 0, 2.6, 2);
   light.position.set(0, 0.28, 0);
   root.add(light);
@@ -166,7 +185,7 @@ function campLantern(parent, use) {
     light.intensity = 1.3 * fraction;
   };
   animate(0);
-  use({ id: 'shelter-lantern', root, kind: 'light', animate });
+  use({ id: 'shelter-lantern', root, kind: 'light', grip: 'lantern', mobile: true, radius: 0.16, animate });
 }
 
 function campWater(parent, use) {

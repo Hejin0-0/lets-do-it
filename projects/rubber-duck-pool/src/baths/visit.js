@@ -79,6 +79,7 @@ async function visit() {
   }
   function engage(item) {
     if (!item) return false;
+    if (item.grip) return toys.take(item);
     if (item.velocity) {
       toys.push(item, player, performance.now() * 0.001);
       return true;
@@ -100,7 +101,12 @@ async function visit() {
   function act(key, x = 0, y = 0) {
     if (key === 'reset') return reset();
     if (key === 'leave') return leave();
-    if (key === 'torch') return torch = !torch;
+    if (key === 'alternate' || (key === 'hold' && toys.held)) {
+      if (toys.held?.grip === 'lantern') toys.held.open = !toys.held.open;
+      else if (!ride && !perch && !focus) toys.release(player, true, solids);
+      return;
+    }
+    if (key === 'torch' || key === 'hold') return torch = !torch;
     if (key === 'mute') return muted = audio.mute();
     return useTarget(x, y);
   }
@@ -114,7 +120,9 @@ async function visit() {
       return true;
     }
     if (focus || perch) { leave(); return true; }
-    return engage(select(x, y));
+    const item = select(x, y, toys.held);
+    if (toys.held && (!item || item.grip || item.velocity)) return toys.release(player, false, solids);
+    return engage(item);
   }
   const read = controls(canvas, act, look, audio.wake);
   function animate(dt) {
@@ -182,7 +190,6 @@ async function visit() {
     camera.rotation.set(player.pitch, player.yaw, sway * 0.009 * Math.cos(phase), 'YXZ');
     if (focus && focus.kind !== 'rest') frame(camera, focus, card);
     camera.updateMatrixWorld();
-    stride(player, player.yaw, phase, pace);
     footsteps(distance, wet, dt, time, wet ? speed : 0);
   }
   function footsteps(distance, wet, dt, time, wading) {
@@ -203,10 +210,13 @@ async function visit() {
     const changed = animate(dt);
     observe(dt, now * 0.001);
     for (const curtain of curtains) curtain.draw(player);
-    toys.update(dt, now * 0.001, player);
+    const reading = focus?.kind === 'read';
+    if (reading && toys.held) toys.held.root.position.set(player.x, player.y + 0.71, player.z);
+    toys.update(dt, now * 0.001, player, reading ? null : camera, solids);
+    stride(player, player.yaw, phase, pace, reading ? null : toys.held, camera);
     if (!reduced.matches) for (const line of pennants) line.flutter(now * 0.001);
     for (const root of groups) root.updateMatrixWorld();
-    target = select(0, 0);
+    target = select(0, 0, toys.held);
     canvas.style.cursor = target ? 'pointer' : 'grab';
     view.draw(camera, now * 0.001, items.indexOf(target) + 1, torch, changed, focus);
     requestAnimationFrame(tick);
@@ -214,7 +224,7 @@ async function visit() {
   window.__pool = {
     position: (id) => items.find((item) => item.id === id)?.root.getWorldPosition(new T.Vector3()),
     state: () => ({ ...player, eye: eyeY, torch, muted, target: target?.id, view: focus?.id, card: cards[card]?.[0],
-      climbing: !!ride, standing: perch?.perch, active: items.filter((i) => i.open).map((i) => i.id) }),
+      holding: toys.held?.id, climbing: !!ride, standing: perch?.perch, active: items.filter((i) => i.open).map((i) => i.id) }),
   };
   requestAnimationFrame(tick);
 }

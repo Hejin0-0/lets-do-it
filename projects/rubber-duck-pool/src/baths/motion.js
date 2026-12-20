@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { clamp, floorAt, footprints, hall, inPool, main, playPool, wetStart } from './plan.js';
+import { clamp, floorAt, footprints, freeSpace, inPool, main, playPool, poolAt, wetStart } from './plan.js';
 
 const spin = new T.Vector3();
 const STRIDE = 0.72;
@@ -51,7 +51,7 @@ function contain({ root, radius, velocity }, bounds, restitution) {
   p.z = z;
 }
 
-export function drift(toys, dt) {
+export function drift(toys, dt, bounds = playPool) {
   const decay = Math.exp(-dt * 1.21);
   for (const { root, velocity } of toys) {
     root.position.addScaledVector(velocity, (1 - decay) / 1.21);
@@ -59,24 +59,32 @@ export function drift(toys, dt) {
   }
   for (let i = 0; i < toys.length; i++) {
     for (let j = i + 1; j < toys.length; j++) collide(toys[i], toys[j]);
-    contain(toys[i], playPool, 0.69);
+    contain(toys[i], bounds, 0.69);
   }
 }
 
-function land(ball, deck, dt) {
-  const { root: { position: p }, velocity: v, radius } = ball;
-  const water = inPool(p) && deck < main.level;
-  const floating = water && v.y <= 0 && p.y < main.level + radius * 0.54;
-  const splash = !ball.floating && floating;
-  ball.floating = floating;
-  if (floating) {
-    p.y = main.level + radius * 0.42;
+function baseHeight(item) {
+  if (item.grip === 'duck') return 0.035;
+  return item.radius - item.rise;
+}
+
+function land(item, dt) {
+  const { root: { position: p }, velocity: v } = item;
+  const floor = floorAt(p);
+  const pool = poolAt(p.z);
+  const waterline = pool && floor < pool.level ? pool.level + (item.kind === 'ball' ? item.radius * 0.42 : 0) : -Infinity;
+  const splash = !item.floating && p.y <= waterline;
+  item.floating = v.y <= 0 && p.y <= waterline;
+  if (item.floating) {
+    p.y = waterline;
     v.y = 0;
     v.multiplyScalar(Math.exp(-dt * 2.12));
-  } else if (p.y < deck + radius) {
-    p.y = deck + radius;
-    v.y = v.y < -0.64 ? -v.y * 0.58 : 0;
+  } else if (p.y < floor + baseHeight(item)) {
+    p.y = floor + baseHeight(item);
+    const bounce = item.grip === 'duck' ? 0.21 : 0.58;
+    v.y = v.y < -0.64 ? -v.y * bounce : 0;
     v.multiplyScalar(Math.exp(-dt * 1.84));
+    if (v.lengthSq() < 0.00001) v.setScalar(0);
   }
   return splash;
 }
@@ -84,31 +92,99 @@ function land(ball, deck, dt) {
 export function roll(ball, dt, obstacles = []) {
   const { root, velocity: v, radius } = ball;
   const p = root.position;
-  if (v.lengthSq() < 0.00001 && !ball.floating) return false;
-  const wasIn = inPool(p);
-  for (const axis of ['x', 'z']) {
-    const other = axis === 'x' ? 'z' : 'x';
-    const next = p[axis] + v[axis] * dt;
-    if (obstacles.some(b => Math.abs(next - b[axis]) < (axis === 'x' ? b.w : b.d)
-        && Math.abs(p[other] - b[other]) < (axis === 'x' ? b.d : b.w))) v[axis] *= -0.66;
-    else p[axis] = next;
-  }
+  if (!v.lengthSq() && !ball.floating) return false;
+  const inside = inPool(p) && poolAt(p.z);
+  if (freeSpace(p.x + v.x * dt, p.z, radius, obstacles)) p.x += v.x * dt;
+  else v.x *= -0.66;
+  if (freeSpace(p.x, p.z + v.z * dt, radius, obstacles)) p.z += v.z * dt;
+  else v.z *= -0.66;
   p.y += (v.y - 4.905 * dt) * dt;
   v.y -= 9.81 * dt;
-  if (wasIn && p.y < radius) contain(ball, main, 0.72);
-  else contain(ball, hall, 0.77);
-  const deck = floorAt(p);
-  const splash = land(ball, deck, dt);
+  if (inside && p.y < baseHeight(ball)) contain(ball, inside, 0.72);
+  const splash = land(ball, dt);
   const speed = Math.hypot(v.x, v.z);
-  if (speed > 0.003) root.rotateOnWorldAxis(spin.set(v.z, 0, -v.x).normalize(), speed * dt / radius);
+  if (ball.kind === 'ball' && speed > 0.003) root.rotateOnWorldAxis(spin.set(v.z, 0, -v.x).normalize(), speed * dt / radius);
+  else root.rotation.y += speed * dt;
   return splash;
 }
 
+function carry(item, camera, time) {
+  const lantern = item.grip === 'lantern';
+  const ball = item.grip === 'ball';
+  const reach = ball ? item.radius * 2.42 + 0.21 : lantern ? 0.68 : 0.79;
+  const hand = ball ? 0.42 : lantern ? 0.59 : 0.51;
+  const bob = 0.006 * Math.sin(time * 2.2);
+  const pos = item.root.position;
+  pos.set(hand * reach * Math.min(camera.aspect / 1.22, 1), -reach * (lantern ? 0.574 : 0.416) + bob, -reach);
+  pos.applyMatrix4(camera.matrixWorld);
+  if (lantern) pos.y -= 0.059;
+  if (ball) pos.y -= item.rise;
+  item.root.rotation.set(0, camera.rotation.y - (lantern ? 0 : 0.84), 0.036 * Math.sin(time * 2.8), 'YXZ');
+}
+
+function putDown(item, player, toys, solids, throwing) {
+  const { root, radius, velocity } = item;
+  const lamp = item.grip === 'lantern';
+  for (const offset of [0, 0.49, -0.49, 0.96, -0.96, 1.58, -1.58, Math.PI]) {
+    const angle = player.yaw + offset;
+    const x = player.x - 0.78 * Math.sin(angle);
+    const z = player.z - 0.78 * Math.cos(angle);
+    const deck = floorAt({ x, z });
+    if (!freeSpace(x, z, radius, solids) || !freeSpace((x + player.x) / 2, (z + player.z) / 2, 0.1, solids)) continue;
+    if (lamp && Math.abs(player.y - deck) > 0.2) continue;
+    if (toys.some(o => o !== item && Math.hypot(o.root.position.x - x, o.root.position.z - z) < radius + o.radius)) continue;
+    root.rotation.set(0, angle - 0.7, 0);
+    root.position.set(x, lamp ? deck : player.y + 1.13 - item.rise, z);
+    if (lamp) {
+      if (deck < poolAt(z)?.level) item.open = false;
+    } else {
+      item.floating = false;
+      const power = throwing ? 5.08 : 0;
+      const pitch = clamp(player.pitch, -1.1, 1.1);
+      const speed = power * Math.cos(pitch);
+      velocity.set(-Math.sin(angle) * speed, throwing ? 1.19 + power * Math.sin(pitch) : -0.16, -Math.cos(angle) * speed);
+    }
+    return true;
+  }
+  return false;
+}
+
+function floatGroup(group, pool, player, dt, time) {
+  drift(group, dt, pool === main ? deep : pool);
+  for (const [i, item] of group.entries()) {
+    const { root, velocity } = item;
+    const p = root.position;
+    const t = time * 1.68 + i * 1.61 + p.x * 1.2;
+    p.y = pool.level + (item.kind === 'ball' ? item.radius * 0.42 : 0) + Math.sin(t) * 0.018;
+    root.rotation.z = Math.sin(t * 0.97) * 0.041 - velocity.x * 0.056;
+    root.rotation.x = Math.cos(t * 0.84) * 0.046 + velocity.z * 0.056;
+    root.rotation.y += dt * (velocity.x * 0.26 + velocity.z * 0.32);
+    if (Math.hypot(player.x - p.x, player.z - p.z) < item.radius + 0.245 && inPool(player) && player.y < 0 && velocity.lengthSq() < 0.4) {
+      knock(item, player);
+      velocity.y = 0;
+    }
+  }
+}
+
 export function toysInMotion(items, audio, ring) {
-  const obstacles = items.filter(item => item.solid || item.leaf);
-  const toys = items.filter((item) => item.kind === 'float');
-  const duck = items.find((item) => item.kind === 'duck');
-  const ball = items.find((item) => item.kind === 'ball');
+  const toys = items.filter(item => item.velocity);
+  const portable = items.filter(item => item.grip || item.velocity);
+  let held;
+  function take(item) {
+    if (held || !item.grip) return false;
+    held = item;
+    item.velocity?.setScalar(0);
+    if (item.grip === 'lantern') item.open = true;
+    const { x, z } = item.root.position;
+    if (item.grip === 'duck') audio.play('duck', x, z);
+    if (item.floating) ring.set(x, z, performance.now() * 0.001);
+    return true;
+  }
+  function release(player, throwing, solids = footprints(items)) {
+    if (!held || !putDown(held, player, portable, solids, throwing)) return false;
+    held = undefined;
+    return true;
+  }
   function ripple(item, time, sound) {
     const { x, z } = item.root.position;
     ring.set(x, z, time);
@@ -116,31 +192,27 @@ export function toysInMotion(items, audio, ring) {
   }
   function push(item, player, time) {
     knock(item, player);
-    if (item.kind !== 'ball' || item.floating) ripple(item, time, item.id.includes('duck') ? 'duck' : 'splash');
+    if (item.floating) ripple(item, time, item.grip === 'duck' ? 'duck' : 'splash');
   }
-  function update(dt, time, player) {
-    if (player.z < playPool.start + 6 && player.z > playPool.end - 6) {
-      drift(toys, dt);
-      for (const [i, item] of toys.entries()) {
-        const { root, velocity } = item;
-        const p = root.position;
-        const t = time * 1.68 + i * 1.61 + p.x * 1.2;
-        p.y = playPool.level + Math.sin(t) * 0.024;
-        root.rotation.z = Math.sin(t * 0.97) * 0.041 - velocity.x * 0.056;
-        root.rotation.x = Math.cos(t * 0.84) * 0.046 + velocity.z * 0.056;
-        root.rotation.y += dt * (velocity.x * 0.26 + velocity.z * 0.32);
-        if (Math.hypot(player.x - p.x, player.z - p.z) < item.radius + 0.245 && inPool(player) && player.y < 0) {
-          if (velocity.lengthSq() < 0.4) knock(item, player);
+  function update(dt, time, player, camera, solids = footprints(items)) {
+    if (held && camera) carry(held, camera, time);
+    const groups = new Map();
+    const loose = [];
+    for (const item of toys) {
+      if (item === held) continue;
+      if (item.floating) {
+        const pool = poolAt(item.root.position.z);
+        if (!groups.has(pool)) groups.set(pool, []);
+        groups.get(pool).push(item);
+      } else {
+        if (roll(item, dt, solids)) ripple(item, time, 'splash');
+        for (const other of loose) {
+          if (Math.abs(other.root.position.y - item.root.position.y) < item.radius + other.radius) collide(item, other);
         }
+        loose.push(item);
       }
     }
-    duck.root.position.addScaledVector(duck.velocity, dt);
-    duck.velocity.multiplyScalar(Math.exp(-dt * 1.71));
-    contain(duck, deep, 0.54);
-    duck.root.position.y = main.level + 0.01 * Math.sin(time * 2);
-    duck.root.rotation.y += duck.velocity.length() * dt * 1.14;
-    duck.root.rotation.x = 0.06 * Math.cos(time) + 0.075 * duck.velocity.length();
-    if (ball.velocity.lengthSq() > 0 && roll(ball, dt, footprints(obstacles))) ripple(ball, time, 'splash');
+    for (const [pool, group] of groups) floatGroup(group, pool, player, dt, time);
   }
-  return { push, update };
+  return { push, take, release, update, get held() { return held; } };
 }

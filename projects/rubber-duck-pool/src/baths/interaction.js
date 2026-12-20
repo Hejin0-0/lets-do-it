@@ -36,7 +36,7 @@ export function selection(camera, groups, items) {
     }
     return { max, rail, near };
   }
-  return (x, y) => {
+  return (x, y, held) => {
     ray.setFromCamera({ x, y }, camera);
     const { max, rail, near } = candidates();
     if (!max) return;
@@ -44,7 +44,7 @@ export function selection(camera, groups, items) {
     for (const hit of ray.intersectObjects(groups, true)) {
       if (!hit.object.visible) continue;
       const item = owner(hit.object);
-      if (item?.kind === 'body') continue;
+      if (item?.kind === 'body' || (held && held === item)) continue;
       if (!item) return near < hit.distance + 0.06 ? rail : undefined;
       if (hit.distance <= rangeFor(item)) return item;
       return;

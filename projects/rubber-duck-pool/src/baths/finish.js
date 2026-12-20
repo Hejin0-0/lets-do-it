@@ -324,7 +324,12 @@ void main(){
     return;
   }
   if(kind==MAT_ROSE){gl_FragColor=vec4(texture2D(rose,st).rgb*1.41,1.);return;}
-  if(kind==MAT_LIGHT){gl_FragColor=vec4(base*3.4,1.);return;}
+  if(kind==MAT_LIGHT){
+    float wick=step(length(lamp.xyz-p),.11);
+    float glow=3.4+wick*(14.+2.2*sin(time*14.6)+sin(time*27.));
+    gl_FragColor=vec4(base*glow,1.);
+    return;
+  }
   float h,rough,metal;
   vec3 color=materialColor(normal,h,rough,metal);
   vec3 nn=bump(normal,h);
@@ -385,6 +390,11 @@ void main(){
   }
   if(item==target && item>0.) radiance+=vec3(.065,.049,.023)*(.14+pow(1.-nv,1.8));
   if(kind==MAT_GLASS){
+    if(distance(lamp.xyz,p)<.19){
+      float ember=exp(-13.*abs(p.y-lamp.y+.036))*lamp.w;
+      gl_FragColor=vec4(vec3(1.12,.36,.054)*ember+env*.38,.13+pow(1.-nv,2.)*.63);
+      return;
+    }
     if(spa>.5){
       float drop=sqrt(max(0.,2.62-p.y));
       float trail=drop*7.6-time*18.2;

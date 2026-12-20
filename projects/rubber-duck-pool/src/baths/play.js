@@ -112,8 +112,10 @@ export function duck(root, scale) {
   }
 }
 
-function toy(root, id, radius, kind) {
-  return { root, id, kind, radius, mobile: true, velocity: new T.Vector3() };
+function toy(root, id, radius, kind, grip = kind) {
+  const floating = kind !== 'ball';
+  const rise = grip === 'ball' && floating ? (radius - 0.01) * 0.47 : 0;
+  return { root, id, kind, grip, radius, floating, rise, mobile: true, velocity: new T.Vector3() };
 }
 
 export function lostToys(parent, use) {
@@ -127,9 +129,9 @@ export function lostToys(parent, use) {
 }
 
 export function play(parent, use) {
-  function add(id, x, z, radius, yaw = 0) {
+  function add(id, x, z, radius, yaw = 0, grip = null) {
     const root = group(parent, x, playPool.level, z, yaw);
-    use(toy(root, id, radius, 'float'));
+    use(toy(root, id, radius, 'float', grip));
     return root;
   }
   const balls = [[-4.91,-39.8], [1.21,-40.08], [4.65,-41], [-2.1,-42.77], [2.34,-44],
@@ -137,7 +139,7 @@ export function play(parent, use) {
     [-4.98,-51.25], [1.39,-51.6], [-3.61,-53.13], [4.89,-55.53], [0.22,-56.15]];
   for (const [i, [x, z]] of balls.entries()) {
     const radius = [0.314, 0.283, 0.208, 0.271, 0.226][i % 5];
-    const root = add('beach-ball-' + (i + 1), x, z, radius + 0.01, i * 1.83);
+    const root = add('beach-ball-' + (i + 1), x, z, radius + 0.01, i * 1.83, 'ball');
     const body = group(root, 0, radius * 0.47);
     ball(body, radius, i + 1);
   }
@@ -147,7 +149,7 @@ export function play(parent, use) {
   orca(add('orca', -1.13, -44.84, 1.112, 1.21));
   flamingo(add('flamingo', 1.77, -45.96, 0.918, -0.98));
   for (const [i, [x, z]] of [[-3.37,-41.53], [1.06,-42.5], [-4.7,-48], [0.55,-49.3], [-0.8,-53.92], [3.3,-56.68]].entries()) {
-    duck(add('duck-' + (i + 1), x, z, 0.312, i * 1.17 - 0.517), 0.89);
+    duck(add('duck-' + (i + 1), x, z, 0.312, i * 1.17 - 0.517, 'duck'), 0.89);
   }
   for (const [i, [x, z]] of [[3.11,-39.56],[-5.23,-46.62],[1.29,-56.61]].entries()) {
     const root = add('kickboard-' + (i + 1), x, z, 0.446, 1.62 + i);

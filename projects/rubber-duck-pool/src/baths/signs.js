@@ -15,9 +15,9 @@ function type(c, string, x, y, size, color = ink, max = 1800) {
 }
 
 export const cards = [
-  ['WALK', 'W A S D', 'Walk or swim', 'MOUSE  /  ARROWS', 'Look around', 'W  /  S   ON LADDERS', 'Climb up  /  down'],
-  ['USE', 'E  /  CLICK', 'Use, hold or release', 'F', 'Toggle your torch', 'R   /   M', 'Reset view  /  Mute'],
-  ['TOUCH', 'DRAG LEFT  /  RIGHT', 'Move  /  Look', 'TAP  /  HOLD', 'Use  /  Torch', 'TAP THE GUIDE', 'Read the next card'],
+  ['WALK', 'W A S D', 'Walk or swim', 'MOUSE  /  ARROWS', 'Look  /  Esc frees cursor', 'W  /  S   ON LADDERS', 'Climb up  /  down'],
+  ['USE', 'E  /  CLICK', 'Use, hold or set down', 'Q   /   F', 'Throw or light lamp  /  Torch', 'R   /   M', 'Reset view  /  Mute'],
+  ['TOUCH', 'DRAG LEFT  /  RIGHT', 'Move  /  Look', 'TAP  /  HOLD', 'Use  /  Throw or light', 'TAP THE GUIDE', 'Read the next card'],
 ];
 
 function board(c) {

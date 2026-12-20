@@ -138,12 +138,21 @@ function blocked(blocks, from, x, z) {
   });
 }
 
-function clearDeck(from, x, z, solids) {
-  if (blocked(fixtures, from, x, z) || blocked(solids, from, x, z)) return false;
-  if (z > hall.start - 0.47) return z <= passageEnd + 0.21 && exits.some(e => Math.abs(e.x - x) <= 1 - radius);
+function withinWalls(x, z, inset) {
+  if (z > hall.start - 0.47) return z <= passageEnd + 0.21 && exits.some(e => Math.abs(e.x - x) <= 1 - inset);
   if (z < spa.end + 0.46) return false;
   const room = rooms.find((r) => z < r.start - 0.38 && z > r.end + 0.38);
-  if (Math.abs(x) > (room ? room.half - 0.48 : passage - radius)) return false;
+  return Math.abs(x) <= (room ? room.half - 0.25 : passage) - inset;
+}
+
+export function freeSpace(x, z, r, solids) {
+  const hit = b => Math.abs(x - b.x) < b.w - radius + r && Math.abs(z - b.z) < b.d - radius + r;
+  return withinWalls(x, z, r) && !fixtures.some(hit) && !solids.some(hit);
+}
+
+function clearDeck(from, x, z, solids) {
+  if (!withinWalls(x, z, radius)) return false;
+  if (blocked(fixtures, from, x, z) || blocked(solids, from, x, z)) return false;
   if (Math.abs(x) < risers.width / 2 && z >= main.start - risers.depth * risers.count) return true;
   return !pools.some((p) => {
     const edge = Math.max(Math.abs(x) - p.half, z - p.start, p.end - z);

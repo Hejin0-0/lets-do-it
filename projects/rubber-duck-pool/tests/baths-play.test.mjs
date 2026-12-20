@@ -210,3 +210,85 @@ test('the deck ball rolls away from the refuse sacks instead of passing through 
   assert.ok(nearest < 0.39, 'the ball never got near the bag');
   assert.ok(ball.root.position.z > -9.09, 'the bag did not deflect the ball');
 });
+
+test('a visitor can hold, move and set down each toy or lantern in a different room', async () => {
+  const { PerspectiveCamera } = await import('three');
+  const { toysInMotion } = await import('../src/baths/motion.js');
+  const actors = build();
+  const camera = new PerspectiveCamera(64, 1.6, 0.035, 130);
+  const calls = [];
+  const hands = toysInMotion(actors, { play: kind => calls.push(kind) }, new Vector3());
+  for (const [i, id] of ['deck-ball', 'beach-ball-1', 'lost-duck', 'duck-1', 'shelter-lantern'].entries()) {
+    const target = actors.find(o => o.id === id);
+    const visitor = { x: i - 2, y: 0, z: -27.2, yaw: Math.PI, pitch: 0 };
+    camera.position.set(visitor.x, 1.61, visitor.z);
+    camera.rotation.set(0, visitor.yaw, 0, 'YXZ');
+    camera.updateMatrixWorld();
+    assert.ok(hands.take(target));
+    assert.equal(hands.held.id, id);
+    assert.ok(!hands.take(actors.find(o => o.id === 'orca')), 'picked up the entire inflatable');
+    for (let n = 0; n < 45; n++) hands.update(1 / 60, n / 60, visitor, camera);
+    const at = new Box3().setFromObject(target.root).getCenter(new Vector3());
+    assert.ok(at.distanceTo(camera.position) < 1.22, id + ' not in hand');
+    const screen = at.project(camera);
+    assert.ok(Math.abs(screen.x) < 1 && screen.y < 0 && screen.y > -1, id + ' not visible below centre');
+    if (id === 'shelter-lantern') assert.equal(target.open, true, 'lamp did not light up');
+    assert.ok(hands.release(visitor, false));
+    assert.ok(!hands.held);
+    for (let n = 0; n < 180; n++) hands.update(1 / 60, n / 60, visitor, camera);
+    const bounds = new Box3().setFromObject(target.root, true);
+    assert.ok(Math.abs(bounds.min.y) < 0.09, id + ' did not settle on the floor: ' + bounds.min.y);
+    assert.ok(target.root.position.z > visitor.z && target.root.position.z < visitor.z + 1.3, id + ' returned home');
+  }
+  assert.deepEqual(calls, ['duck', 'duck']);
+});
+
+test('a thrown beach ball can cross the coping of the Glass Baths and land once', async () => {
+  const { bath } = await import('../src/baths/plan.js');
+  const { toysInMotion } = await import('../src/baths/motion.js');
+  const actors = build();
+  const toy = actors.find(o => o.id === 'beach-ball-2');
+  const calls = [];
+  const hands = toysInMotion(actors, { play: kind => calls.push(kind) }, new Vector3());
+  const visitor = { x: 0, y: 0, z: -71.96, yaw: 0, pitch: 0.04 };
+  assert.ok(hands.take(toy));
+  assert.ok(hands.release(visitor, true));
+  for (let i = 0; i < 240; i++) hands.update(1 / 60, i / 60, visitor);
+  assert.ok(inPool(toy.root.position) && toy.root.position.z < bath.start - 1.5);
+  assert.ok(Math.abs(toy.root.position.y - bath.level) < 0.03);
+  assert.deepEqual(calls, ['splash']);
+});
+
+test('a glove supports the item in hand and leaves the frame after release', async () => {
+  const { PerspectiveCamera } = await import('three');
+  const { body } = await import('../src/baths/body.js');
+  const { toysInMotion } = await import('../src/baths/motion.js');
+  const actors = build();
+  const visitor = { x: 0, y: 0, z: -26.5, yaw: 0, pitch: 0 };
+  const root = new Group();
+  const pose = body(root, () => {});
+  const camera = new PerspectiveCamera(64, 1.6, 0.035, 130);
+  camera.position.set(0, 1.61, visitor.z);
+  camera.updateMatrixWorld();
+  const hands = toysInMotion(actors, { play() {} }, new Vector3());
+  for (const id of ['shelter-lantern', 'deck-ball', 'duck-1']) {
+    const item = actors.find(o => o.id === id);
+    assert.ok(hands.take(item));
+    hands.update(1 / 60, 0, visitor, camera);
+    const reaches = () => {
+      pose(visitor, 0, 0, 0, hands.held, camera);
+      root.updateMatrixWorld(true);
+      const bounds = new Box3().setFromObject(item.root, true).expandByScalar(0.02);
+      let contact = false;
+      root.traverseVisible(m => {
+        if (m.isMesh && new Box3().setFromObject(m, true).intersectsBox(bounds)) contact = true;
+      });
+      return contact;
+    };
+    assert.ok(reaches(), id + ' was suspended in air');
+    const before = item.root.position.clone();
+    assert.ok(hands.release(visitor, false));
+    item.root.position.copy(before);
+    assert.ok(!reaches(), id + ' left the hand in view');
+  }
+});

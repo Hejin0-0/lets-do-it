@@ -3,7 +3,7 @@ export function controls(canvas, act, look, wake) {
   const stick = { x: 0, z: 0 };
   const down = (code) => Number(keys.has(code));
   const locked = () => document.pointerLockElement === canvas;
-  const commands = { KeyR: 'reset', KeyE: 'use', KeyF: 'torch', KeyM: 'mute', Escape: 'leave' };
+  const commands = { KeyR: 'reset', KeyE: 'use', KeyQ: 'alternate', KeyF: 'torch', KeyM: 'mute', Escape: 'leave' };
   function clear() {
     keys.clear();
     hands.clear();
@@ -48,7 +48,7 @@ export function controls(canvas, act, look, wake) {
     hand.dy = dy;
   });
   function tap(e, hand) {
-    if (e.pointerType === 'touch' && e.timeStamp - hand.time >= 530) return act('torch');
+    if (e.pointerType === 'touch' && e.timeStamp - hand.time >= 530) return act('hold');
     const hit = act('tap', e.clientX / canvas.clientWidth * 2 - 1, 1 - e.clientY / canvas.clientHeight * 2);
     if (!hit && e.pointerType === 'mouse' && canvas.requestPointerLock) {
       canvas.requestPointerLock()?.catch(() => { canvas.style.cursor = 'grab'; });
