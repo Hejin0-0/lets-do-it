@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { clamp, floorAt, hall, inPool, main, playPool, wetStart } from './plan.js';
+import { clamp, floorAt, footprints, hall, inPool, main, playPool, wetStart } from './plan.js';
 
 const spin = new T.Vector3();
 const STRIDE = 0.72;
@@ -81,13 +81,18 @@ function land(ball, deck, dt) {
   return splash;
 }
 
-export function roll(ball, dt) {
+export function roll(ball, dt, obstacles = []) {
   const { root, velocity: v, radius } = ball;
   const p = root.position;
   if (v.lengthSq() < 0.00001 && !ball.floating) return false;
   const wasIn = inPool(p);
-  p.x += v.x * dt;
-  p.z += v.z * dt;
+  for (const axis of ['x', 'z']) {
+    const other = axis === 'x' ? 'z' : 'x';
+    const next = p[axis] + v[axis] * dt;
+    if (obstacles.some(b => Math.abs(next - b[axis]) < (axis === 'x' ? b.w : b.d)
+        && Math.abs(p[other] - b[other]) < (axis === 'x' ? b.d : b.w))) v[axis] *= -0.66;
+    else p[axis] = next;
+  }
   p.y += (v.y - 4.905 * dt) * dt;
   v.y -= 9.81 * dt;
   if (wasIn && p.y < radius) contain(ball, main, 0.72);
@@ -100,6 +105,7 @@ export function roll(ball, dt) {
 }
 
 export function toysInMotion(items, audio, ring) {
+  const obstacles = items.filter(item => item.solid || item.leaf);
   const toys = items.filter((item) => item.kind === 'float');
   const duck = items.find((item) => item.kind === 'duck');
   const ball = items.find((item) => item.kind === 'ball');
@@ -134,7 +140,7 @@ export function toysInMotion(items, audio, ring) {
     duck.root.position.y = main.level + 0.01 * Math.sin(time * 2);
     duck.root.rotation.y += duck.velocity.length() * dt * 1.14;
     duck.root.rotation.x = 0.06 * Math.cos(time) + 0.075 * duck.velocity.length();
-    if (roll(ball, dt)) ripple(ball, time, 'splash');
+    if (ball.velocity.lengthSq() > 0 && roll(ball, dt, footprints(obstacles))) ripple(ball, time, 'splash');
   }
   return { push, update };
 }

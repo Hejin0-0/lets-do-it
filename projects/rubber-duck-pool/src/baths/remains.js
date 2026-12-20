@@ -42,7 +42,6 @@ const fragments = [
 
 function rubble(parent, use, id, random, x, y, z, spread, count) {
   const root = group(parent, x, y, z);
-  const stones = [];
   const colors = [0x967857, 0x483d2e, 0x9b957b, 0x614635, 0x28685e, 0x928471, 0xd1be94, 0x947e63];
   for (let i = 0; i < count; i++) {
     const a = random() * 6.283;
@@ -53,22 +52,10 @@ function rubble(parent, use, id, random, x, y, z, spread, count) {
     const chip = piece(root, fragments[i % fragments.length], color, i % 4 ? 'stone' : 'enamel');
     chip.scale.set(w, h, w * (0.31 + random() * 0.74));
     chip.rotation.x = (random() - 0.5) * 0.23;
-    const yaw = random() * Math.PI,
-      jump = 0.04 + random() * 0.14;
-    stones.push((t) => {
-      const d = r + t * (jump * 1.6 + 0.087);
-      chip.position.set(Math.sin(a) * d, 0.002 + 4 * t * (1 - t) * jump, Math.cos(a) * d);
-      chip.rotation.y = yaw + t * (i % 2 ? -3.6 : 1.97);
-    });
+    chip.rotation.y = random() * Math.PI;
+    chip.position.set(Math.sin(a) * r, 0.002, Math.cos(a) * r);
   }
-  use({
-    id,
-    root,
-    kind: 'scatter',
-    animate(t) {
-      for (const slide of stones) slide(t);
-    },
-  });
+  use({ id, root, kind: 'scenery' });
 }
 
 function sack(parent, use, id, x, z, scale, yaw) {
@@ -119,17 +106,7 @@ function sack(parent, use, id, x, z, scale, yaw) {
     0xb37138,
     'cloth',
   );
-  use({
-    id,
-    root,
-    kind: 'push',
-    solid: [0.59 * scale, 0.59 * scale],
-    animate(t) {
-      root.position.x = x - t * 0.58;
-      body.rotation.z = 0.34 * t + 0.13 * Math.sin(t * Math.PI);
-      body.position.y = 0.054 * t + 0.032 * Math.sin(t * Math.PI);
-    },
-  });
+  use({ id, root, kind: 'scenery', solid: [0.76 * scale, 0.69 * scale] });
 }
 
 export function litter(parent, use) {

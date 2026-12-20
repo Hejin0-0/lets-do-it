@@ -95,7 +95,7 @@ test('the glass baths have a working fountain and separately switched sconces', 
 
 test('a closed pair stops passage until one leaf opens', async () => {
   const { objects } = await baths();
-  const doors = objects.filter((item) => item.id.startsWith('ward-'));
+  const doors = objects.filter((item) => item.kind === 'passage' && item.id.startsWith('ward-'));
   const reach = () => move({ x: -0.6, z: -13.5 }, 0, -3.5, footprints(doors)).z;
   for (const door of doors) door.animate(0);
   assert.ok(reach() > -15, 'walked through a closed door to ' + reach());
@@ -167,22 +167,26 @@ test('the lost lane floats wind onto their drum and unwind again', async () => {
   assert.ok(Math.abs(extent() - long) < 0.002);
 });
 
-test('loose plaster scatters underfoot and each tied sack can be pushed aside separately', async () => {
+test('loose plaster and tied sacks remain visible without stealing a click or overlapping', async () => {
   const { scene, objects } = await baths();
   const down = new Raycaster(new Vector3(7.34, 1.6, -5), new Vector3(0, -1, 0));
   const mark = down.intersectObject(scene)[0];
   assert.ok(mark.point.y > 0.018, 'nothing loose on the deck');
-  const debris = objects.find(({ root }) => root.getObjectById(mark.object.id));
-  assert.ok(debris?.animate, 'the loose pieces are fixed to the floor');
-  const before = mark.object.getWorldPosition(new Vector3());
-  debris.animate(1);
-  assert.ok(mark.object.getWorldPosition(new Vector3()).distanceTo(before) > 0.08);
-  const bags = objects.filter(({root}) => root.position.z < -9.5 && root.position.z > -11 && root.position.x > 8);
-  assert.equal(bags.length, 2, 'both sacks can be moved');
-  const [a, b] = bags.map(({root}) => new Box3().setFromObject(root));
-  bags[0].animate(1);
-  assert.ok(new Box3().setFromObject(bags[0].root).max.x < a.max.x - 0.18);
-  assert.deepEqual(new Box3().setFromObject(bags[1].root), b);
+  const { PerspectiveCamera } = await import('three');
+  const { selection } = await import('../src/baths/interaction.js');
+  const camera = new PerspectiveCamera(64, 1.6, 0.035, 130);
+  const aim = selection(camera, [scene], objects);
+  const bags = objects.filter(o => o.id.startsWith('refuse-'));
+  assert.equal(bags.length, 2);
+  for (const point of [mark.point, ...bags.map(b => b.root.position)]) {
+    camera.position.copy(point).add(new Vector3(-0.17, 1.61, 0.22));
+    camera.lookAt(point);
+    camera.updateMatrixWorld();
+    assert.equal(aim(0, 0)?.id, undefined, 'debris should not react to a click');
+  }
+  const [a, b] = bags.map(({root}) => new Box3().setFromObject(root, true));
+  assert.ok(!a.intersectsBox(b), 'the tied sacks touch each other');
+  assert.ok(move({ x: 8.83, z: -8.5 }, 0, -2.3, footprints(bags)).z > a.max.z, 'walked through a sack');
 });
 
 test('a visitor can lift a readable record from the first aid floor without turning it upside down', async () => {

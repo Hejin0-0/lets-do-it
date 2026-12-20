@@ -189,3 +189,24 @@ test('swimming into a toy displaces it without triggering a hiss or a duck call'
     assert.deepEqual(sounds, []);
   }
 });
+
+test('the deck ball rolls away from the refuse sacks instead of passing through them', async () => {
+  const { toysInMotion, knock } = await import('../src/baths/motion.js');
+  const items = build();
+  const ball = items.find(o => o.kind === 'ball');
+  const bag = items.find(o => o.id === 'refuse-near');
+  const bagShape = new Box3().setFromObject(bag.root, true);
+  const toys = toysInMotion(items, { play() {} }, new Vector3());
+  const player = { x: 8.83, z: -8.05 };
+  ball.root.position.set(8.83, ball.radius, -8.74);
+  knock(ball, player);
+  ball.velocity.y = 0;
+  let nearest = Infinity;
+  for (let i = 0; i < 155; i++) {
+    toys.update(1 / 60, i / 60, player);
+    nearest = Math.min(nearest, bagShape.distanceToPoint(ball.root.position));
+  }
+  assert.ok(nearest >= ball.radius - 0.002, 'clearance at contact was ' + nearest);
+  assert.ok(nearest < 0.39, 'the ball never got near the bag');
+  assert.ok(ball.root.position.z > -9.09, 'the bag did not deflect the ball');
+});

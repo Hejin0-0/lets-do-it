@@ -7,7 +7,7 @@ const handholds = new Set(['ladder', 'stairs']);
 
 export function selection(camera, groups, items) {
   const ray = new T.Raycaster();
-  const interactive = items.filter(item => item.kind !== 'curtain');
+  const interactive = items.filter(item => item.kind !== 'curtain' && item.kind !== 'scenery');
   const registry = new Map(interactive.map((item) => [item.root, item]));
   const point = new T.Vector3();
   const targets = interactive.filter((item) => item.kind !== 'body').map((item) => {
