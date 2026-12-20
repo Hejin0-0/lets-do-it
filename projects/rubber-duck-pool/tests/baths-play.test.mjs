@@ -46,6 +46,7 @@ test('pushes transfer momentum, bounce off coping and settle without a frame rat
     knock(a, { x: -1, z: -49 });
     for (let i = 0; i < hz; i++) drift(balls, 1 / hz);
     assert.ok(b.root.position.x > 1.3, 'second ball stayed at ' + b.root.position.x);
+    assert.ok(b.velocity.x > 0.5, 'second ball must coast on its own after the hit');
     if (reference) assert.ok(b.root.position.distanceTo(reference) < 0.05, 'rates disagree on the second ball');
     reference = b.root.position.clone();
     b.root.position.x = playPool.half - b.radius - 0.002;
@@ -153,4 +154,23 @@ test('a floating ball can be kicked clear of the water and lands once at any ref
     assert.equal(landings, 1);
     assert.equal(ball.root.position.y, rest);
   }
+});
+
+test('the lost duck crosses the flooded part of the slope and stays afloat', async () => {
+  const items = build();
+  const { toysInMotion } = await import('../src/baths/motion.js');
+  const duck = items.find(o => o.kind === 'duck');
+  const view = new Vector3();
+  const sounds = [];
+  const toys = toysInMotion(items, { play: sound => sounds.push(sound) }, view);
+  const { x, z } = duck.root.position;
+  const visitor = { x, z: z - 1, y: -2.55 };
+  toys.push(duck, visitor, 1);
+  assert.deepEqual(sounds, ['duck']);
+  assert.ok(view.distanceTo(new Vector3(x, z, 1)) < 0.01);
+  for (let n = 0; n < 120; n++) {
+    toys.update(1 / 60, 1 + n / 60, visitor);
+    assert.ok(floorAt(duck.root.position) < main.level);
+  }
+  assert.ok(duck.root.position.z > -6.5, 'the duck could not leave the flat bottom');
 });

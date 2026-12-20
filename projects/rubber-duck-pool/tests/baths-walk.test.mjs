@@ -351,3 +351,19 @@ test('the loose tiles stay clear of the diving tower plinth', async () => {
     assert.ok(box.min.x > -4.695 || box.max.x < -6.745 || box.min.z > -11.94 || box.max.z < -13.42, item.id);
   }
 });
+
+test('the corridor light can only be reached through an unobstructed doorway', async () => {
+  const { scene, objects } = await baths();
+  const { PerspectiveCamera } = await import('three');
+  const { selection } = await import('../src/baths/interaction.js');
+  const camera = new PerspectiveCamera(64, 1.6, 0.035, 130);
+  const select = selection(camera, [scene], objects);
+  function aim(x) {
+    camera.position.set(x, 1.61, -14.5);
+    camera.lookAt(0, 2.67, -19.35);
+    camera.updateMatrixWorld();
+    return select(0, 0);
+  }
+  assert.equal(aim(0)?.kind, 'tube');
+  assert.equal(aim(2.4)?.id, undefined);
+});
