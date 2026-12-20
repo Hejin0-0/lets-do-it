@@ -62,6 +62,16 @@ function lamp(parent, use, x, id) {
   use({ id, root, kind: 'light', open: true, animate(t) { glow.visible = t > 0.12; } });
 }
 
+function entablature(face, side, span) {
+  for (const [x, width] of [[-9, 4], [9.5, 3]]) {
+    box(face, x * side, 6.55, 2.45, width, 4.43, 0.3, onyx, 'marble');
+  }
+  for (const [y, thick, skin] of [[7.31, 0.17, 'marble'], [7.49, 0.063, 'brass'], [8.33, 0.24, 'brass'], [8.62, 0.37, 'marble']]) {
+    box(face, 0, y, 2.45, span, thick, 0.72, skin === 'brass' ? gold : ivory, skin);
+  }
+  for (let i = -24; i <= 24; i++) box(face, i * 0.44, 8.13, 2.68, 0.16, 0.23, 0.19, gold, 'brass');
+}
+
 function arcade(parent, use, side) {
   const mid = (spa.start + spa.end) / 2;
   const span = spa.start - spa.end;
@@ -85,13 +95,7 @@ function arcade(parent, use, side) {
       pipe(inset, [[0, 1.11, 0.15], [sign * 0.36, 1.58, 0.15], [sign * 0.25, 1.92, 0.15], [0, 2.28, 0.15]], 0.03, gold, 'brass');
     }
   }
-  for (const [x, width] of [[-9, 4], [9.5, 3]]) {
-    box(face, x * side, 6.55, 2.45, width, 4.43, 0.3, onyx, 'marble');
-  }
-  for (const [y, thick, skin] of [[7.31, 0.17, 'marble'], [7.49, 0.063, 'brass'], [8.33, 0.24, 'brass'], [8.62, 0.37, 'marble']]) {
-    box(face, 0, y, 2.45, span, thick, 0.72, skin === 'brass' ? gold : ivory, skin);
-  }
-  for (let i = -24; i <= 24; i++) box(face, i * 0.44, 8.13, 2.68, 0.16, 0.23, 0.19, gold, 'brass');
+  entablature(face, side, span);
 }
 
 function swan(parent, side) {

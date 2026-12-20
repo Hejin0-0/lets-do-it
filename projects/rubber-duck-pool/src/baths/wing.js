@@ -90,7 +90,7 @@ const vaultRise = 3.88;
 const vaultRadius = (lido.half ** 2 + vaultRise ** 2) / (2 * vaultRise);
 const vaultHeight = (x) => lido.height + vaultRise - vaultRadius + Math.sqrt(vaultRadius ** 2 - x ** 2);
 
-function vault(parent, use, z, span) {
+function barrelRoof(parent, z, span) {
   const width = lido.half * 2, boards = 40;
   for (let i = 0; i < boards; i++) {
     const a = (i / boards - 0.5) * width, b = a + width / boards;
@@ -102,6 +102,10 @@ function vault(parent, use, z, span) {
     plank.rotation.z = Math.atan2(dy, b - a);
     box(parent, a, vaultHeight(a) - 0.1, z, 0.043, 0.088, span, slate, 'iron');
   }
+}
+
+function vault(parent, use, z, span) {
+  barrelRoof(parent, z, span);
   for (let i = 0; i <= span; i++) {
     const pos = z - span / 2 + i;
     box(parent, 0, vaultHeight(0) - 0.09, pos, 3.32, 0.1, 0.073, slate, 'iron');

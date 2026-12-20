@@ -43,6 +43,19 @@ function entryStair(parent, use) {
   }
 }
 
+function poolEnds(parent, use, pool) {
+  const { start, end, half } = pool;
+  for (const z of [start, end]) {
+    const deep = z === end;
+    const wall = group(parent, 0, 0, z, deep ? 0 : halfTurn);
+    box(wall, 0, -1.51, -0.1, 2 * half, 3, 0.2, 0x9dc1ac, 'pool');
+    if (z === start && pool === main) {
+      for (const side of [-1, 1]) coping(group(wall, side * (half + risers.width / 2) / 2, 0, -0.13), half - risers.width / 2);
+    } else coping(group(wall, 0, 0, -0.13), half * 2);
+    if (pool === main) placard(wall, use, 'depth-' + z, deep ? 0 : 3.18, -0.36, 0.008, 0.8, 0.255, deep ? '2.55 m' : '1.05 m', bone, 0x283a38);
+  }
+}
+
 export function vessel(parent, use, room, pool) {
   const { start, end, half } = pool;
   const length = start - end, middle = (start + end) / 2;
@@ -57,15 +70,7 @@ export function vessel(parent, use, room, pool) {
     box(parent, side * (half + 0.1), -1.51, middle, 0.2, 3, length, 0x8dbdb0, 'pool');
     if (ladderSides(pool).includes(side)) for (const z of pool.rails) links(parent, use, pool, side, z);
   }
-  for (const z of [start, end]) {
-    const sign = z === end ? 1 : -1;
-    const wall = group(parent, 0, 0, z, sign === 1 ? 0 : halfTurn);
-    box(wall, 0, -1.51, -0.1, 2 * half, 3, 0.2, 0x9dc1ac, 'pool');
-    if (z === start && pool === main) {
-      for (const side of [-1, 1]) coping(group(wall, side * (half + risers.width / 2) / 2, 0, -0.13), half - risers.width / 2);
-    } else coping(group(wall, 0, 0, -0.13), half * 2);
-    if (pool === main) placard(wall, use, 'depth-' + z, sign === 1 ? 0 : 3.18, -0.36, 0.008, 0.8, 0.255, sign === 1 ? '2.55 m' : '1.05 m', bone, 0x283a38);
-  }
+  poolEnds(parent, use, pool);
   if (pool === main) {
     const span = slope.high - slope.low;
     const bed = (z, y, len) => piece(parent, new T.PlaneGeometry(2 * half, len), 0x9bb6a4, 'pool')
@@ -121,19 +126,22 @@ function fanlight(bay, use, id, width, height, sill, broken, random) {
     bar([0, height, 0], [r * Math.cos(a), height + r * Math.sin(a), 0]);
   }
   const w = width / 5, h = (height - sill) / 6;
-  for (let col = 0; col <= 5; col++) {
-    const x = -r + col * w;
-    bar([x, sill, 0], [x, height, 0], col % 2 ? 0.026 : 0.037);
-    if (col < 5) for (let j = 0; j < 6; j++) {
-      if (col === 4 && j === 1) continue;
-      sash(parent, x + w / 2, sill + h * (j + 0.5), w, h, random, broken);
+  function fixedPanes() {
+    for (let col = 0; col <= 5; col++) {
+      const x = -width / 2 + col * w;
+      bar([x, sill, 0], [x, height, 0], col % 2 ? 0.026 : 0.037);
+      if (col < 5) for (let j = 0; j < 6; j++) {
+        if (col === 4 && j === 1) continue;
+        sash(parent, x + w / 2, sill + h * (j + 0.5), w, h, random, broken);
+      }
     }
+    for (let i = 0; i <= 6; i++) {
+      const y = sill + h * i;
+      box(parent, 0, y, 0, width, i === 6 ? 0.09 : 0.042, 0.072, 0x4d4336, 'iron');
+    }
+    box(parent, 0, sill, 0.15, width + 0.22, 0.145, 0.46, bone, 'stone');
   }
-  for (let i = 0; i <= 6; i++) {
-    const y = sill + h * i;
-    box(parent, 0, y, 0, width, i === 6 ? 0.09 : 0.042, 0.072, 0x4d4336, 'iron');
-  }
-  box(parent, 0, sill, 0.15, width + 0.22, 0.145, 0.46, bone, 'stone');
+  fixedPanes();
   const hinge = group(parent, 2*w, sill + 2*h, 0.048);
   sash(hinge, 0, -h/2, w-0.058, h-0.07, random, false);
   for (const side of [-1, 1]) {

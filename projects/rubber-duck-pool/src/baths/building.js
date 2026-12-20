@@ -142,6 +142,17 @@ function divingTower(parent, use) {
   use({ root: tower, id: 'diving-tower', kind: 'tower', climb });
 }
 
+function skylight(parent) {
+  const random = rng(123);
+  for (let i = 0; i < 30; i++) {
+    box(parent, 0, 9.62, i - 15, 3.52, 0.1, 0.085, 0x645543, 'iron');
+    for (let j = -2; j < 2; j++) {
+      if (random() > 0.52) box(parent, (j + 0.5) * 0.86, 9.65, i - 14.5, 0.875, 0.018, 0.99, 0x9eaba4, 'glass');
+    }
+  }
+  for (let j = -1; j <= 1; j++) box(parent, j * 0.86, 9.62, 0, 0.058, 0.08, 30, rust, 'iron');
+}
+
 function trusses(parent) {
   for (const z of [-15, 15]) box(parent, 0, 8.91, z, 20, 1.37, 0.3, cream, 'plaster');
   for (const s of [-1, 1]) {
@@ -151,14 +162,7 @@ function trusses(parent) {
     for (let x = -4; x <= 4; x++) box(side, x, -0.16, 0, 0.087, 0.16, 30, 0x614531, 'wood');
     box(parent, s * 1.69, 9.54, 0, 0.15, 0.35, 30, 0x655547, 'iron');
   }
-  const random = rng(123);
-  for (let i = 0; i < 30; i++) {
-    box(parent, 0, 9.62, i - 15, 3.52, 0.1, 0.085, 0x645543, 'iron');
-    for (let j = -2; j < 2; j++) {
-      if (random() > 0.52) box(parent, (j + 0.5) * 0.86, 9.65, i - 14.5, 0.875, 0.018, 0.99, 0x9eaba4, 'glass');
-    }
-  }
-  for (let j = -1; j <= 1; j++) box(parent, j * 0.86, 9.62, 0, 0.058, 0.08, 30, rust, 'iron');
+  skylight(parent);
   for (let z = -10; z <= 10; z += 5) {
     box(parent, 0, 7.81, z, 20, 0.19, 0.17, 0x463c32, 'iron');
     for (const s of [-1, 1]) {

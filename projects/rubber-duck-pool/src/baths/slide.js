@@ -24,9 +24,21 @@ function section(path, along, angle, r) {
   return p;
 }
 
-function trough(root, path) {
-  const rows = 120, slices = 22, span = Math.PI * 0.517;
-  const edge = [[], []];
+const rows = 120, slices = 22, span = Math.PI * 0.517;
+
+function bands(root, path) {
+  for (let i = 0; i <= 12; i++) {
+    const arc = Array.from({ length: 23 }, (_, j) => section(path, i / 12, span * (j / 11 - 1), lip + 0.067).toArray());
+    pipe(root, arc, 0.041, i % 3 ? 0xca7811 : 0x6f5a3b, 'metal', 25);
+    if (i > 0 && i < 10 && i % 3 === 0) {
+      const mid = path.getPointAt(i / 12);
+      rod(root, [center, mid.y - 0.21, axis], [mid.x, mid.y - 0.21, mid.z], 0.113, dark, 'metal', 16);
+      rod(root, [mid.x, mid.y - 0.25, mid.z], [mid.x, mid.y - 0.068, mid.z], 0.187, rail, 'metal', 16);
+    }
+  }
+}
+
+function shells(root, path) {
   for (const r of [lip, lip + 0.053]) {
     const indices = [], positions = [];
     for (let row = 0; row <= rows; row++) {
@@ -34,7 +46,6 @@ function trough(root, path) {
       for (let j = 0; j <= slices; j++) {
         const p = section(path, t, span * (2 * j / slices - 1), r);
         positions.push(...p.toArray());
-        if (r === lip && (j === 0 || j === slices)) edge[j === 0 ? 0 : 1].push(p.toArray());
         if (row === 0 || j === 0) continue;
         const i = row * (slices + 1) + j, k = i - slices - 1;
         indices.push(k - 1, i - 1, i, k - 1, i, k);
@@ -46,16 +57,15 @@ function trough(root, path) {
     skin.computeVertexNormals();
     piece(root, skin, r === lip ? 0xffc030 : 0xe99c0e, 'rubber');
   }
-  for (const side of edge) pipe(root, side, 0.069, yellow, 'enamel', rows);
-  for (let i = 0; i <= 12; i++) {
-    const arc = Array.from({ length: 23 }, (_, j) => section(path, i / 12, span * (j / 11 - 1), lip + 0.067).toArray());
-    pipe(root, arc, 0.041, i % 3 ? 0xca7811 : 0x6f5a3b, 'metal', 25);
-    if (i > 0 && i < 10 && i % 3 === 0) {
-      const mid = path.getPointAt(i / 12);
-      rod(root, [center, mid.y - 0.21, axis], [mid.x, mid.y - 0.21, mid.z], 0.113, dark, 'metal', 16);
-      rod(root, [mid.x, mid.y - 0.25, mid.z], [mid.x, mid.y - 0.068, mid.z], 0.187, rail, 'metal', 16);
-    }
+}
+
+function trough(root, path) {
+  shells(root, path);
+  for (const angle of [-span, span]) {
+    const edge = Array.from({ length: rows + 1 }, (_, i) => section(path, i / rows, angle, lip).toArray());
+    pipe(root, edge, 0.069, yellow, 'enamel', rows);
   }
+  bands(root, path);
 }
 
 const landing = 8.67, seated = 0.902;
