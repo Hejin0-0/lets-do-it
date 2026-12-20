@@ -70,7 +70,8 @@ export function door(parent, use, id, center, w, label, side, kind) {
     rod(pane, [-side * (w * 0.5 - 0.2), 0.93, d * 0.128], [-side * (w * 0.5 - 0.2), 1.32, d * 0.128], 0.029, bronze, 'brass');
     box(pane, 0, 0.26, d * 0.09, w - 0.14, 0.29, 0.03, 0x99816a, 'brass');
   }
-  print(pane, 0, 1.91, -0.118, w - 0.25, 0.45, label, 0xebe1bf, teal, Math.PI);
+  const exit = kind === 'exit';
+  print(pane, 0, 1.91, exit ? 0.118 : -0.118, w - 0.25, 0.45, label, 0xebe1bf, teal, exit ? 0 : Math.PI);
   use({ id, root: door, kind, leaf: { panel: pane, width: w }, open: kind === 'passage', animate(t) { leaf.rotation.y = -side * t * 1.52; } });
 }
 

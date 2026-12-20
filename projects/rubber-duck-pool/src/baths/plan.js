@@ -14,7 +14,6 @@ export const bottom = -2.55;
 export const slope = { high: 4, low: -6.5 };
 export const wetStart = slope.low + (main.level - bottom) * (slope.high - slope.low) / (shallow - bottom);
 export const blocks = [-4.5, -1.5, 1.5, 4.5];
-export const posts = [-72, -77, -82, -87];
 export const exits = [
   { x: 3.4, name: '01   ISLAND', href: './index.html' },
   { x: -3.4, name: '02   SANCTUARY', href: './sanctuary.html' },
@@ -114,7 +113,6 @@ export function footprints(objects) {
 const fixtures = [
   ...blocks.map((x) => footprint(x, main.end - 0.43, 0.78, 0.8)),
   ...[-1, 1].map((s) => footprint(s * risers.width / 2, 10.2, 0.07, 2.8)),
-  ...posts.flatMap((z) => [-1, 1].map((s) => footprint(s * 6.55, z, 1.02, 1.02))),
   footprint(0, -87.65, 2.7, 2.15),
   footprint(-5.72, -12.68, 1.65, 1.76),
   footprint(8.12, -51.98, 3.3, 4.7),

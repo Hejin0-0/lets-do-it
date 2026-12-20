@@ -321,3 +321,33 @@ test('the end window opens onto the courtyard above the covered passage', async 
   sash.animate(0);
   assert.ok(glass.object.getWorldPosition(new Vector3()).distanceTo(pos) < 0.001);
 });
+
+test('the marble bases and the recessed wall behind the fountain stop a visitor', async () => {
+  const { objects } = await baths();
+  const solids = footprints(objects);
+  for (const x of [-3.67, 3.67]) {
+    const at = move({x, z: -88}, 0, -3, solids);
+    assert.ok(at.z >= -89.5 && at.z < -89.3, 'walked into a column at ' + at.z);
+  }
+  const at = move({x: 2, z: -89}, 0, -2, solids);
+  assert.ok(at.z >= -90.23 && at.z < -90, 'walked into the surround at ' + at.z);
+});
+
+test('both exit names face visitors walking toward the clock', async () => {
+  const { scene, objects } = await baths();
+  for (const item of objects.filter(o => o.kind === 'exit')) {
+    const { x } = item.root.getWorldPosition(new Vector3());
+    const sight = new Raycaster(new Vector3(x, 1.93, 12), new Vector3(0, 0, 1));
+    const face = sight.intersectObject(scene)[0]?.object;
+    assert.match(face?.userData.image?.text ?? '', /ISLAND|SANCTUARY/);
+    assert.ok(face.getWorldDirection(new Vector3()).z < -0.99);
+  }
+});
+
+test('the loose tiles stay clear of the diving tower plinth', async () => {
+  const { objects } = await baths();
+  for (const item of objects.filter(o => o.id.startsWith('tile-fall-'))) {
+    const box = new Box3().setFromObject(item.root);
+    assert.ok(box.min.x > -4.695 || box.max.x < -6.745 || box.min.z > -11.94 || box.max.z < -13.42, item.id);
+  }
+});

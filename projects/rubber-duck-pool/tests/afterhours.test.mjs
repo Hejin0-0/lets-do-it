@@ -160,9 +160,12 @@ test('the deck continues beneath the recessed bays so daylight cannot leak throu
   const { hall, main } = await import('../src/baths/plan.js');
   const room = new Group();
   vessel(room, () => {}, hall, main);
-  colonnade(room, hall, 1, 6, false);
+  colonnade(room, () => {}, hall, 1, 6, false);
   room.updateMatrixWorld(true);
   for (const z of [-12.5, -2.5, 12.5]) {
+    const side = new Raycaster(new Vector3(9, 0.6, z), new Vector3(1, 0, 0));
+    const bay = side.intersectObject(room)[0]?.point;
+    assert.ok(bay && bay.x > 10 && bay.x < 10.5, 'missing recessed bay at ' + z);
     const ray = new Raycaster(new Vector3(10.1, 0.5, z), new Vector3(0, -1, 0));
     assert.ok(Math.abs(ray.intersectObject(room)[0]?.point.y) < 0.01, 'light leak at ' + z);
   }

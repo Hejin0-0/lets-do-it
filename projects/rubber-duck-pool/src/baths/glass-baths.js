@@ -1,18 +1,20 @@
 import * as T from 'three';
 import { box, group, orb, panel, piece, pipe, rod } from './kit.js';
-import { spa, bath, posts } from './plan.js';
+import { spa, bath } from './plan.js';
 import { arch, rim, vessel } from './masonry.js';
 import { wall } from './building.js';
 
 const ivory = 0xe5d6b3, onyx = 0x28403d, gold = 0xc39243, alabaster = 0xe9deca;
 const quarter = Math.PI / 2;
+const posts = [-72, -77, -82, -87];
 
 function turned(root, profile, color, skin) {
   const shape = profile.map(([r, y]) => new T.Vector2(r, y));
   return piece(root, new T.LatheGeometry(shape, 36), color, skin);
 }
 
-function column(parent) {
+function column(parent, use, id) {
+  use({ id, root: parent, kind: 'inspect', solid: [1.32, 1.32] });
   const base = [[0, 0], [0.66, 0], [0.66, 0.19], [0.58, 0.26], [0.51, 0.29], [0.51, 0.36],
     [0.45, 0.47], [0.4, 0.56], [0.4, 0.65], [0.353, 0.83], [0.308, 3.35], [0.32, 3.41],
     [0.37, 3.5], [0.41, 3.54], [0.43, 3.81], [0.59, 4.01], [0.62, 4.14], [0, 4.14]];
@@ -68,7 +70,7 @@ function arcade(parent, use, side) {
   for (const y of [0.21, 0.42, 4.22]) box(face, 0, y, 0.05, span, 0.101, 0.12, onyx, 'marble');
   for (const [i, z] of posts.entries()) {
     const x = side * (z - mid);
-    column(group(face, x, 0, 2.45));
+    column(group(face, x, 0, 2.45), use, 'column-' + side + '-' + i);
     medallion(group(face, x, 0, 2.61), 6.89, 0.3);
     lamp(face, use, x, 'sconce-' + (side < 0 ? 'west-' : 'east-') + i);
     if (!i) continue;
@@ -142,7 +144,8 @@ function fountain(parent, use) {
 function apse(parent, use) {
   const gable = wall(parent, spa, spa.end, []);
   const surround = group(gable, 0, 0, 0.4);
-  box(surround, 0, 2, 0, 6.53, 4, 0.32, onyx, 'marble');
+  const backing = box(surround, 0, 2, 0, 6.53, 4, 0.32, onyx, 'marble');
+  use({ id: 'marble-screen', root: backing, kind: 'inspect', solid: [backing.scale.x, backing.scale.z] });
   const window = piece(surround, new T.CircleGeometry(3.26, 40, 0, Math.PI), 0x1f3934, 'marble');
   window.position.set(0, 4, 0.16);
   for (const radius of [1.07, 1.34, 3.24, 3.38, 3.79]) rim(surround, 4, radius, 0.23, 0.045, gold, 'brass');
@@ -152,7 +155,7 @@ function apse(parent, use) {
       [Math.cos(a) * 3.24, 4 + Math.sin(a) * 3.24, 0.177], 0.026, gold, 'brass', 6);
   }
   for (const side of [-1, 1]) {
-    column(group(surround, side * 3.67, 0, 0.25));
+    column(group(surround, side * 3.67, 0, 0.25), use, 'apse-' + side);
     lamp(surround, use, side * 2.66, side === 1 ? 'sconce-right' : 'sconce-left');
     box(surround, side * 5.08, 2.79, 0.08, 1.64, 4.98, 0.261, 0x96754b, 'marble');
     medallion(group(surround, side * 5.08, 0, 0.21), 3.63, 0.69);
