@@ -73,7 +73,7 @@ function land(item, dt) {
   const floor = floorAt(p);
   const pool = poolAt(p.z);
   const waterline = pool && floor < pool.level ? pool.level + (item.kind === 'ball' ? item.radius * 0.42 : 0) : -Infinity;
-  const splash = !item.floating && p.y <= waterline;
+  const wasFloating = item.floating;
   item.floating = v.y <= 0 && p.y <= waterline;
   if (item.floating) {
     p.y = waterline;
@@ -86,7 +86,7 @@ function land(item, dt) {
     v.multiplyScalar(Math.exp(-dt * 1.84));
     if (v.lengthSq() < 0.00001) v.setScalar(0);
   }
-  return splash;
+  return item.floating && !wasFloating;
 }
 
 export function roll(ball, dt, obstacles = []) {

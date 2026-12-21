@@ -327,3 +327,26 @@ test('floating noodles can be pushed individually and stay inside their water fo
     assert.ok(Math.abs(item.root.position.x) + item.radius <= playPool.half);
   }
 });
+
+test('a throw from chest-deep water rises clear of the surface and splashes only on re-entry', async () => {
+  const { toysInMotion } = await import('../src/baths/motion.js');
+  for (const hz of [30, 60, 120]) {
+    const toy = build().find(item => item.id === 'beach-ball-2');
+    const sounds = [], wakes = [];
+    const player = { x: 1.21, z: -39.11, y: floorAt({ x: 1.21, z: -39.11 }), yaw: 0, pitch: 0.54 };
+    const hands = toysInMotion([toy], { play: sound => sounds.push(sound) }, (x, z) => wakes.push([x, z]));
+    assert.ok(hands.take(toy));
+    wakes.length = 0;
+    assert.ok(hands.release(player, true, []));
+    let peak = -Infinity;
+    for (let frame = 0; frame < 2 * hz; frame++) {
+      hands.update(1 / hz, frame / hz, player, null, []);
+      peak = Math.max(peak, toy.root.position.y);
+      if (frame < hz / 2) assert.deepEqual(sounds, [], 'splash before landing at ' + hz + ' Hz');
+    }
+    assert.ok(peak > playPool.level + 0.35, 'the ball stayed under water');
+    assert.ok(Math.abs(toy.root.position.y - playPool.level) < 0.021);
+    assert.deepEqual(sounds, ['splash']);
+    assert.equal(wakes.length, 1);
+  }
+});
