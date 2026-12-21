@@ -139,7 +139,7 @@ const sharedLogbook = createLogbook(storage);
 const logbookSync = createLogbookSync({ logbook: sharedLogbook });
 const sanctuaryGraph = createSanctuaryGraph({ store: storage, seed: 8842 });
 const dramaEngine = createDramaEngine({ store: storage });
-const i18n = createI18n('ko', storage);
+const i18n = createI18n('ko', storage, new URLSearchParams(location.search).get('lang'));
 const secretTracker = createSecretTracker(storage);
 const ambientAudio = createAmbientAudio();
 // as on the first map, the sound starts on the first touch or key (before the touch's own handlers, so they are

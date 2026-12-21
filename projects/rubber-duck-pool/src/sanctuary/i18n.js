@@ -31,11 +31,11 @@ export function translate(lang, key, vars) {
   return s.replace(/\{(\w+)\}/g, (m, k) => (vars[k] === undefined || vars[k] === null ? m : String(vars[k])));
 }
 
-/** A language setting, remembered in store (localStorage or the like) when given; a saved choice wins over initialLang. */
-export function createI18n(initialLang = 'ko', store = null) {
+/** A link can set the language for this visit. Only an explicit selection updates the saved preference. */
+export function createI18n(initialLang = 'ko', store = null, linkLang = null) {
   let saved = null;
   try { saved = store?.getItem(LANG_KEY) ?? null; } catch { /* storage blocked: keep initialLang */ }
-  let lang = SUPPORTED_LANGS.includes(saved) ? saved : SUPPORTED_LANGS.includes(initialLang) ? initialLang : 'ko';
+  let lang = [linkLang, saved, initialLang].find(code => SUPPORTED_LANGS.includes(code)) ?? 'ko';
   const listeners = new Set();
 
   return {

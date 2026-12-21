@@ -22,7 +22,7 @@ export const blocks = [-4.5, -1.5, 1.5, 4.5];
 export const passageEnd = hall.start + 9.6;
 export const exits = [
   { x: 3.4, name: '01   ISLAND', href: './index.html' },
-  { x: -3.4, name: '02   SANCTUARY', href: './sanctuary.html' },
+  { x: -3.4, name: '02   SANCTUARY', href: './sanctuary.html?lang=en' },
 ];
 
 export const clamp = (v, low, high) => Math.max(low, Math.min(high, v));

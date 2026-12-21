@@ -95,7 +95,7 @@ test('only walking through the far curtains leaves the building, left for Island
   const { doorCrossed } = await import('../src/baths/plan.js');
   for (const [x, destination] of [
     [3.4, './index.html'],
-    [-3.4, './sanctuary.html'],
+    [-3.4, './sanctuary.html?lang=en'],
     [0, undefined],
   ]) {
     const start = { x, z: 14.18 };

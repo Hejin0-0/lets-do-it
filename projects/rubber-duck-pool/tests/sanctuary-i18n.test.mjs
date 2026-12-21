@@ -65,3 +65,17 @@ test('i18n interpolates variables, persists language choice, and notifies subscr
   assert.equal(reloaded.getLang(), 'en');
   assert.equal(reloaded.t('missing.key.xyz'), 'missing.key.xyz');
 });
+
+test('the English baths entrance leaves the preferred language for direct visits unchanged', () => {
+  const saved = new Map([[LANG_KEY, 'ja']]);
+  const store = {
+    getItem: (key) => saved.get(key),
+    setItem: (key, value) => saved.set(key, value),
+  };
+  const visit = createI18n('ko', store, 'en');
+  assert.equal(visit.getLang(), 'en');
+  assert.equal(createI18n('ko', store).getLang(), 'ja');
+  assert.equal(createI18n('ko', store, 'invalid').getLang(), 'ja');
+  visit.setLang('ko');
+  assert.equal(createI18n('ko', store).getLang(), 'ko');
+});
