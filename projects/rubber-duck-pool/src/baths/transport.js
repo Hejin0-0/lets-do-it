@@ -2,7 +2,7 @@ import * as T from 'three';
 import { defines, inputs, worldVertex } from './batch.js';
 import { bath, ceramic, clerestory, hall, lido, main, playPool, spa, wetStart, slope, shallow, bottom } from './plan.js';
 
-export const sunlight = new T.Vector3(-1, 0.324, -0.308).normalize();
+export const sunlight = new T.Vector3(-1, 0.341, 0.327).normalize();
 
 const skylight = new T.Vector3(0.326, 1, 0.178).normalize();
 export const glassProjection = `

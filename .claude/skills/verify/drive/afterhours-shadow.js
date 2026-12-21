@@ -41,12 +41,13 @@
     const q = state()
     if (Math.hypot(q.x - x, q.z - z) > 0.36) throw Error('Missed ' + [x, z] + ' at ' + JSON.stringify(q))
   }
-  // Follow the sun's ray from the centre of the ball to the tile it shades.
   await go(8.26, -6.54)
   const { x, y, z } = window.__pool.position('deck-ball')
   const gl = document.querySelector('canvas').getContext('webgl2')
+  const program = gl.getParameter(gl.CURRENT_PROGRAM)
+  const [sx, sy, sz] = gl.getUniform(program, gl.getUniformLocation(program, 'sun'))
   async function intensity() {
-    await aim(x + 0.77, 0, z + 0.237)
+    await aim(x - sx * y / sy, 0, z - sz * y / sy)
     await frames(6)
     const half = 16,
       pixels = new Uint8Array(half * half * 4 * 4)
