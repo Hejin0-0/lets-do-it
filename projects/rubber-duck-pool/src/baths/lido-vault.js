@@ -96,13 +96,13 @@ function roof(parent, z, span) {
     const clear = Math.abs(x) < 1.65;
     const dy = elevation(b) - elevation(a);
     const tint = [0xb48e62, 0x9e7851, 0xa8835c, 0xa68055, 0xab8453][(i * 3 + Math.floor(i / 5)) % 5];
-    const plank = box(parent, x, y, z, Math.hypot(dy, b - a) + 0.008, clear ? 0.036 : 0.185, span,
-      clear ? 0xb6c5ce : tint, clear ? 'glass' : 'wood');
+    const board = clear ? [0.036, span, 0xb6c5ce, 'glass'] : [0.185, span, tint, 'wood'];
+    const plank = box(parent, x, y, z, Math.hypot(dy, b - a) + 0.008, ...board);
     plank.rotation.z = Math.atan2(dy, b - a);
     if (!clear || i % 3 === 0) {
       const web = clear || i % 7 === 0;
-      box(parent, a, elevation(a) - 0.083, z, web ? 0.056 : 0.014, web ? 0.12 : 0.041, span,
-        web ? iron : 0x584131, web ? 'iron' : 'wood');
+      const joint = web ? [0.056, 0.12, span, iron, 'iron'] : [0.014, 0.041, span, 0x584131, 'wood'];
+      box(parent, a, elevation(a) - 0.083, z, ...joint);
     }
   }
   for (let i = 0; i <= span; i++) {

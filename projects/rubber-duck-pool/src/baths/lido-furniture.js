@@ -24,17 +24,7 @@ function buoy(parent, x, y, z) {
   pipe(ring, [...cord, cord[0]], 0.01, 0xe5d3a9, 'cloth', 44);
 }
 
-function bin(root) {
-  for (const x of [-0.66, 0.66]) {
-    for (const z of [-0.317, 0.317]) {
-      const wheel = group(root, x, 0.095, z, Math.PI / 2);
-      piece(wheel, tyre, 0x33393b, 'rubber');
-      rod(wheel, [0, 0, -0.036], [0, 0, 0.036], 0.052, trim, 'metal');
-      box(wheel, 0, 0.088, 0, 0.061, 0.152, 0.08, trim, 'iron');
-      rod(root, [x, 0.181, z], [x, 1.08, z], 0.024, frame, 'metal');
-    }
-    pipe(root, [[x, 1.01, -0.317], [x, 1.2, -0.308], [x, 1.24, 0], [x, 1.2, 0.308], [x, 1.01, 0.317]], 0.022, frame, 'metal');
-  }
+function wireBasket(root) {
   for (const y of [0.22, 0.45, 0.635, 0.816, 1.05]) {
     for (const z of [-0.317, 0.317]) box(root, 0, y, z, 1.32, 0.02, 0.02, frame, 'metal');
     for (const x of [-0.66, 0.66]) box(root, x, y, 0, 0.02, 0.02, 0.63, frame, 'metal');
@@ -46,6 +36,20 @@ function bin(root) {
       for (const x of [-0.66, 0.66]) box(root, x, 0.64, i * 0.084, 0.009, 0.84, 0.009, frame, 'metal');
     }
   }
+}
+
+function bin(root) {
+  for (const x of [-0.66, 0.66]) {
+    for (const z of [-0.317, 0.317]) {
+      const wheel = group(root, x, 0.095, z, Math.PI / 2);
+      piece(wheel, tyre, 0x33393b, 'rubber');
+      rod(wheel, [0, 0, -0.036], [0, 0, 0.036], 0.052, trim, 'metal');
+      box(wheel, 0, 0.088, 0, 0.061, 0.152, 0.08, trim, 'iron');
+      rod(root, [x, 0.181, z], [x, 1.08, z], 0.024, frame, 'metal');
+    }
+    pipe(root, [[x, 1.01, -0.317], [x, 1.2, -0.308], [x, 1.24, 0], [x, 1.2, 0.308], [x, 1.01, 0.317]], 0.022, frame, 'metal');
+  }
+  wireBasket(root);
   for (let j = 0; j < 3; j++) {
     for (let i = 0; i < 4; i++) {
       const x = -0.535 + i * 0.173, z = -0.177 + j * 0.174;

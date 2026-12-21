@@ -52,27 +52,32 @@ function settleChips(root, parent) {
   }
 }
 
+const chipColors = [0x967857, 0x483d2e, 0x9b957b, 0x614635, 0x28685e, 0x928471, 0xd1be94, 0x947e63];
+
+function scatterChip(root, random, i, spread, onSlope, placed) {
+  const a = random() * 6.283;
+  const r = i ? 0.12 + random() ** 2 * spread : 0;
+  const w = i ? 0.008 + 0.088 * random() ** 2 : 0.092;
+  const h = i ? 0.006 + w * random() * 0.55 : 0.039;
+  const color = chipColors[Math.floor(random() * chipColors.length)];
+  const dx = Math.sin(a) * r, dz = Math.cos(a) * r;
+  const size = onSlope ? w * .68 : w;
+  if (placed.some(p => (dx - p.x) ** 2 + (dz - p.z) ** 2 < (size + p.size) ** 2)) return;
+  placed.push({ x: dx, z: dz, size });
+  const chip = piece(root, fragments[i % fragments.length], color, i % 4 ? 'stone' : 'enamel');
+  chip.scale.set(size, onSlope ? .006 + size * .213 : h, size * (0.31 + random() * 0.74));
+  chip.rotation.x = (random() - 0.5) * (onSlope ? 0.045 : 0.11);
+  chip.rotation.y = random() * Math.PI;
+  chip.position.set(dx, 0.001, dz);
+}
+
 function rubble(parent, use, id, random, x, y, z, spread, count) {
   const root = group(parent, x, y, z);
   const onSlope = y < 0 && z > slope.low && z < slope.high;
   if (onSlope) root.rotation.x = -Math.atan2(shallow - bottom, slope.high - slope.low);
-  const colors = [0x967857, 0x483d2e, 0x9b957b, 0x614635, 0x28685e, 0x928471, 0xd1be94, 0x947e63];
   const placed = [];
   for (let i = 0; i < count; i++) {
-    const a = random() * 6.283;
-    const r = i ? 0.12 + random() ** 2 * spread : 0;
-    const w = i ? 0.008 + 0.088 * random() ** 2 : 0.092;
-    const h = i ? 0.006 + w * random() * 0.55 : 0.039;
-    const color = colors[Math.floor(random() * colors.length)];
-    const dx = Math.sin(a) * r, dz = Math.cos(a) * r;
-    const size = onSlope ? w * .68 : w;
-    if (placed.some(p => (dx-p.x)**2 + (dz-p.z)**2 < (size + p.size)**2)) continue;
-    placed.push({ x: dx, z: dz, size });
-    const chip = piece(root, fragments[i % fragments.length], color, i % 4 ? 'stone' : 'enamel');
-    chip.scale.set(size, onSlope ? .006 + size*.213 : h, size * (0.31 + random() * 0.74));
-    chip.rotation.x = (random() - 0.5) * (onSlope ? 0.045 : 0.11);
-    chip.rotation.y = random() * Math.PI;
-    chip.position.set(dx, 0.001, dz);
+    scatterChip(root, random, i, spread, onSlope, placed);
   }
   if (y < 0) settleChips(root, parent);
   use({ id, root, kind: 'scenery' });

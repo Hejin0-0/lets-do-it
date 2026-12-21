@@ -15,8 +15,8 @@ function coping(parent, width) {
 function links(parent, use, pool, side, z) {
   const root = group(parent, pool.half * side, 0, z, -side * right);
   const depth = pool === main ? -basin(z) : 1.6;
-  const metal = pool === bath ? 'brass' : pool === main ? 'iron' : 'metal';
-  const tint = pool === bath ? 0xe4b360 : steel;
+  const [metal, tint] = pool === bath ? ['brass', 0xe4b360]
+    : pool === main ? ['iron', steel] : ['metal', steel];
   for (const x of [-0.29, 0.29]) {
     pipe(root, [[x, 0, -0.39], [x, 0.66, -0.39], [x, 0.83, -0.26], [x, 0.87, 0.04],
       [x, 0.8, 0.19], [x, 0.58, 0.25], [x, 0.02, 0.25], [x, 0.14 - depth, 0.25],
@@ -62,7 +62,10 @@ function poolEnds(parent, use, pool) {
     if (z === start && pool === main) {
       for (const side of [-1, 1]) coping(group(wall, side * (half + risers.width / 2) / 2, 0, -0.13), half - risers.width / 2);
     } else coping(group(wall, 0, 0, -0.13), half * 2);
-    if (pool === main) placard(wall, use, 'depth-' + z, deep ? 0 : 3.18, -0.36, 0.008, 0.8, 0.255, deep ? '2.55 m' : '1.05 m', bone, 0x283a38);
+    if (pool === main) {
+      const [x, label] = deep ? [0, '2.55 m'] : [3.18, '1.05 m'];
+      placard(wall, use, 'depth-' + z, x, -0.36, 0.008, 0.8, 0.255, label, bone, 0x283a38);
+    }
   }
 }
 

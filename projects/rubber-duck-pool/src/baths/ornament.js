@@ -132,8 +132,7 @@ export function sweptArchGeo(rx, ry, width, thick, steps = 12, zCenter = 0) {
     for (let i = 0; i <= steps; i++) {
       const a = (Math.PI * i) / steps;
       const c = Math.cos(a), s = Math.sin(a);
-      const len = Math.hypot(c / rx, s / ry) || 1;
-      const nx = (c / rx) / len, ny = (s / ry) / len;
+      const [nx, ny] = archNormal(c, s, rx, ry);
       const ix = rx * c, iy = ry * s;
       const ox = ix + nx * thick, oy = iy + ny * thick;
       ring.push([
@@ -328,6 +327,12 @@ export function engagedPilaster(parent, x, z, width = 0.78, proj = 0.16, yTop = 
   return p;
 }
 
+function archNormal(c, s, rx, ry) {
+  const x = c / rx, y = s / ry;
+  const len = Math.hypot(x, y);
+  return [x / len, y / len];
+}
+
 export function cofferedArch(parent, {
   bayWidth, spring, rx, ry, yTop, depth = 0.74, coffers = 7, cofferDepth = 0.095,
   backTrim = true, spandrelColor = PALETTE.cream,
@@ -352,8 +357,7 @@ export function cofferedArch(parent, {
     const a = (Math.PI * i) / coffers;
     const c = Math.cos(a), s = Math.sin(a);
     const rMid = cofferDepth * 0.5;
-    const len = Math.hypot(c / rx, s / ry) || 1;
-    const nx = (c / rx) / len, ny = (s / ry) / len;
+    const [nx, ny] = archNormal(c, s, rx, ry);
     const rib = box(
       parent,
       rx * c + nx * rMid,
@@ -372,8 +376,7 @@ export function cofferedArch(parent, {
   for (let i = 0; i < coffers; i++) {
     const aMid = (i + 0.5) * da;
     const c = Math.cos(aMid), s = Math.sin(aMid);
-    const len = Math.hypot(c / rx, s / ry) || 1;
-    const nx = (c / rx) / len, ny = (s / ry) / len;
+    const [nx, ny] = archNormal(c, s, rx, ry);
     const rot = Math.atan2(ny, nx);
     const arcLen = Math.hypot(rx * Math.sin(aMid), ry * Math.cos(aMid)) * da * 0.68;
     const bx = rx * c + nx * (cofferDepth - 0.024);
@@ -383,8 +386,7 @@ export function cofferedArch(parent, {
       rail.rotation.z = rot;
       const aEdge = aMid + side * da * 0.34;
       const ec = Math.cos(aEdge), es = Math.sin(aEdge);
-      const elen = Math.hypot(ec / rx, es / ry) || 1;
-      const enx = (ec / rx) / elen, eny = (es / ry) / elen;
+      const [enx, eny] = archNormal(ec, es, rx, ry);
       const bar = box(
         parent,
         rx * ec + enx * (cofferDepth - 0.024),

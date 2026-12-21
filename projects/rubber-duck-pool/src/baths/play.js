@@ -58,6 +58,16 @@ function sugar(root, icing) {
   }
 }
 
+function ringStripes(root, trim, pattern) {
+  const pieces = pattern === 2 ? 8 : 12;
+  for (let i = 0; i < pieces; i++) {
+    const width = pattern === 2 ? 0.37 : i % 3 ? 0.046 : 0.282;
+    const stripe = piece(root, new T.TorusGeometry(0.493, 0.168, 24, 6, width), trim, 'rubber');
+    stripe.position.y = 0.074;
+    stripe.rotation.set(quarter, 0, i * Math.PI * 2 / pieces - width / 2);
+  }
+}
+
 function ring(root, color, trim, pattern = 1) {
   const tube = piece(root, new T.TorusGeometry(0.493, 0.166, 24, 72), pattern ? color : 0xbe7e3f, 'rubber');
   tube.position.y = 0.074;
@@ -68,15 +78,7 @@ function ring(root, color, trim, pattern = 1) {
     seam.rotation.x = quarter;
   }
   if (pattern === 0) sugar(root, color);
-  else {
-    const pieces = pattern === 2 ? 8 : 12;
-    for (let i = 0; i < pieces; i++) {
-      const width = pattern === 2 ? 0.37 : i % 3 ? 0.046 : 0.282;
-      const stripe = piece(root, new T.TorusGeometry(0.493, 0.168, 24, 6, width), trim, 'rubber');
-      stripe.position.y = 0.074;
-      stripe.rotation.set(quarter, 0, i * Math.PI * 2 / pieces - width / 2);
-    }
-  }
+  else ringStripes(root, trim, pattern);
   for (const side of [-1, 1]) {
     const x = side * 0.497;
     for (const z of [-0.116, .116]) {
