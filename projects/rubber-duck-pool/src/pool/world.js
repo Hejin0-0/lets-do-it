@@ -36,29 +36,38 @@ const FLY_WAIT = 25, FLY_OUT = 0.15, FLY_SPEED = 0.45;   // a flyer's rest betwe
 const TAU = Math.PI * 2;
 const RACE_TIMEOUT = 600;
 // Distance is from the sea chair's eye: 10–12 units reads offshore while keeping the placeholder visible.
-// A 0.16 radian half-cone around the chair's look keeps it comfortably inside the seated frame.
+// A 0.32 radian half-cone around the chair's look stays inside the seated 16:9 frame. The palms' crowns hide the middle
+// of the sea from the chair: the sight check finds the open water at the cone's right-hand edge.
 export const COLLECTIBLE_DELAY = Object.freeze([15, 45]), COLLECTIBLE_DISTANCE = Object.freeze([10, 12]), COLLECTIBLE_SHORE_MARGIN = .5;
-export const COLLECTIBLE_VIEW_CONE = .16;
-// The item's half-length out at sea, seen at an occluder's distance, is about this much: the sight line keeps it clear.
-export const COLLECTIBLE_SIGHT_CLEAR = .08;
-const COLLECTIBLE_SEED = 0x51ed270b, COLLECTIBLE_ATTEMPTS = 64;
-const segDist = ([x, z], [ax, az], [bx, bz]) => {
-  const ex = bx - ax, ez = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez)));
-  return Math.hypot(x - ax - ex * t, z - az - ez * t);
-};
-/** Whether nothing in occluders ([x, z, radius] posts) stands on the sight line from the sea chair's eye to at. */
+export const COLLECTIBLE_VIEW_CONE = .32;
+// The largest item out at sea (a diorama at the sea scale, props.js): HALF, its half-width, which the sight line keeps
+// clear of an occluder as seen at the occluder's distance; TALL, how far over the sea's mean level it reaches on a crest,
+// for a sight line under a crown.
+export const COLLECTIBLE_SIGHT_HALF = .2, COLLECTIBLE_SIGHT_TALL = .55;
+const COLLECTIBLE_SEED = 0x51ed270b, COLLECTIBLE_ATTEMPTS = 256;
+/** Whether nothing in occluders stands on the sight line from the sea chair's eye to at: a post ([x, z, radius]) anywhere
+ * along it, a crown ([x, z, radius, low]) unless the line passes under its fronds' lowest tips. */
 export function inSight(at, occluders) {
-  const eye = [P.SEATS[1].eye[0], P.SEATS[1].eye[2]];
-  return occluders.every(([x, z, r]) => segDist([x, z], eye, at) > r + COLLECTIBLE_SIGHT_CLEAR);
+  const [ex, ey, ez] = P.SEATS[1].eye, dx = at[0] - ex, dz = at[1] - ez, l2 = dx * dx + dz * dz;
+  return occluders.every(([x, z, r, low = -Infinity]) => {
+    const t = ((x - ex) * dx + (z - ez) * dz) / l2, R = r + COLLECTIBLE_SIGHT_HALF * Math.max(0, t), d2 = (x - ex) ** 2 + (z - ez) ** 2 - t * t * l2;
+    if (d2 >= R * R) return true;
+    const h = Math.sqrt((R * R - d2) / l2);
+    if (t + h < 0 || t - h > 1) return true;
+    // the line falls from the eye to the item's top, so it is highest where it comes into the disc
+    return ey + (P.SEA + COLLECTIBLE_SIGHT_TALL - ey) * Math.max(0, t - h) < low;
+  });
 }
 function collectibleSpot(random, occluders) {
-  const seat = P.SEATS[1], angle = Math.atan2(seat.look[0] - seat.eye[0], seat.look[2] - seat.eye[2]);
+  const seat = P.SEATS[1], angle = Math.atan2(seat.look[0] - seat.eye[0], seat.look[2] - seat.eye[2]), [d0, d1] = COLLECTIBLE_DISTANCE;
+  const open = (a, r) => { const at = [seat.eye[0] + Math.sin(a) * r, seat.eye[2] + Math.cos(a) * r]; return inSight(at, occluders) && isleSd(...at) >= COLLECTIBLE_SHORE_MARGIN && reachable(at) ? at : null; };
   for (let attempt = 0; attempt < COLLECTIBLE_ATTEMPTS; attempt++) {
-    const a = angle + (random() * 2 - 1) * COLLECTIBLE_VIEW_CONE;
-    const r = COLLECTIBLE_DISTANCE[0] + random() * (COLLECTIBLE_DISTANCE[1] - COLLECTIBLE_DISTANCE[0]);
-    const at = [seat.eye[0] + Math.sin(a) * r, seat.eye[2] + Math.cos(a) * r];
-    if (isleSd(...at) >= COLLECTIBLE_SHORE_MARGIN && reachable(at) && inSight(at, occluders)) return at;
+    const at = open(angle + (random() * 2 - 1) * COLLECTIBLE_VIEW_CONE, d0 + random() * (d1 - d0));
+    if (at) return at;
   }
+  // ponytail: the open water can be a sliver the random tries miss, so then a fixed sweep of the cone, 161 angles
+  // from edge to edge, finds it
+  for (let i = 0; i <= 160; i++) for (let r = d0; r <= d1; r += .25) { const at = open(angle + COLLECTIBLE_VIEW_CONE * (i / 80 - 1), r); if (at) return at; }
   throw new Error('No reachable collectible spawn in the sea chair view');
 }
 function createCollectibles(visit, now, initiallyCollected, occluders = []) {
@@ -96,9 +105,10 @@ export const TOYS = [
   { kind: 'ball', spheres: [[0, 0, 0, 0.165]], rho: 0.25, at: [-1.45 * P.K, P.LAWN + 0.17, 1.35 * P.K] },
 ];
 
-// One spot per catalogue item, in its order; the second shelf's spots sit about a unit from every other spot and clear
-// of the floating toys' starting places.
-const SUMMON_SPOTS = [[-1.9, -0.3], [0, -0.2], [2, -1.7], [-2, -2], [0, -1.4], [2, 0], [-1, 0.6], [0.9, -2.3], [-0.8, -2.3], [-2.5, 0.6], [-2.5, -1.1], [0.5, 0.6]];
+// One spot per catalogue item, in its order: all in the part of the big pool the pool chair looks over (its seated view
+// and the standing overview, tests/seat-view.test.mjs), at least 0.6 from each other and clear of the floating toys'
+// starting places. The sea chair faces the sea with the big pool behind it: a summon made there is seen on standing up.
+const SUMMON_SPOTS = [[-1.9, -0.3], [0.3, 0.6], [-0.7, -0.5], [-2, -2], [-1.7, -1.2], [-1.7, 0.4], [-1, 0.6], [-0.4, 0.2], [-1.2, -0.1], [-2.5, 0.6], [-2.5, -1.1], [-2.5, -0.1]];
 const SUMMON_RADIUS = 0.12, SUMMON_DENSITY = 0.25, SUMMON_CLEAR = 0.05;   // clear: the water kept between a summoned item and what already floats there
 // Send it back: a gull comes down from high over the sea to just above the item (IN seconds), takes it out of the water
 // (GRAB) and flies off the other way with it hanging below, fading out of sight (OUT). FAR and HIGH: where it comes from,
