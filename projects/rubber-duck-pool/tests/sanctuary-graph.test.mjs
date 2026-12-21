@@ -15,7 +15,7 @@ function memoryStore() {
   };
 }
 
-test('duck renaming persists and triggers Placid Plastic Duck style ARG unlocks', () => {
+test('duck renaming persists and triggers secret callsign unlocks', () => {
   const store = memoryStore();
   const g = createSanctuaryGraph({ store, seed: 101 });
 
@@ -33,6 +33,51 @@ test('duck renaming persists and triggers Placid Plastic Duck style ARG unlocks'
   const reloaded = createSanctuaryGraph({ store, seed: 101 });
   assert.equal(reloaded.getDuckName('Duck_01', 'Fallback'), 'Biscuit');
   assert.ok(reloaded.getState().argDucks.includes('20-radio'));
+});
+
+test('magnet duck secret unlocks via COIL-21 callsign and plain-word aliases, not MAGNETO', () => {
+  for (const lang of ['ko', 'en', 'ja']) {
+    const g = createSanctuaryGraph({ seed: 109 });
+    const hint = g.runTerminalCommand('TUNE 77.7', { lang });
+    assert.equal(hint.ok, true);
+    const joined = hint.lines.join('\n');
+    assert.match(joined, /COIL-21/);
+    assert.doesNotMatch(joined, /magneto/i);
+  }
+
+  const gOld = createSanctuaryGraph({ seed: 110 });
+  const rejected = gOld.renameDuck('Duck_01', 'MAGNETO', 'en');
+  assert.equal(rejected.ok, true);
+  assert.equal(rejected.argUnlocked, null);
+  assert.equal(gOld.getState().argDucks.includes('21-magnet'), false);
+
+  for (const alias of ['COIL-21', 'coil21', 'magnet', '자석', 'じしゃく']) {
+    const store = memoryStore();
+    const g = createSanctuaryGraph({ store, seed: 111 });
+    const res = g.renameDuck('Duck_03', alias, 'en');
+    assert.equal(res.ok, true);
+    assert.equal(res.argUnlocked?.unlocks, '21-magnet', `alias "${alias}" must unlock 21-magnet`);
+    assert.equal(res.argUnlocked?.isNew, true);
+    assert.match(res.argUnlocked.message, /COIL-21/);
+    assert.doesNotMatch(res.argUnlocked.message, /magneto/i);
+
+    const reloaded = createSanctuaryGraph({ store, seed: 111 });
+    assert.ok(reloaded.getState().argDucks.includes('21-magnet'));
+  }
+
+  for (const lang of ['ko', 'en', 'ja']) {
+    const g = createSanctuaryGraph({ seed: 112 });
+    const res = g.renameDuck('Duck_04', 'COIL-21', lang);
+    assert.equal(res.argUnlocked?.unlocks, '21-magnet');
+    assert.match(res.argUnlocked.message, /COIL-21/);
+    assert.doesNotMatch(res.argUnlocked.message, /magneto/i);
+  }
+
+  const gTerm = createSanctuaryGraph({ seed: 113 });
+  const decoded = gTerm.runTerminalCommand('DECODE COIL-21', { lang: 'en' });
+  assert.equal(decoded.ok, true);
+  assert.equal(decoded.unlockedDuck, '21-magnet');
+  assert.doesNotMatch(decoded.lines.join('\n'), /magneto/i);
 });
 
 test('30s coastal pier fishing connects directly into logbook collectibles, 3D hats, and bottle ARG clues', () => {

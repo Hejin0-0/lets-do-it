@@ -1240,11 +1240,11 @@ def build_layer_03(mats):
     #    Completely OUTSIDE Onsen roof overhang (Y=-3.32) + clear of West Stairs -> ZERO overlap with Onsen House!
     bm_rdesk = bmesh.new()
     bk_xf = Matrix.Translation((-9.15, -5.05, 0.0)) @ Matrix.Rotation(math.radians(-16.0), 4, 'Z')
-    dw, dd, dh = 1.56, 0.92, 0.78
+    dw, dd, dh = 1.68, 0.94, 0.78
     add_box(bm_rdesk, (0.0, 0.0, dh), (dw, dd, 0.044), mat_idx=1, bevel=0.011, xform=bk_xf)
     add_box(bm_rdesk, (0.0, 0.0, dh + 0.018), (dw - 0.14, dd - 0.14, 0.014), mat_idx=0, bevel=0.004, xform=bk_xf)
     add_box(bm_rdesk, (0.0, 0.0, dh - 0.078), (dw - 0.10, dd - 0.10, 0.12), mat_idx=0, bevel=0.008, xform=bk_xf)
-    for dx_p in (-0.32, 0.32):
+    for dx_p in (-0.34, 0.34):
         add_box(bm_rdesk, (dx_p, -dd * 0.5 + 0.042, dh - 0.078), (0.38, 0.018, 0.078), mat_idx=1, bevel=0.004, xform=bk_xf)
         add_box(bm_rdesk, (dx_p, -dd * 0.5 + 0.028, dh - 0.078), (0.11, 0.022, 0.018), mat_idx=3, bevel=0.003, xform=bk_xf)
     for sx_l in (-dw * 0.44, dw * 0.44):
@@ -1255,7 +1255,7 @@ def build_layer_03(mats):
 
     # Carved Angled Wooden Book Lectern (`書見台 Shokendai`, tilted 26 deg toward viewer!)
     z_dtop = dh + 0.025
-    lec_base_xf = bk_xf @ Matrix.Translation((0.05, -0.02, z_dtop))
+    lec_base_xf = bk_xf @ Matrix.Translation((0.12, -0.02, z_dtop))
     add_box(bm_rdesk, (0.0, 0.0, 0.014), (0.68, 0.44, 0.024), mat_idx=1, bevel=0.006, xform=lec_base_xf)
     for sx_st in (-0.23, 0.23):
         add_box(bm_rdesk, (sx_st, 0.12, 0.11), (0.028, 0.028, 0.21), rot_euler=(math.radians(-18), 0, 0), mat_idx=1, bevel=0.004, xform=lec_base_xf)
@@ -1269,7 +1269,7 @@ def build_layer_03(mats):
         add_cyl(bm_rdesk, (bx_pg, -0.24, 0.038), 0.009, 0.009, 0.042, segs=10, mat_idx=3, xform=lec_tilt_xf)
 
     # Warm Glowing Patinated-Brass & Washi Scholar's Desk Lantern (right-rear corner)
-    lm_xf = bk_xf @ Matrix.Translation((0.57, 0.22, z_dtop))
+    lm_xf = bk_xf @ Matrix.Translation((0.65, 0.22, z_dtop))
     add_lathe(bm_rdesk, [(0.088, 0.0), (0.082, 0.022), (0.054, 0.042), (0.020, 0.056), (0.020, 0.105)], segs=18, mat_idx=3, xform=lm_xf)
     add_box(bm_rdesk, (0.0, 0.0, 0.225), (0.145, 0.145, 0.22), mat_idx=4, bevel=0.008, xform=lm_xf)
     for lx_f in (-0.075, 0.075):
@@ -1277,7 +1277,7 @@ def build_layer_03(mats):
             add_box(bm_rdesk, (lx_f, ly_f, 0.225), (0.016, 0.016, 0.24), mat_idx=2, xform=lm_xf)
     add_lathe(bm_rdesk, [(0.115, 0.34), (0.095, 0.365), (0.025, 0.395), (0.012, 0.42)], segs=4, mat_idx=3,
               xform=lm_xf @ Matrix.Rotation(math.radians(45), 4, 'Z'))
-    cp_xf = bk_xf @ Matrix.Translation((0.57, -0.24, z_dtop))
+    cp_xf = bk_xf @ Matrix.Translation((0.65, -0.24, z_dtop))
     add_lathe(bm_rdesk, [(0.055, 0.0), (0.078, 0.014), (0.068, 0.018), (0.048, 0.006)], segs=16, mat_idx=5, xform=cp_xf)
     add_lathe(bm_rdesk, [(0.032, 0.010), (0.046, 0.082), (0.040, 0.082), (0.028, 0.020)], segs=16, mat_idx=5, xform=cp_xf)
 
@@ -1306,40 +1306,30 @@ def build_layer_03(mats):
         include_static_top=False,
     )
 
-    # 2. Iconic 3-Volume Staggered Antique Stack on Left Desk Corner (Reference Image 1!)
-    #    Bottom: Thick weathered brown leather folio
+    # 2. Stacked Antique Base Volumes on Left Desk Corner (bottom 2 volumes; top turquoise ledger is its own clickable prop!)
     add_aaa_closed_book(
         bm_book, uv_bk,
-        bk_xf @ Matrix.Translation((-0.51, 0.11, z_dtop)) @ Matrix.Rotation(math.radians(16), 4, 'Z'),
-        w=0.28, h=0.36, thick=0.060,
+        bk_xf @ Matrix.Translation((-0.55, 0.02, z_dtop)) @ Matrix.Rotation(math.radians(12), 4, 'Z'),
+        w=0.31, h=0.39, thick=0.060,
         mat_cover=2, mat_page_edge=1, mat_brass=5, mat_headband=10, mat_strap=7,
     )
-    #    Middle: Deep Crimson-Gold Gilt Folio
     add_aaa_closed_book(
         bm_book, uv_bk,
-        bk_xf @ Matrix.Translation((-0.50, 0.12, z_dtop + 0.0605)) @ Matrix.Rotation(math.radians(3), 4, 'Z'),
-        w=0.26, h=0.33, thick=0.050,
+        bk_xf @ Matrix.Translation((-0.54, 0.01, z_dtop + 0.0605)) @ Matrix.Rotation(math.radians(3), 4, 'Z'),
+        w=0.29, h=0.37, thick=0.050,
         mat_cover=12, mat_page_edge=1, mat_brass=5, mat_headband=10, mat_strap=7,
-    )
-    #    Top: Signature Aged Verdigris-Turquoise Codex w/ 3D Brass Medallion Clasp, Leather Strap & Knotted Spine Cords!
-    add_aaa_closed_book(
-        bm_book, uv_bk,
-        bk_xf @ Matrix.Translation((-0.49, 0.11, z_dtop + 0.111)) @ Matrix.Rotation(math.radians(-13), 4, 'Z'),
-        w=0.25, h=0.32, thick=0.056,
-        mat_cover=11, mat_page_edge=1, mat_brass=5, mat_headband=10, mat_strap=7,
-        clasped=True, cord_ties=True,
     )
 
     # 3. Curled Naturalist Specimen Plates resting beside the lectern & stack
     add_aaa_loose_specimen_sheet(
         bm_book, uv_bk,
-        bk_xf @ Matrix.Translation((0.46, -0.02, z_dtop + 0.002)) @ Matrix.Rotation(math.radians(-16), 4, 'Z'),
+        bk_xf @ Matrix.Translation((0.56, -0.02, z_dtop + 0.002)) @ Matrix.Rotation(math.radians(-16), 4, 'Z'),
         w=0.24, h=0.31, mat_plate=6, mat_edge=1,
     )
     add_aaa_loose_specimen_sheet(
         bm_book, uv_bk,
-        bk_xf @ Matrix.Translation((-0.50, -0.26, z_dtop + 0.002)) @ Matrix.Rotation(math.radians(22), 4, 'Z'),
-        w=0.22, h=0.28, mat_plate=6, mat_edge=1,
+        bk_xf @ Matrix.Translation((-0.56, -0.34, z_dtop + 0.002)) @ Matrix.Rotation(math.radians(18), 4, 'Z'),
+        w=0.20, h=0.22, mat_plate=6, mat_edge=1,
     )
 
     # 4. Lower Folio Shelf Reference Stacks (4 rich stacked antique volumes!)
@@ -1380,8 +1370,110 @@ def build_layer_03(mats):
                             mats["book_loose_leaf_pbr"], mats["book_headband"], mats["book_leather_turquoise"],
                             mats["book_leather_crimson"], mats["book_leather_navy"]],
                            col, smooth=True, preserve_uv=True))
-    # Dynamic 3D Interactive Book Rig (Book_Page_Left/Right, 4-Key Morph Book_FlipLeaf, Post-it + Tape, 4 Tabs)
+    # Dynamic 3D Interactive Book Rig (Book_Page_Left/Right, 4-Key Morph Book_FlipLeaf, sticky note + tape, 4 tabs)
     objs.extend(build_diegetic_book_objects(open_book_xf, mats, col, spread_w=0.66, book_h=0.43))
+
+    # Dedicated Interactive Second Book (`UI_Prop_ControlLedger`) resting prominently beside the Field Guide
+    bm_ledger = bmesh.new()
+    uv_lg = bm_ledger.loops.layers.uv.verify()
+    ledger_xf = bk_xf @ Matrix.Translation((-0.54, -0.02, z_dtop + 0.111)) @ Matrix.Rotation(math.radians(-11), 4, 'Z')
+    add_aaa_closed_book(
+        bm_ledger, uv_lg,
+        ledger_xf,
+        w=0.30, h=0.38, thick=0.068,
+        mat_cover=0, mat_page_edge=1, mat_brass=2, mat_headband=3, mat_strap=4,
+        clasped=True, cord_ties=True,
+    )
+    # Protruding golden silk bookmark ribbon & brass charm tab so the second book reads clearly as interactive
+    from book_assets import _uv_tube_closed, _uv_cyl
+    rib_pts = [
+        ledger_xf @ Vector((0.05, -0.17, 0.036)),
+        ledger_xf @ Vector((0.08, -0.22, 0.026)),
+        ledger_xf @ Vector((0.10, -0.27, 0.008)),
+    ]
+    _uv_tube_closed(bm_ledger, uv_lg, rib_pts, radius=0.0072, mat_idx=5, segs=8, uv_v_scale=6.0)
+    _uv_cyl(bm_ledger, uv_lg, (0.105, -0.275, 0.006), 0.017, 0.017, 0.006, mat_idx=2, segs=12, xform=ledger_xf)
+    audit_book_bmesh(bm_ledger, "UI_Prop_ControlLedger")
+    objs.append(finish_obj(
+        "UI_Prop_ControlLedger", bm_ledger,
+        [mats["book_leather_turquoise"], mats["book_page_edge"], m_brass,
+         mats["book_headband"], mats["book_leather_brown"], mats["brocade_ochre_gold"]],
+        col, smooth=True, preserve_uv=True,
+    ))
+
+    # Housefront Japanese Wooden Guestbook Noticeboard (`UI_Station_Noticeboard` + `Noticeboard_Canvas`)
+    # Grounded cleanly on basalt footings in front of Onsen south facade, clear of eave (Y=-3.32) & reading desk (-9.15, -5.05)
+    nb_xf = Matrix.Translation((-11.18, -4.25, 0.0)) @ Matrix.Rotation(math.radians(-14.0), 4, 'Z')
+    bm_nb = bmesh.new()
+    # Grounded basalt foundation plinth stones (Z = 0.00 .. 0.16)
+    for sx_nb in (-0.58, 0.58):
+        add_box(bm_nb, (sx_nb, 0.0, 0.08), (0.24, 0.24, 0.16), mat_idx=2, bevel=0.016, xform=nb_xf)
+        add_box(bm_nb, (sx_nb, 0.0, 0.92), (0.095, 0.112, 1.54), mat_idx=0, bevel=0.010, xform=nb_xf)
+        add_box(bm_nb, (sx_nb * 0.78, 0.0, 1.52), (0.26, 0.064, 0.064),
+                rot_euler=(0.0, math.radians(-38 if sx_nb < 0 else 38), 0.0), mat_idx=1, bevel=0.006, xform=nb_xf)
+    # Crossbars & recessed keyaki outer frame framing the 1.02m x 0.76m sticky-note pinboard (Z = 0.74..1.50)
+    add_box(bm_nb, (0.0, 0.0, 0.62), (1.16, 0.076, 0.072), mat_idx=1, bevel=0.008, xform=nb_xf)
+    add_box(bm_nb, (0.0, 0.0, 1.62), (1.36, 0.088, 0.084), mat_idx=1, bevel=0.009, xform=nb_xf)
+    # Solid cedar backing panel strictly behind Noticeboard_Canvas ([-0.003..+0.023], clear of rails & knee braces)
+    add_box(bm_nb, (0.0, 0.010, 1.12), (1.03, 0.026, 0.77), mat_idx=0, bevel=0.004, xform=nb_xf)
+    # Non-overlapping Keyaki inner frame rails recessed inside corner posts ([-0.047..+0.003] vs posts [-0.056..+0.056])
+    add_box(bm_nb, (0.0, -0.022, 1.535), (1.14, 0.050, 0.054), mat_idx=1, bevel=0.007, xform=nb_xf)
+    add_box(bm_nb, (0.0, -0.022, 0.705), (1.14, 0.050, 0.054), mat_idx=1, bevel=0.007, xform=nb_xf)
+    for sx_fr in (-0.542, 0.542):
+        add_box(bm_nb, (sx_fr, -0.022, 1.12), (0.054, 0.042, 0.772), mat_idx=1, bevel=0.007, xform=nb_xf)
+    # Brass corner reinforcement brackets seated firmly onto rails & proud of posts ([-0.061..-0.045])
+    for sx_br in (-0.542, 0.542):
+        for sz_br in (0.705, 1.535):
+            add_box(bm_nb, (sx_br, -0.053, sz_br), (0.068, 0.016, 0.068), mat_idx=5, bevel=0.003, xform=nb_xf)
+    # Bottom tray ledge holding a mini yellow sticky-note pad & brass pushpin dish
+    add_box(bm_nb, (0.0, -0.084, 0.678), (1.04, 0.105, 0.026), mat_idx=1, bevel=0.005, xform=nb_xf)
+    add_box(bm_nb, (-0.34, -0.086, 0.702), (0.11, 0.095, 0.026), rot_euler=(0, 0, math.radians(8)), mat_idx=7, bevel=0.003, xform=nb_xf)
+    add_cyl(bm_nb, (0.34, -0.086, 0.702), 0.036, 0.042, 0.026, segs=14, mat_idx=5, xform=nb_xf)
+    # Pitched Japanese Blue-Black Kawara Shingle Mini-Roof Canopy (Z = 1.66 .. 2.02)
+    nb_roof_w = 1.56
+    for sgn_r in (-1, 1):
+        pitch_r = math.radians(24.0) * sgn_r
+        slope_w = nb_roof_w if sgn_r < 0 else (nb_roof_w - 0.006)
+        add_box(bm_nb, (0.0, sgn_r * 0.215, 1.815), (slope_w, 0.46, 0.048),
+                rot_euler=(pitch_r, 0.0, 0.0), mat_idx=3, bevel=0.008, xform=nb_xf)
+        add_box(bm_nb, (0.0, sgn_r * 0.205, 1.768), (slope_w - 0.10, 0.40, 0.022),
+                rot_euler=(pitch_r, 0.0, 0.0), mat_idx=1, bevel=0.004, xform=nb_xf)
+        for ti in range(9):
+            tx_t = -nb_roof_w * 0.45 + (nb_roof_w * 0.90) * (ti / 8.0)
+            p_top = nb_xf @ Vector((tx_t, sgn_r * 0.02, 1.935))
+            p_eave = nb_xf @ Vector((tx_t, sgn_r * 0.44, 1.730))
+            add_tube(bm_nb, [p_top, p_eave], 0.022, segs=6, mat_idx=4)
+    # Ridge beam & twin Onigawara roof end caps seated firmly onto ridge ends
+    add_box(bm_nb, (0.0, 0.0, 1.960), (nb_roof_w + 0.08, 0.13, 0.076), mat_idx=4, bevel=0.012, xform=nb_xf)
+    for sx_on in (-nb_roof_w * 0.5 - 0.045, nb_roof_w * 0.5 + 0.045):
+        add_box(bm_nb, (sx_on, 0.0, 2.005), (0.064, 0.156, 0.15), mat_idx=4, bevel=0.010, xform=nb_xf)
+    # Miniature warm brass & Washi eaves lantern hanging solidly from front canopy
+    add_tube(bm_nb, [nb_xf @ Vector((0.0, -0.26, 1.785)), nb_xf @ Vector((0.0, -0.26, 1.622))], 0.008, segs=6, mat_idx=5)
+    add_cyl(bm_nb, (0.0, -0.26, 1.628), 0.072, 0.024, 0.042, segs=12, mat_idx=5, xform=nb_xf)
+    add_cyl(bm_nb, (0.0, -0.26, 1.564), 0.048, 0.048, 0.104, segs=12, mat_idx=6, xform=nb_xf)
+    add_cyl(bm_nb, (0.0, -0.26, 1.512), 0.052, 0.044, 0.020, segs=12, mat_idx=5, xform=nb_xf)
+    bmesh.ops.remove_doubles(bm_nb, verts=bm_nb.verts[:], dist=0.0002)
+
+    objs.append(finish_obj(
+        "UI_Station_Noticeboard", bm_nb,
+        [m_hinoki, m_keyaki, mats["basalt"], mats["kawara_pbr"], mats["kawara_hi"],
+         m_brass, mats["chochin_glow"], mats["book_postit"]],
+        col, smooth=True, uv_scale=0.85,
+    ))
+
+    # Dedicated 4:3 planar UV quad (`Noticeboard_Canvas`) for live 1024x768 noticeboard CanvasTexture
+    bm_nbc = bmesh.new()
+    uv_nbc = bm_nbc.loops.layers.uv.verify()
+    nb_cw, nb_ch, nb_cz, nb_cy = 1.02, 0.76, 1.12, -0.028
+    add_uv_quad(
+        bm_nbc,
+        nb_xf @ Vector((-nb_cw * 0.5, nb_cy, nb_cz - nb_ch * 0.5)),
+        nb_xf @ Vector(( nb_cw * 0.5, nb_cy, nb_cz - nb_ch * 0.5)),
+        nb_xf @ Vector(( nb_cw * 0.5, nb_cy, nb_cz + nb_ch * 0.5)),
+        nb_xf @ Vector((-nb_cw * 0.5, nb_cy, nb_cz + nb_ch * 0.5)),
+        0, uv_nbc,
+    )
+    objs.append(finish_obj("Noticeboard_Canvas", bm_nbc, mats["noticeboard_canvas"], col, smooth=False, preserve_uv=True))
 
     # -------------------------------------------------------------------------
     # 7. NORTHWEST STEAMING BASALT ROTENBURO HOT-SPRING ALCOVE & BAMBOO SPOUT!

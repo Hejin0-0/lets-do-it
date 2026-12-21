@@ -44,7 +44,60 @@
     "openTitle": "엽서 포토 모드 (C)",
     "snap": "📸 엽서 저장",
     "exit": "✕ 나가기 (C/ESC)",
-    "saved": "📸 성소 엽서가 저장되었습니다!"
+    "saved": "📸 성소 엽서가 저장되었습니다!",
+    "grade1": "📸 ★☆☆ 현장 스케치 · 오리 {count}마리 (+{shells}🐚)",
+    "grade2": "📸 ★★☆ 수안보 화보 · 오리 {count}마리 (+{shells}🐚)",
+    "grade3": "📸 ★★★ 거장의 엽서!! · 오리 {count}마리 (+{shells}🐚)"
+  },
+  "mineral": {
+    "label": "온천 입욕제 (B)",
+    "yuzu": "🍊 유자",
+    "hinoki": "🌲 히노키",
+    "sakura": "🌸 벚꽃",
+    "starlight": "✨ 별빛",
+    "infused": "♨️ {name} 입욕제가 온천수에 퍼집니다! (45초)"
+  },
+  "thermal": {
+    "cool": "시원",
+    "cozy": "포근",
+    "resonance": "공명",
+    "steaming": "열기"
+  },
+  "ecology": {
+    "raceWinner": "🏆 구리 슬라이드 레이스 우승! {name} ({time}초 · +{shells}🐚)",
+    "bowlingStrike": "🎳 러버덕 볼링 스트라이크!! {pins}마리 연쇄 충돌 (+{shells}🐚)",
+    "bowlingStamp": "수안보 스트라이크",
+    "skim": "🌊 물수제비 {count}단 바운스!",
+    "pearlFound": "🦪 잠수 중 진주 발견! {name} (+{shells}🐚)",
+    "swirl": "🌀 온천수에 소용돌이 물결을 일으켰습니다!",
+    "fishingCrown": "👑 S-랭크 장력 콤보! (+{shells}🐚)"
+  },
+  "spectacle": {
+    "label": "성소 스페셜 연출 (L·T·G·K)",
+    "lanterns": "🏮 천등",
+    "tower": "🦆 3단탑",
+    "geyser": "⛲ 간헐천",
+    "gacha": "🥚 가챠",
+    "lanternToast": "🏮 24개의 스카이 랜턴이 수안보 밤하늘로 떠오릅니다!",
+    "towerToast": "🦆 오리 3단 탑 완성! 균형을 잡으며 온천을 유영합니다!",
+    "towerDisband": "💦 오리 3단 탑이 퐁당 흩어졌습니다!",
+    "geyserToast": "⛲ 온천 간헐천 분출! 오리 {count}마리가 공중으로 솟구쳤습니다!",
+    "gachaCutin": "{tier} 캡슐 개봉!!",
+    "gachaSub": "「{name}」이(가) 반짝이며 성소 풀에 합류했습니다 (+{shells}🐚)",
+    "gachaStamp": "수안보 가챠"
+  },
+  "filter": {
+    "original": "원본",
+    "sunlit": "햇살",
+    "jade": "비취",
+    "neon": "네온",
+    "archive1968": "1968"
+  },
+  "polaroid": {
+    "saveCard": "💾 엽서 카드 저장",
+    "saveClean": "🖼️ 원본 저장",
+    "close": "✕ 닫기",
+    "title": "SUANBO HYDRO SANCTUARY"
   },
   "whisper": {
     "yuzu": "🍊 향긋한 온천 유자가 풀에 떨어졌습니다 — 오리들이 모여듭니다.",
@@ -137,6 +190,8 @@
     "atelier": "🎨 수채화 아틀리에 · 클릭해 그리기",
     "library": "🏯 일본풍 온천 서재 · 클릭해 안으로 들어가기",
     "book": "📖 러버덕 조사 도감 · 클릭해 들여다보기",
+    "ledger": "📘 성소 관리 수첩 · 클릭해 펼치기",
+    "noticeboard": "📌 집 앞 방명록 게시판 · 클릭해 메모 보기",
     "radio": "📻 빈티지 라디오 · 클릭해 온천 사운드 ON/OFF",
     "campfire": "🔥 이로리 화로구이 · 클릭해 직접 굽기",
     "skewerStand": "🍢 꼬치 대 · 클릭해 새 대나무 꼬치 집기",
@@ -347,5 +402,26 @@
     "poseHatch": "🥚 반점 알이 톡 깨지며 새 러버덕이 부화했습니다!",
     "poseDive": "🤿 오리가 꼬리를 치켜세우고 온천수 아래로 풍덩 잠수합니다!",
     "poseSleep": "💤 오리가 0.4Hz의 느린 호흡으로 평온하게 꾸벅꾸벅 좁니다."
+  },
+  "ledger": {
+    "title": "성소 관리 수첩",
+    "subtitle": "수안보 온천 환경 · 사운드 · 스페셜 연출",
+    "leftHeading": "I. 성소 환경 · 소리 · 시간",
+    "rightHeading": "II. 온천 연출 · 타이머 · 상점",
+    "close": "수첩 덮기 (ESC)",
+    "fishShortcut": "🎣 낚시터",
+    "photoShortcut": "📷 포토",
+    "ecoShortcut": "🍃 절전"
+  },
+  "noticeboard": {
+    "header": "수안보 온천 방명록 · 掲示板",
+    "empty": "아직 붙은 메모가 없습니다.\n오리들이 놀기 시작하면 메모가 붙어요!",
+    "doneStamp": "완료 ✓",
+    "newBadge": "새 메모",
+    "count": "메모 {count}장",
+    "clearBtn": "🧹 메모 비우기",
+    "peelBtn": "🗒️ 선택 메모 떼기",
+    "welcome1": "♨️ 수안보 온천 개장 · 수온 37.6°C · 오리들이 자유롭게 유영 중",
+    "welcome2": "📘 책상 왼쪽 청록 수첩: 환경·연출 조작 · 오른쪽 도감: 오리 기록"
   }
 }

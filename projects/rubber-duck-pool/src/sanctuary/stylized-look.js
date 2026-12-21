@@ -1,4 +1,33 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
+import {
+  Fn,
+  uniform,
+  float,
+  vec3,
+  vec4,
+  positionLocal,
+  positionWorld,
+  normalLocal,
+  normalWorldGeometry,
+  normalView,
+  positionViewDirection,
+  cameraPosition,
+  modelWorldMatrixInverse,
+  uv,
+  sin,
+  cos,
+  dot,
+  max,
+  pow,
+  mix,
+  smoothstep,
+  saturate,
+  normalize,
+  texture,
+  materialColor,
+  materialEmissive,
+  vertexColor,
+} from 'three/tsl';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export const INK_OUTLINE_HEX = 0x38261b;
@@ -9,6 +38,7 @@ const SKIP_STYLIZE_PATTERNS = [
   'book_flip',
   'book_postit',
   'book_tab',
+  'noticeboard_canvas',
   'watercolor_canvas',
   'water',
   'glass',
@@ -29,11 +59,8 @@ const SKIP_STYLIZE_PATTERNS = [
 
 const HERO_OUTLINE_NODES = [
   'L05_Pool_Toys_Inflatables_Lanterns',
-  'L04_Copper_Aqueduct_Slide',
   'L05_Terracotta_Pots_Trunks',
   'L05_Sanctuary_Vignette_Props',
-  'L03_Onsen_Hinoki_Carpentry',
-  'L03_Onsen_Kawara_Roof',
   'UI_Station_WatercolorAtelier',
   'L06_Coastal_Pier_Deck',
   'L06_Coastal_Pier_Lantern',
@@ -41,66 +68,268 @@ const HERO_OUTLINE_NODES = [
 
 let sharedInkOutlineMat = null;
 let sharedArchOutlineMat = null;
-let sharedStickerMat = null;
 let sharedCheekGeo = null;
 let sharedCheekMat = null;
 let sharedMoleGeo = null;
 let sharedMoleMat = null;
+const stylizedMatCache = new WeakMap();
+const smoothOutlineGeoCache = new WeakMap();
+const uStylizedSunDir = uniform(new THREE.Vector3(0.45, 0.72, -0.52).normalize());
+const uStylizedNight = uniform(0.5);
 
-function createOutlineShaderMaterial(hex, thickness, { shakeable = false, opacity = 1.0 } = {}) {
-  return new THREE.ShaderMaterial({
+export function setStylizedSunDir(x, y, z, night = null) {
+  uStylizedSunDir.value.set(x, y, z).normalize();
+  if (Number.isFinite(night)) uStylizedNight.value = Math.max(0, Math.min(1, night));
+}
+
+function getSmoothOutlineGeometry(srcGeo, maxThickness = 0.055) {
+  if (!srcGeo || !srcGeo.attributes?.position) return srcGeo;
+  const cached = smoothOutlineGeoCache.get(srcGeo);
+  if (cached) return cached;
+
+  const posAttr = srcGeo.attributes.position;
+  const nV = posAttr.count;
+  const indexAttr = srcGeo.index;
+  const triCount = indexAttr ? Math.floor(indexAttr.count / 3) : Math.floor(nV / 3);
+
+  const keyToW = new Map();
+  const vToW = new Int32Array(nV);
+  const wPos = [];
+  let minX = Infinity, maxX = -Infinity;
+  let minY = Infinity, maxY = -Infinity;
+  let minZ = Infinity, maxZ = -Infinity;
+
+  for (let i = 0; i < nV; i++) {
+    const px = posAttr.getX(i);
+    const py = posAttr.getY(i);
+    const pz = posAttr.getZ(i);
+    if (px < minX) minX = px;
+    if (px > maxX) maxX = px;
+    if (py < minY) minY = py;
+    if (py > maxY) maxY = py;
+    if (pz < minZ) minZ = pz;
+    if (pz > maxZ) maxZ = pz;
+    const key = `${Math.round(px * 1000)},${Math.round(py * 1000)},${Math.round(pz * 1000)}`;
+    let wid = keyToW.get(key);
+    if (wid === undefined) {
+      wid = wPos.length / 3;
+      keyToW.set(key, wid);
+      wPos.push(px, py, pz);
+    }
+    vToW[i] = wid;
+  }
+
+  const nW = wPos.length / 3;
+  const wNrm = new Float32Array(nW * 3);
+  const wArea = new Float32Array(nW);
+  const cx = (minX + maxX) * 0.5;
+  const cy = (minY + maxY) * 0.5;
+  const cz = (minZ + maxZ) * 0.5;
+  const maxDim = Math.max(maxX - minX, maxY - minY, maxZ - minZ, 1e-3);
+
+  for (let f = 0; f < triCount; f++) {
+    const i0 = indexAttr ? indexAttr.getX(f * 3) : f * 3;
+    const i1 = indexAttr ? indexAttr.getX(f * 3 + 1) : f * 3 + 1;
+    const i2 = indexAttr ? indexAttr.getX(f * 3 + 2) : f * 3 + 2;
+    const w0 = vToW[i0], w1 = vToW[i1], w2 = vToW[i2];
+    const o0 = w0 * 3, o1 = w1 * 3, o2 = w2 * 3;
+    const ax = wPos[o1] - wPos[o0], ay = wPos[o1 + 1] - wPos[o0 + 1], az = wPos[o1 + 2] - wPos[o0 + 2];
+    const bx = wPos[o2] - wPos[o0], by = wPos[o2 + 1] - wPos[o0 + 1], bz = wPos[o2 + 2] - wPos[o0 + 2];
+    const nx = ay * bz - az * by;
+    const ny = az * bx - ax * bz;
+    const nz = ax * by - ay * bx;
+    const area2 = Math.hypot(nx, ny, nz);
+    wNrm[o0] += nx; wNrm[o0 + 1] += ny; wNrm[o0 + 2] += nz; wArea[w0] += area2;
+    wNrm[o1] += nx; wNrm[o1 + 1] += ny; wNrm[o1 + 2] += nz; wArea[w1] += area2;
+    wNrm[o2] += nx; wNrm[o2 + 1] += ny; wNrm[o2 + 2] += nz; wArea[w2] += area2;
+  }
+
+  for (let w = 0; w < nW; w++) {
+    const o = w * 3;
+    const len = Math.hypot(wNrm[o], wNrm[o + 1], wNrm[o + 2]);
+    if (len > 1e-8) {
+      wNrm[o] /= len; wNrm[o + 1] /= len; wNrm[o + 2] /= len;
+    } else {
+      const dx = wPos[o] - cx, dy = wPos[o + 1] - cy, dz = wPos[o + 2] - cz;
+      const rl = Math.hypot(dx, dy, dz);
+      if (rl > 1e-8) {
+        wNrm[o] = dx / rl; wNrm[o + 1] = dy / rl; wNrm[o + 2] = dz / rl;
+      } else {
+        wNrm[o] = 0; wNrm[o + 1] = 1; wNrm[o + 2] = 0;
+      }
+    }
+  }
+
+  // Smooth normals spatially across disconnected Draco/UV islands weighted by face area so tiny
+  // crease slivers cannot pull the outward shell normal inward.
+  const radius = maxDim * 0.14;
+  const invCell = 1 / radius;
+  const grid = new Map();
+  for (let w = 0; w < nW; w++) {
+    const o = w * 3;
+    const gx = Math.floor(wPos[o] * invCell);
+    const gy = Math.floor(wPos[o + 1] * invCell);
+    const gz = Math.floor(wPos[o + 2] * invCell);
+    const cellKey = `${gx},${gy},${gz}`;
+    let bucket = grid.get(cellKey);
+    if (!bucket) {
+      bucket = [];
+      grid.set(cellKey, bucket);
+    }
+    bucket.push(w);
+  }
+
+  const smoothNrm = new Float32Array(nW * 3);
+  const r2 = radius * radius;
+  for (let w = 0; w < nW; w++) {
+    const o = w * 3;
+    const px = wPos[o], py = wPos[o + 1], pz = wPos[o + 2];
+    const gx = Math.floor(px * invCell);
+    const gy = Math.floor(py * invCell);
+    const gz = Math.floor(pz * invCell);
+    let sx = 0, sy = 0, sz = 0;
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dz = -1; dz <= 1; dz++) {
+          const bucket = grid.get(`${gx + dx},${gy + dy},${gz + dz}`);
+          if (!bucket) continue;
+          for (let bi = 0; bi < bucket.length; bi++) {
+            const nb = bucket[bi];
+            const no = nb * 3;
+            const ddx = wPos[no] - px, ddy = wPos[no + 1] - py, ddz = wPos[no + 2] - pz;
+            const d2 = ddx * ddx + ddy * ddy + ddz * ddz;
+            if (d2 < r2) {
+              const t = 1 - Math.sqrt(d2) / radius;
+              const wt = t * t * Math.max(wArea[nb], 1e-6);
+              sx += wNrm[no] * wt;
+              sy += wNrm[no + 1] * wt;
+              sz += wNrm[no + 2] * wt;
+            }
+          }
+        }
+      }
+    }
+    const len = Math.hypot(sx, sy, sz);
+    if (len > 1e-6) {
+      smoothNrm[o] = sx / len;
+      smoothNrm[o + 1] = sy / len;
+      smoothNrm[o + 2] = sz / len;
+    } else {
+      smoothNrm[o] = wNrm[o];
+      smoothNrm[o + 1] = wNrm[o + 1];
+      smoothNrm[o + 2] = wNrm[o + 2];
+    }
+  }
+
+  // Drop inward-facing wing-crease walls, inverted-winding faces, and slivers that flip under
+  // extrusion instead of bending individual seam vertices and opening silhouette saw-teeth.
+  const tTest = maxThickness;
+  const keptIndices = [];
+  for (let f = 0; f < triCount; f++) {
+    const i0 = indexAttr ? indexAttr.getX(f * 3) : f * 3;
+    const i1 = indexAttr ? indexAttr.getX(f * 3 + 1) : f * 3 + 1;
+    const i2 = indexAttr ? indexAttr.getX(f * 3 + 2) : f * 3 + 2;
+    const o0 = vToW[i0] * 3, o1 = vToW[i1] * 3, o2 = vToW[i2] * 3;
+    const p0x = wPos[o0], p0y = wPos[o0 + 1], p0z = wPos[o0 + 2];
+    const p1x = wPos[o1], p1y = wPos[o1 + 1], p1z = wPos[o1 + 2];
+    const p2x = wPos[o2], p2y = wPos[o2 + 1], p2z = wPos[o2 + 2];
+    const fnx = (p1y - p0y) * (p2z - p0z) - (p1z - p0z) * (p2y - p0y);
+    const fny = (p1z - p0z) * (p2x - p0x) - (p1x - p0x) * (p2z - p0z);
+    const fnz = (p1x - p0x) * (p2y - p0y) - (p1y - p0y) * (p2x - p0x);
+    const fl = Math.hypot(fnx, fny, fnz);
+    if (fl <= 1e-8) continue;
+
+    const snx = smoothNrm[o0] + smoothNrm[o1] + smoothNrm[o2];
+    const sny = smoothNrm[o0 + 1] + smoothNrm[o1 + 1] + smoothNrm[o2 + 1];
+    const snz = smoothNrm[o0 + 2] + smoothNrm[o1 + 2] + smoothNrm[o2 + 2];
+    const sl = Math.hypot(snx, sny, snz);
+    if (sl <= 1e-8 || fnx * snx + fny * sny + fnz * snz <= 0.25 * fl * sl) continue;
+
+    const e0x = p0x + smoothNrm[o0] * tTest, e0y = p0y + smoothNrm[o0 + 1] * tTest, e0z = p0z + smoothNrm[o0 + 2] * tTest;
+    const e1x = p1x + smoothNrm[o1] * tTest, e1y = p1y + smoothNrm[o1 + 1] * tTest, e1z = p1z + smoothNrm[o1 + 2] * tTest;
+    const e2x = p2x + smoothNrm[o2] * tTest, e2y = p2y + smoothNrm[o2 + 1] * tTest, e2z = p2z + smoothNrm[o2 + 2] * tTest;
+    const gnx = (e1y - e0y) * (e2z - e0z) - (e1z - e0z) * (e2y - e0y);
+    const gny = (e1z - e0z) * (e2x - e0x) - (e1x - e0x) * (e2z - e0z);
+    const gnz = (e1x - e0x) * (e2y - e0y) - (e1y - e0y) * (e2x - e0x);
+    const gl = Math.hypot(gnx, gny, gnz);
+    if (gl <= 1e-8 || fnx * gnx + fny * gny + fnz * gnz < 0.08 * fl * gl) continue;
+
+    keptIndices.push(i0, i1, i2);
+  }
+
+  const outNormals = new Float32Array(nV * 3);
+  for (let i = 0; i < nV; i++) {
+    const o = vToW[i] * 3;
+    outNormals[i * 3] = smoothNrm[o];
+    outNormals[i * 3 + 1] = smoothNrm[o + 1];
+    outNormals[i * 3 + 2] = smoothNrm[o + 2];
+  }
+
+  const outlineGeo = new THREE.BufferGeometry();
+  outlineGeo.setAttribute('position', posAttr);
+  outlineGeo.setAttribute('normal', new THREE.BufferAttribute(outNormals, 3));
+  if (keptIndices.length > 0) {
+    const IndexArray = nV > 65535 ? Uint32Array : Uint16Array;
+    outlineGeo.setIndex(new THREE.BufferAttribute(new IndexArray(keptIndices), 1));
+  } else if (indexAttr) {
+    outlineGeo.setIndex(indexAttr);
+  }
+  outlineGeo.computeBoundingBox();
+  outlineGeo.computeBoundingSphere();
+
+  smoothOutlineGeoCache.set(srcGeo, outlineGeo);
+  return outlineGeo;
+}
+
+function createOutlineNodeMaterial(hex, thickness, { shakeable = false, opacity = 1.0 } = {}) {
+  const uColor = uniform(new THREE.Color(hex));
+  const uThickness = uniform(thickness);
+  const uOpacity = uniform(opacity);
+  const uShake = uniform(0.0);
+  const uTime = uniform(0.0);
+
+  const mat = new THREE.MeshBasicNodeMaterial({
     name: shakeable ? 'M_Sticker_Outline' : 'M_Gouache_Ink_Outline',
     side: THREE.BackSide,
     transparent: opacity < 0.99,
     depthWrite: true,
-    uniforms: {
-      uColor: { value: new THREE.Color(hex) },
-      uThickness: { value: thickness },
-      uOpacity: { value: opacity },
-      uShake: { value: 0.0 },
-      uTime: { value: 0.0 },
-    },
-    vertexShader: `
-      uniform float uThickness;
-      uniform float uShake;
-      uniform float uTime;
-      void main() {
-        vec3 n = normalize(normal);
-        float jitter = uShake * 0.022 * sin(uTime * 54.0 + position.y * 19.0 + position.x * 13.0);
-        vec3 displaced = position + n * (uThickness + jitter);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(displaced, 1.0);
-      }
-    `,
-    fragmentShader: `
-      uniform vec3 uColor;
-      uniform float uOpacity;
-      void main() {
-        gl_FragColor = vec4(uColor, uOpacity);
-      }
-    `,
   });
+
+  mat.positionNode = Fn(() => {
+    const n = normalize(normalLocal);
+    const camLocal = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1.0)).xyz;
+    const toCam = normalize(camLocal.sub(positionLocal));
+    // Keep BackSide hull behind the front surface at concave creases while preserving full silhouette width
+    const pushBack = max(dot(n, toCam), float(0.0)).add(0.95);
+    const nSafe = n.sub(toCam.mul(pushBack));
+    const jitter = shakeable
+      ? uShake.mul(0.022).mul(sin(uTime.mul(54.0).add(positionLocal.y.mul(19.0)).add(positionLocal.x.mul(13.0))))
+      : float(0.0);
+    return positionLocal.add(nSafe.mul(uThickness.add(jitter)));
+  })();
+  mat.colorNode = uColor;
+  if (opacity < 0.99) mat.opacityNode = uOpacity;
+  mat.uniforms = { uColor, uThickness, uOpacity, uShake, uTime };
+  return mat;
 }
 
 function getDuckInkMat() {
   if (!sharedInkOutlineMat) {
     // Duck local coordinates are pre-0.38 scale, so 0.036 local ~= 0.0137 m crisp dark-brown ink line.
-    sharedInkOutlineMat = createOutlineShaderMaterial(INK_OUTLINE_HEX, 0.036);
+    sharedInkOutlineMat = createOutlineNodeMaterial(INK_OUTLINE_HEX, 0.036);
   }
   return sharedInkOutlineMat;
 }
 
 function getArchInkMat() {
   if (!sharedArchOutlineMat) {
-    sharedArchOutlineMat = createOutlineShaderMaterial(INK_OUTLINE_HEX, 0.016);
+    sharedArchOutlineMat = createOutlineNodeMaterial(INK_OUTLINE_HEX, 0.016);
   }
   return sharedArchOutlineMat;
 }
 
-function getStickerOutlineMat() {
-  if (!sharedStickerMat) {
-    sharedStickerMat = createOutlineShaderMaterial(STICKER_OUTLINE_HEX, 0.048, { shakeable: true });
-  }
-  return sharedStickerMat;
+function createStickerOutlineMat() {
+  return createOutlineNodeMaterial(STICKER_OUTLINE_HEX, 0.048, { shakeable: true });
 }
 
 function getCheekBlushAssets() {
@@ -135,7 +364,6 @@ function getCheekBlushAssets() {
 
 function getBeautyMarkAssets() {
   if (!sharedMoleGeo) {
-    // Classic Duck #01's single intentional 0.9mm-scale dark espresso beauty mark under its left cheek.
     sharedMoleGeo = new THREE.SphereGeometry(0.019, 8, 6);
     sharedMoleGeo.scale(1.0, 0.92, 0.55);
   }
@@ -158,96 +386,141 @@ function shouldSkipStylize(meshName, mat) {
   return false;
 }
 
-export function patchGouacheMaterial(mat, { strength = 0.72, rim = 0.36, specPop = 0.0, moss = 0.0, warmShadow = false } = {}) {
-  if (!mat || !mat.isMeshStandardMaterial || mat.userData.gouacheStylized) return false;
-  mat.userData.gouacheStylized = true;
-  mat.userData.gouacheParams = { strength, rim, specPop, moss, warmShadow };
+function copyStandardPropsToNode(src, dst) {
+  dst.name = src.name || '';
+  if (src.color) dst.color.copy(src.color);
+  if (src.emissive) dst.emissive.copy(src.emissive);
+  dst.emissiveIntensity = src.emissiveIntensity ?? 1.0;
+  dst.roughness = src.roughness ?? 1.0;
+  dst.metalness = src.metalness ?? 0.0;
+  dst.map = src.map ?? null;
+  dst.normalMap = src.normalMap ?? null;
+  if (src.normalScale && dst.normalScale) dst.normalScale.copy(src.normalScale);
+  dst.roughnessMap = src.roughnessMap ?? null;
+  dst.metalnessMap = src.metalnessMap ?? null;
+  dst.aoMap = src.aoMap ?? null;
+  dst.aoMapIntensity = src.aoMapIntensity ?? 1.0;
+  dst.emissiveMap = src.emissiveMap ?? null;
+  dst.bumpMap = src.bumpMap ?? null;
+  dst.bumpScale = src.bumpScale ?? 1.0;
+  dst.side = src.side;
+  dst.transparent = src.transparent;
+  dst.opacity = src.opacity;
+  dst.alphaTest = src.alphaTest;
+  dst.depthTest = src.depthTest;
+  dst.depthWrite = src.depthWrite;
+  dst.vertexColors = src.vertexColors;
+  dst.flatShading = src.flatShading;
+  dst.polygonOffset = src.polygonOffset;
+  dst.polygonOffsetFactor = src.polygonOffsetFactor;
+  dst.polygonOffsetUnits = src.polygonOffsetUnits;
+  dst.envMapIntensity = src.envMapIntensity ?? 1.0;
+}
 
-  // Monograph Ch. 08 Lookdev Spheres: Soft Vinyl 0.55, Painted Hinoki Wood 0.78, Mossy Stone 0.88
-  if (typeof mat.roughness === 'number') {
-    mat.roughness = Math.max(mat.roughness, specPop > 0 ? 0.55 : moss > 0 ? 0.86 : 0.68);
+export function patchGouacheMaterial(
+  mat,
+  { strength = 0.72, rim = 0.36, specPop = 0.0, moss = 0.0, warmShadow = false, cyclesExterior = false, wetPuddle = false } = {}
+) {
+  if (!mat || !mat.isMeshStandardMaterial) return null;
+  if (mat.userData?.gouacheStylized && mat.isNodeMaterial) return mat;
+  if (stylizedMatCache.has(mat)) return stylizedMatCache.get(mat);
+
+  const nodeMat = mat.isNodeMaterial ? mat : new THREE.MeshStandardNodeMaterial();
+  if (nodeMat !== mat) {
+    copyStandardPropsToNode(mat, nodeMat);
   }
-  if (typeof mat.metalness === 'number' && mat.metalness < 0.75) {
-    mat.metalness = mat.metalness * 0.30;
+
+  if (cyclesExterior) {
+    if (nodeMat.aoMap) {
+      nodeMat.aoMapIntensity = Math.max(nodeMat.aoMapIntensity ?? 1.0, 1.28);
+    }
+    nodeMat.envMapIntensity = Math.max(nodeMat.envMapIntensity ?? 1.0, wetPuddle ? 1.18 : 1.05);
+  } else {
+    // Monograph Ch. 08 Lookdev Spheres: Soft Vinyl 0.55, Painted Hinoki Wood 0.78, Mossy Stone 0.88
+    if (typeof nodeMat.roughness === 'number') {
+      nodeMat.roughness = Math.max(nodeMat.roughness, specPop > 0 ? 0.55 : moss > 0 ? 0.86 : 0.68);
+    }
+    if (typeof nodeMat.metalness === 'number' && nodeMat.metalness < 0.75) {
+      nodeMat.metalness = nodeMat.metalness * 0.30;
+    }
   }
 
-  const prevCompile = mat.onBeforeCompile;
-  mat.customProgramCacheKey = () =>
-    `suanbo-gouache-v2-${Math.round(strength * 10)}-${Math.round(rim * 10)}-${Math.round(specPop * 10)}-${Math.round(moss * 10)}-${warmShadow ? 1 : 0}`;
-  mat.onBeforeCompile = (shader, renderer) => {
-    if (typeof prevCompile === 'function') prevCompile(shader, renderer);
-    shader.uniforms.uGouacheStrength = { value: strength };
-    shader.uniforms.uGouacheRim = { value: rim };
-    shader.uniforms.uGouacheSpec = { value: specPop };
-    shader.uniforms.uMossAmount = { value: moss };
-    shader.uniforms.uShadowTint = {
-      value: warmShadow ? new THREE.Color(0.92, 0.72, 0.62) : new THREE.Color(0.64, 0.78, 0.96),
-    };
+  const uRim = uniform(rim);
+  const uMoss = uniform(moss);
+  const uBounce = uniform(warmShadow ? new THREE.Color(0x52311d) : new THREE.Color(0x213a4d));
+  const uRimTint = uniform(new THREE.Color(1.16, 0.94, 0.68));
 
+  const evalWetMask = wetPuddle
+    ? Fn(() => {
+        const p = positionWorld;
+        const upMask = smoothstep(0.75, 0.94, normalize(normalWorldGeometry).y);
+        const w1 = sin(p.x.mul(0.46).add(cos(p.z.mul(0.39)).mul(1.8)))
+          .mul(cos(p.z.mul(0.42).sub(sin(p.x.mul(0.33)).mul(1.6))));
+        const w2 = sin(p.x.mul(1.15).sub(p.z.mul(0.95)).add(1.4)).mul(0.32);
+        return upMask.mul(smoothstep(0.18, 0.62, w1.mul(0.55).add(0.45).add(w2)));
+      })
+    : null;
+
+  // materialColor in Three.js TSL already composes material.color * material.map; avoid sampling map twice.
+  nodeMat.colorNode = Fn(() => {
+    const base = nodeMat.vertexColors ? materialColor.rgb.mul(vertexColor().rgb) : materialColor.rgb;
+    const alb = base.toVar();
+    if (evalWetMask) {
+      const wet = evalWetMask();
+      alb.assign(mix(alb, alb.mul(vec3(0.56, 0.54, 0.53)), wet));
+    }
     if (moss > 0.01) {
-      shader.vertexShader =
-        `varying vec3 vGouacheWorldNormal;\nvarying vec3 vGouacheWorldPos;\n` + shader.vertexShader;
-      shader.vertexShader = shader.vertexShader.replace(
-        '#include <beginnormal_vertex>',
-        `#include <beginnormal_vertex>
-        vGouacheWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`
+      const gUp = smoothstep(0.64, 0.88, normalize(normalWorldGeometry).y);
+      const gPatch = float(0.5).add(
+        sin(positionWorld.x.mul(2.1).add(cos(positionWorld.z.mul(2.4))))
+          .mul(cos(positionWorld.z.mul(1.9).sub(positionWorld.x.mul(1.3))))
+          .mul(0.5)
       );
-      shader.vertexShader = shader.vertexShader.replace(
-        '#include <worldpos_vertex>',
-        `#include <worldpos_vertex>
-        vGouacheWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
-      );
-      shader.fragmentShader =
-        `varying vec3 vGouacheWorldNormal;\nvarying vec3 vGouacheWorldPos;\n` + shader.fragmentShader;
+      const gMossMask = gUp.mul(smoothstep(0.32, 0.72, gPatch)).mul(uMoss);
+      const gMossCol = mix(vec3(0.062, 0.125, 0.036), vec3(0.215, 0.355, 0.078), gPatch);
+      alb.assign(mix(alb, gMossCol, gMossMask));
     }
+    const lum = dot(alb, vec3(0.299, 0.587, 0.114));
+    return mix(vec3(lum), alb, cyclesExterior ? 1.08 : 1.15);
+  })();
 
-    shader.fragmentShader =
-      `uniform float uGouacheStrength;\nuniform float uGouacheRim;\nuniform float uGouacheSpec;\nuniform float uMossAmount;\nuniform vec3 uShadowTint;\n` +
-      shader.fragmentShader;
+  if (evalWetMask) {
+    const baseR = typeof nodeMat.roughness === 'number' ? nodeMat.roughness : 0.72;
+    nodeMat.roughnessNode = Fn(() => {
+      const wet = evalWetMask();
+      const dryR = nodeMat.roughnessMap ? texture(nodeMat.roughnessMap).g.mul(baseR) : float(baseR);
+      return mix(dryR.clamp(0.42, 0.92), float(0.095), wet);
+    })();
+  }
 
-    shader.fragmentShader = shader.fragmentShader.replace(
-      'vec3 totalDiffuse = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;',
-      `vec3 totalDiffuse = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
-      {
-        vec3 baseAlb = diffuseColor.rgb;
-        ${moss > 0.01 ? `
-        float gUp = smoothstep(0.64, 0.88, normalize(vGouacheWorldNormal).y);
-        float gPatch = 0.5 + 0.5 * sin(vGouacheWorldPos.x * 2.1 + cos(vGouacheWorldPos.z * 2.4)) * cos(vGouacheWorldPos.z * 1.9 - vGouacheWorldPos.x * 1.3);
-        float gMossMask = gUp * smoothstep(0.32, 0.72, gPatch) * uMossAmount;
-        vec3 gMossCol = mix(vec3(0.267, 0.384, 0.200), vec3(0.494, 0.627, 0.302), gPatch);
-        baseAlb = mix(baseAlb, gMossCol, gMossMask);
-        ` : ''}
-        float gAlbLum = max(0.06, dot(baseAlb, vec3(0.299, 0.587, 0.114)));
-        float gLight = dot(totalDiffuse, vec3(0.299, 0.587, 0.114)) / max(0.06, dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)));
-        float gB1 = smoothstep(0.16, 0.28, gLight);
-        float gB2 = smoothstep(0.56, 0.72, gLight);
-        float gB3 = smoothstep(1.08, 1.28, gLight);
-        float gCel = (0.18 + gB1 * 0.30 + gB2 * 0.34 + gB3 * 0.26) * clamp(0.68 + gLight * 0.42, 0.62, 1.32);
-        vec3 gShadowShift = mix(uShadowTint, vec3(1.04, 1.00, 0.94), gB1);
-        vec3 gSat = mix(vec3(gAlbLum), baseAlb, 1.18);
-        float gRim = pow(1.0 - saturate(dot(normal, geometryViewDir)), 2.8);
-        vec3 gRimCol = gSat * vec3(1.20, 0.96, 0.68) * gRim * uGouacheRim;
-        vec3 gHue = totalDiffuse / max(0.001, dot(totalDiffuse, vec3(0.299, 0.587, 0.114)));
-        gHue = mix(vec3(1.0), clamp(gHue, 0.45, 1.65), 0.74);
-        vec3 gOut = gSat * gHue * gCel * gShadowShift + gRimCol;
-        totalDiffuse = mix(totalDiffuse, gOut, uGouacheStrength);
-      }`
-    );
+  nodeMat.emissiveNode = Fn(() => {
+    const baseE = materialEmissive;
+    const nDotV = saturate(dot(normalize(normalView), normalize(positionViewDirection)));
+    const rimF = pow(float(1.0).sub(nDotV), cyclesExterior ? 3.4 : 2.8);
+    const nDotL = dot(normalize(normalWorldGeometry), normalize(uStylizedSunDir));
+    const sunBand = smoothstep(-0.12, 0.14, nDotL).mul(0.55).add(smoothstep(0.42, 0.68, nDotL).mul(0.45));
+    const shadowMask = float(1.0).sub(smoothstep(-0.22, 0.25, nDotL));
+    const sunScale = cyclesExterior ? 0.028 : 0.065;
+    const floorScale = cyclesExterior ? 0.030 : 0.095;
+    const bounceScale = cyclesExterior ? 0.018 : 0.045;
+    const sunLift = materialColor.rgb
+      .mul(mix(vec3(1.12, 1.04, 0.88), vec3(0.76, 0.88, 1.12), uStylizedNight))
+      .mul(sunBand)
+      .mul(float(sunScale).mul(strength))
+      .mul(float(1.0).sub(uStylizedNight.mul(0.45)));
+    const rimCol = materialColor.rgb.mul(uRimTint).mul(rimF).mul(uRim).mul(cyclesExterior ? 0.20 : 0.28);
+    const ambientFloor = materialColor.rgb
+      .mul(float(floorScale).mul(strength))
+      .add(uBounce.mul(float(bounceScale).add(shadowMask.mul(cyclesExterior ? 0.014 : 0.032))).mul(strength));
+    return baseE.add(sunLift).add(rimCol).add(ambientFloor);
+  })();
 
-    if (specPop > 0.01) {
-      shader.fragmentShader = shader.fragmentShader.replace(
-        'vec3 totalSpecular = reflectedLight.directSpecular + reflectedLight.indirectSpecular;',
-        `vec3 totalSpecular = reflectedLight.directSpecular + reflectedLight.indirectSpecular;
-        {
-          float gSpLum = dot(totalSpecular, vec3(0.299, 0.587, 0.114));
-          float gSpBand = smoothstep(0.10, 0.18, gSpLum);
-          totalSpecular = mix(totalSpecular, vec3(1.0, 0.97, 0.88) * (0.28 * gSpBand), uGouacheSpec);
-        }`
-      );
-    }
-  };
-  mat.needsUpdate = true;
-  return true;
+  nodeMat.userData.gouacheStylized = true;
+  nodeMat.userData.cyclesExterior = Boolean(cyclesExterior);
+  nodeMat.userData.gouacheParams = { strength, rim, specPop, moss, warmShadow, cyclesExterior, wetPuddle };
+  nodeMat.needsUpdate = true;
+  stylizedMatCache.set(mat, nodeMat);
+  return nodeMat;
 }
 
 function attachHeroPropOutline(mesh) {
@@ -282,22 +555,49 @@ export function stylizeSanctuaryRoot(root, { attachOutlines = true } = {}) {
       return;
     }
 
-    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    const isMulti = Array.isArray(obj.material);
+    const mats = isMulti ? obj.material : [obj.material];
+    let replaced = false;
+    const nextMats = mats.slice();
+
     for (let i = 0; i < mats.length; i++) {
       const m = mats[i];
       if (shouldSkipStylize(obj.name, m)) continue;
       const mn = (m.name || '').toLowerCase();
       const isToy = mn.includes('vinyl') || isDuckMesh || mn.includes('terracotta');
-      const isStone = mn.includes('basalt') || mn.includes('stone_coping');
-      const isWood = mn.includes('hinoki') || mn.includes('wood') || mn.includes('tatami') || mn.includes('bark') || mn.includes('brick');
-      const ok = patchGouacheMaterial(m, {
-        strength: isDuckMesh ? 0.86 : isToy ? 0.80 : 0.66,
-        rim: isDuckMesh ? 0.56 : isToy ? 0.44 : 0.24,
+      const isBrick = mn.includes('brick');
+      const isStone = mn.includes('basalt') || mn.includes('stone_coping') || mn.includes('stone');
+      const isWood = mn.includes('hinoki') || mn.includes('keyaki') || mn.includes('wood') || mn.includes('tatami') || mn.includes('bark') || isBrick;
+      const isCyclesArch =
+        !isToy &&
+        (Boolean(m.aoMap) ||
+          isBrick ||
+          mn.includes('kawara') ||
+          mn.includes('verdigris') ||
+          mn.includes('copper') ||
+          mn.includes('basalt') ||
+          mn.includes('stone_coping') ||
+          mn.includes('hinoki') ||
+          mn.includes('keyaki') ||
+          mn.includes('book_leather'));
+      const nm = patchGouacheMaterial(m, {
+        strength: isDuckMesh ? 0.86 : isToy ? 0.80 : isCyclesArch ? 0.42 : 0.66,
+        rim: isDuckMesh ? 0.56 : isToy ? 0.44 : isCyclesArch ? 0.18 : 0.24,
         specPop: isDuckMesh || mn.includes('vinyl') ? 0.52 : 0.0,
-        moss: isStone ? 0.68 : 0.0,
+        moss: isStone ? (isCyclesArch ? 0.42 : 0.68) : 0.0,
         warmShadow: isWood || isDuckMesh,
+        cyclesExterior: isCyclesArch,
+        wetPuddle: isBrick,
       });
-      if (ok) stylizedCount += 1;
+      if (nm) {
+        nextMats[i] = nm;
+        replaced = true;
+        stylizedCount += 1;
+      }
+    }
+
+    if (replaced) {
+      obj.material = isMulti ? nextMats : nextMats[0];
     }
 
     if (attachOutlines) {
@@ -334,7 +634,10 @@ export function attachCartoonDuckFeatures(duckRoot, designId = '01-classic') {
     else if (nm.includes('DuckEye_L')) eyeL = ch;
     else if (nm.includes('DuckEye_R')) eyeR = ch;
 
-    const mats = Array.isArray(ch.material) ? ch.material : [ch.material];
+    const isMulti = Array.isArray(ch.material);
+    const mats = isMulti ? ch.material : [ch.material];
+    const nextMats = mats.slice();
+    let replaced = false;
     for (let i = 0; i < mats.length; i++) {
       const m = mats[i];
       if (!m) continue;
@@ -344,23 +647,31 @@ export function attachCartoonDuckFeatures(duckRoot, designId = '01-classic') {
         m.color?.setHex(0xffffff);
         m.needsUpdate = true;
       } else if (!shouldSkipStylize(nm, m)) {
-        patchGouacheMaterial(m, { strength: 0.86, rim: 0.58, specPop: 0.56 });
+        const patched = patchGouacheMaterial(m, { strength: 0.86, rim: 0.58, specPop: 0.56, warmShadow: true });
+        if (patched) {
+          // DuckBody_CleanWeb has micro-cracks and inverted wing-crease faces; DoubleSide keeps the
+          // BackSide outline hull behind those cracks instead of shining through the front surface.
+          if (ch === bodyMesh) patched.side = THREE.DoubleSide;
+          nextMats[i] = patched;
+          replaced = true;
+        }
       }
     }
+    if (replaced) ch.material = isMulti ? nextMats : nextMats[0];
   });
 
   let inkOutline = null;
   let stickerOutline = null;
   if (bodyMesh && bodyMesh.geometry) {
-    inkOutline = new THREE.Mesh(bodyMesh.geometry, getDuckInkMat());
+    const outlineGeo = getSmoothOutlineGeometry(bodyMesh.geometry, 0.055);
+    inkOutline = new THREE.Mesh(outlineGeo, getDuckInkMat());
     inkOutline.name = `${duckRoot.name}_InkOutline`;
     inkOutline.castShadow = false;
     inkOutline.receiveShadow = false;
     inkOutline.raycast = () => {};
     bodyMesh.add(inkOutline);
 
-    // Individual sticker material clone only needed for squeeze-shake intensity; keep uniform shared until active
-    stickerOutline = new THREE.Mesh(bodyMesh.geometry, getStickerOutlineMat().clone());
+    stickerOutline = new THREE.Mesh(outlineGeo, createStickerOutlineMat());
     stickerOutline.name = `${duckRoot.name}_StickerOutline`;
     stickerOutline.visible = false;
     stickerOutline.castShadow = false;
@@ -409,6 +720,9 @@ export function setDuckStickerHighlight(rig, active, shake = 0) {
   if (!rig || !rig.stickerOutline) return;
   rig.stickerActive = Boolean(active);
   rig.stickerOutline.visible = rig.stickerActive;
+  if (rig.inkOutline) {
+    rig.inkOutline.visible = !rig.stickerActive;
+  }
   if (rig.stickerOutline.material?.uniforms?.uShake) {
     rig.stickerOutline.material.uniforms.uShake.value = shake;
   }
@@ -430,7 +744,6 @@ export function updateCartoonDuckRig(rig, {
   }
   if (!rig.eyeL || !rig.eyeR) return;
 
-  // Deterministic staggered natural Disney blink (~0.09s every 4.6s) OR exact 0.05s synchronized blink!
   const cycle = (time + phase * 1.37) % 4.6;
   const naturalBlink = cycle < 0.09 ? 1.0 : 0.0;
   const blinkFactor = syncBlink ? 1.0 : naturalBlink;
@@ -442,9 +755,6 @@ export function updateCartoonDuckRig(rig, {
   rig.eyeR.scale.y = rig.eyeRBaseScaleY * scaleY;
 }
 
-/**
- * Single-draw-call diagonal volumetric afternoon/morning sunbeam shafts (Monograph Ch. 05 God Rays).
- */
 export function createVolumetricSunbeams(scene) {
   const parts = [];
   const shafts = [
@@ -464,39 +774,27 @@ export function createVolumetricSunbeams(scene) {
   const merged = mergeGeometries(parts, false);
   parts.forEach((p) => p.dispose());
 
-  const mat = new THREE.ShaderMaterial({
-    name: 'M_Monograph_GodRays',
+  const uStrength = uniform(0.0);
+  const uTime = uniform(0.0);
+  const uColor = uniform(new THREE.Color(0xffe4a8));
+
+  const mat = new THREE.MeshBasicNodeMaterial({
+    name: 'M_Monograph_GodRays_TSL',
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
-    uniforms: {
-      uStrength: { value: 0.0 },
-      uTime: { value: 0.0 },
-      uColor: { value: new THREE.Color(0xffe4a8) },
-    },
-    vertexShader: `
-      varying vec2 vUv;
-      void main() {
-        vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: `
-      uniform float uStrength;
-      uniform float uTime;
-      uniform vec3 uColor;
-      varying vec2 vUv;
-      void main() {
-        float across = sin(vUv.x * 3.14159265);
-        float along = smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.15, vUv.y);
-        float shimmer = 0.85 + 0.15 * sin(vUv.x * 18.0 + uTime * 0.45);
-        float a = across * across * along * shimmer * uStrength * 0.18;
-        if (a < 0.002) discard;
-        gl_FragColor = vec4(uColor, a);
-      }
-    `,
   });
+
+  mat.colorNode = uColor;
+  mat.opacityNode = Fn(() => {
+    const tUv = uv();
+    const across = sin(tUv.x.mul(3.14159265));
+    const along = smoothstep(0.0, 0.25, tUv.y).mul(smoothstep(1.0, 0.15, tUv.y));
+    const shimmer = float(0.85).add(sin(tUv.x.mul(18.0).add(uTime.mul(0.45))).mul(0.15));
+    return across.mul(across).mul(along).mul(shimmer).mul(uStrength).mul(0.18);
+  })();
+
   const mesh = new THREE.Mesh(merged, mat);
   mesh.name = 'Monograph_Volumetric_Sunbeams';
   mesh.frustumCulled = false;
@@ -506,34 +804,30 @@ export function createVolumetricSunbeams(scene) {
   return {
     mesh,
     update(time, simHour, overcast = 0, hidden = false) {
-      mat.uniforms.uTime.value = time;
-      // Strongest during Morning POV (08:30) and Golden Afternoon (15:30-17:45), zero at night
+      uTime.value = time;
       const h = ((simHour % 24) + 24) % 24;
       const morning = Math.exp(-Math.pow((h - 8.8) / 2.6, 2));
       const afternoon = Math.exp(-Math.pow((h - 16.6) / 1.9, 2)) * 0.72;
       const strength = hidden ? 0 : Math.max(morning, afternoon) * (1 - overcast * 0.8);
-      mat.uniforms.uStrength.value = strength;
+      uStrength.value = strength;
       mesh.visible = strength > 0.02;
     },
   };
 }
 
-/**
- * Cracked pastel spotted eggshell halves for Monograph Ch. 03 Hatching animation.
- */
 export function createHatchEggProp(scene) {
   const group = new THREE.Group();
   group.name = 'Monograph_Hatch_Egg';
   group.visible = false;
 
-  const mat = new THREE.MeshStandardMaterial({
+  const baseMat = new THREE.MeshStandardMaterial({
     name: 'M_Hatch_Eggshell',
     color: 0xf7efe0,
     roughness: 0.72,
     metalness: 0.0,
     side: THREE.DoubleSide,
   });
-  patchGouacheMaterial(mat, { strength: 0.84, rim: 0.42, warmShadow: true });
+  const mat = patchGouacheMaterial(baseMat, { strength: 0.84, rim: 0.42, warmShadow: true }) || baseMat;
 
   const topHalf = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), mat);
   const botHalf = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 10, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5), mat);
@@ -558,4 +852,3 @@ export function createHatchEggProp(scene) {
     },
   };
 }
-

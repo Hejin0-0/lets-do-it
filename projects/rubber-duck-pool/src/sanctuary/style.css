@@ -826,12 +826,11 @@ html, body, #app {
   color: #e8fffa;
 }
 
-body.photo-mode #companion-hud,
+body.photo-mode #ledger-book-ui,
 body.photo-mode #focus-exit-bar,
 body.photo-mode #follow-duck-ui,
 body.photo-mode #hover-tip,
 body.photo-mode #sanctuary-toast,
-body.photo-mode #sanctuary-whisper,
 body.photo-mode #chunk-progress {
   display: none !important;
 }
@@ -1129,7 +1128,7 @@ body.photo-mode #chunk-progress {
   white-space: nowrap;
 }
 
-/* WEBFISHING Bait Selector & Tactile Reel Bar */
+/* Coastal fishing bait selector and reel bar */
 .fish-bait-row {
   display: flex;
   align-items: center;
@@ -1171,6 +1170,12 @@ body.photo-mode #chunk-progress {
   border: 1px solid rgba(154, 246, 232, 0.45);
   overflow: hidden;
   flex-shrink: 0;
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+
+.fish-reel-wrap.sweet-spot {
+  border-color: #ffe27a;
+  box-shadow: 0 0 12px rgba(255, 218, 96, 0.68);
 }
 
 .fish-reel-fill {
@@ -1179,6 +1184,12 @@ body.photo-mode #chunk-progress {
   border-radius: 99px;
   background: linear-gradient(90deg, #32d6bd 0%, #ffe066 100%);
   transition: width 0.08s linear;
+}
+
+.valve-readout-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 
 .fish-shell {
@@ -1293,11 +1304,7 @@ body.photo-mode #chunk-progress {
   flex-shrink: 0;
 }
 
-/* =====================================================================
-   SUANBO HYDRO-ONSEN · ANIMAL CROSSING / DISNEY HAND-INKED CARTOON UI
-   Warm parchment + hinoki wood tags + crisp #3A2618 ink outlines + hard
-   storybook shadows + slightly hand-placed tilt (eccentric diegetic charm).
-   ===================================================================== */
+/* Hand-inked parchment and hinoki storybook UI: crisp #3A2618 outlines, hard shadows, and slight tilt. */
 #focus-exit-bar {
   display: flex;
   align-items: center;
@@ -1527,6 +1534,11 @@ body.photo-mode #chunk-progress {
   border: 2px solid #3a2618;
 }
 
+.fish-reel-wrap.sweet-spot {
+  border-color: #c87b0a;
+  box-shadow: 0 0 10px rgba(246, 185, 40, 0.72);
+}
+
 .fish-action-btn {
   background: #2f9c8c;
   color: #fffef8;
@@ -1570,6 +1582,18 @@ body.photo-mode #chunk-progress {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+}
+
+.thermal-zone-tag {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 8px;
+  background: #d2f2e8;
+  border: 1.5px solid #3a2618;
+  color: #16594f;
+  white-space: nowrap;
 }
 
 .valve-readout {
@@ -1704,4 +1728,253 @@ body.photo-mode #subliminal-flash {
   mix-blend-mode: multiply;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.9'/%3E%3C/svg%3E");
   background-repeat: repeat;
+}
+
+.photo-filter-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 4px;
+}
+
+.photo-filter-btn {
+  border: 1.5px solid #3a2618;
+  background: #f6e7c6;
+  color: #3a2618;
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 4px 8px;
+  border-radius: 99px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.photo-filter-btn.active {
+  background: #35a898;
+  color: #fffef8;
+}
+
+#photo-mode-ui {
+  opacity: 0.94;
+  background: #fdf5e2;
+  border: 2px solid #3a2618;
+  box-shadow: 4px 4px 0 #3a2618;
+}
+
+.polaroid-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 96;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(12, 16, 24, 0.72);
+  backdrop-filter: blur(8px);
+}
+
+.polaroid-dialog {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  max-height: 92vh;
+}
+
+.polaroid-preview-img {
+  max-height: 74vh;
+  max-width: min(520px, 86vw);
+  border-radius: 8px;
+  transform: rotate(-1.6deg);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.58), 0 0 0 2px rgba(255, 248, 228, 0.35);
+}
+
+.polaroid-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 99px;
+  background: #fdf5e2;
+  border: 2.5px solid #3a2618;
+  box-shadow: 4px 4px 0 #3a2618;
+}
+
+/* =====================================================================
+   DIEGETIC SECOND BOOK: TURQUOISE & GILT SANCTUARY CONTROL LEDGER SPREAD
+   Opens ONLY when clicking UI_Prop_ControlLedger beside the Duck Field Guide
+   ===================================================================== */
+.ledger-book-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 62;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.ledger-backdrop {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at center, rgba(10, 18, 26, 0.42), rgba(6, 10, 16, 0.72));
+  backdrop-filter: blur(4px);
+}
+
+.ledger-book-frame {
+  position: relative;
+  z-index: 2;
+  width: min(940px, calc(100vw - 36px));
+  max-height: min(650px, calc(100vh - 36px));
+  display: flex;
+  animation: ledger-open 0.24s cubic-bezier(0.2, 0.9, 0.28, 1.05);
+}
+
+@keyframes ledger-open {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.ledger-leather-cover {
+  position: relative;
+  width: 100%;
+  padding: 13px 15px 15px;
+  border-radius: 18px;
+  background: linear-gradient(145deg, #1d645f 0%, #154d4a 52%, #113c3a 100%);
+  border: 3px solid #2b1d12;
+  box-shadow:
+    0 24px 56px rgba(0, 0, 0, 0.62),
+    inset 0 0 0 2px rgba(226, 184, 98, 0.65),
+    inset 0 0 0 6px rgba(17, 52, 50, 0.85);
+}
+
+.ledger-ribbon-mark {
+  position: absolute;
+  bottom: -14px;
+  left: 50%;
+  width: 24px;
+  height: 26px;
+  transform: translateX(-50%);
+  background: linear-gradient(180deg, #d79c32 0%, #a96d18 100%);
+  border: 2px solid #3a2618;
+  border-top: none;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%);
+  pointer-events: none;
+}
+
+.ledger-spread {
+  display: grid;
+  grid-template-columns: 1fr 14px 1fr;
+  background: #f8eed6;
+  border-radius: 10px;
+  border: 2px solid #3a2618;
+  overflow: hidden;
+  max-height: min(614px, calc(100vh - 68px));
+  box-shadow: inset 0 0 24px rgba(108, 72, 32, 0.16);
+}
+
+.ledger-spine {
+  background: linear-gradient(
+    90deg,
+    rgba(68, 44, 22, 0.24) 0%,
+    rgba(42, 26, 12, 0.50) 48%,
+    rgba(198, 168, 118, 0.28) 52%,
+    rgba(68, 44, 22, 0.22) 100%
+  );
+  border-left: 1px solid rgba(58, 38, 24, 0.18);
+  border-right: 1px solid rgba(58, 38, 24, 0.18);
+}
+
+.ledger-page {
+  padding: 15px 18px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  color: #3a2618;
+  background:
+    repeating-linear-gradient(
+      180deg,
+      rgba(130, 96, 54, 0.045) 0px,
+      rgba(130, 96, 54, 0.045) 1px,
+      transparent 1px,
+      transparent 24px
+    ),
+    linear-gradient(180deg, #fcf5e3 0%, #f6e9cc 100%);
+}
+
+.ledger-page-left {
+  box-shadow: inset -12px 0 18px -12px rgba(58, 38, 24, 0.28);
+}
+
+.ledger-page-right {
+  box-shadow: inset 12px 0 18px -12px rgba(58, 38, 24, 0.28);
+}
+
+.ledger-page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 7px;
+  border-bottom: 2px double rgba(90, 58, 30, 0.34);
+}
+
+.ledger-title {
+  font-size: 15px;
+  font-weight: 900;
+  color: #2f1e12;
+  letter-spacing: -0.01em;
+}
+
+.ledger-sub {
+  margin-top: 2px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #77512b;
+}
+
+.ledger-quick-bar {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr 1fr 1fr 0.75fr;
+  gap: 5px;
+}
+
+.ledger-section {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ledger-close-btn {
+  padding: 4px 10px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ledger-folio {
+  margin-top: auto;
+  padding-top: 6px;
+  border-top: 1px solid rgba(90, 58, 30, 0.20);
+  font-family: "SF Mono", "Menlo", monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #84623d;
+  text-align: center;
+}
+
+@media (max-width: 780px) {
+  .ledger-spread {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+  }
+  .ledger-spine {
+    height: 10px;
+  }
 }

@@ -1,7 +1,7 @@
 // Diegetic 3D Field-Log Collector's Book for Hydro Sanctuary.
 // Renders dynamic ruled-journal pages, multiply-blended monochrome duck sketches,
 // botanical fern ink, crimson CONFIDENTIAL stamp, circular archive seal, physical
-// 3D Post-it sticky note, and 4 physical edge tabs directly onto Blender-exported
+// 3D sticky note, and 4 physical edge tabs directly onto Blender-exported
 // GLB meshes with 4-key Shape Key morph-target page turning.
 // Syncs live with rubber-duck-pool's persistent logbook (`rubber-duck-pool.book.v2`)
 // and sanctuary gameplay state (`sanctuary-loop.js`).
@@ -907,7 +907,7 @@ export function createDiegeticBook3D({
     tabs = [],
   } = meshes;
 
-  const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy?.() || 4);
+  const maxAniso = Math.min(8, renderer.getMaxAnisotropy?.() || renderer.capabilities?.getMaxAnisotropy?.() || 4);
 
   function makeCanvasTex(w, h) {
     const canvas = document.createElement('canvas');
@@ -1188,9 +1188,7 @@ export function createDiegeticBook3D({
     spreadIdx = Math.max(0, Math.min(cachedBook.spreads.length - 1, spreadIdx));
   }
 
-  // -------------------------------------------------------------------------
-  // PAGE RENDERERS (Left Page, Right Page, Post-It, Physical 3D Edge Tabs)
-  // -------------------------------------------------------------------------
+  // Page renderers (left page, right page, sticky note, 3D edge tabs)
 
   function renderLeftPage(ctx, spread, idx, recordActions = true) {
     drawFieldPaperBase(ctx, 'left', spread.leftPageNum, idx);

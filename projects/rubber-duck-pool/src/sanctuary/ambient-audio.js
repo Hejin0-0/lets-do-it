@@ -324,7 +324,7 @@ export function createAmbientAudio({ levels: initialLevels = {}, make = defaultM
         nodesToStop.push(rainSrc);
       }
 
-      // Onsen Lo-Fi Radio channel (warm low-pass bus fed by periodic Rhodes chords)
+      // Onsen radio channel (warm low-pass bus fed by periodic electric-piano chords)
       const radioLp = ctx.createBiquadFilter();
       radioLp.type = 'lowpass';
       radioLp.frequency.value = 1350;

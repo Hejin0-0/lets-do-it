@@ -44,7 +44,60 @@
     "openTitle": "ポストカード撮影モード (C)",
     "snap": "📸 葉書を保存",
     "exit": "✕ 終了 (C/ESC)",
-    "saved": "📸 サンクチュアリのポストカードを保存しました！"
+    "saved": "📸 サンクチュアリのポストカードを保存しました！",
+    "grade1": "📸 ★☆☆ 現地スケッチ · アヒル{count}羽 (+{shells}🐚)",
+    "grade2": "📸 ★★☆ 温泉ポストカード · アヒル{count}羽 (+{shells}🐚)",
+    "grade3": "📸 ★★★ 名作の一枚!! · アヒル{count}羽 (+{shells}🐚)"
+  },
+  "mineral": {
+    "label": "温泉入浴剤 (B)",
+    "yuzu": "🍊 柚子",
+    "hinoki": "🌲 檜",
+    "sakura": "🌸 桜",
+    "starlight": "✨ 星屑",
+    "infused": "♨️ {name}の入浴剤が温泉に溶け込みます！(45秒)"
+  },
+  "thermal": {
+    "cool": "爽快",
+    "cozy": "ぬくもり",
+    "resonance": "同調",
+    "steaming": "湯気"
+  },
+  "ecology": {
+    "raceWinner": "🏆 銅スライダー競争優勝！ {name} ({time}秒 · +{shells}🐚)",
+    "bowlingStrike": "🎳 アヒルボウリング・ストライク!! {pins}羽連鎖 (+{shells}🐚)",
+    "bowlingStamp": "ストライク",
+    "skim": "🌊 水切り {count}段バウンス！",
+    "pearlFound": "🦪 潜水中に真珠を発見！ {name} (+{shells}🐚)",
+    "swirl": "🌀 温泉に渦巻きを起こしました！",
+    "fishingCrown": "👑 Sランク張力コンボ！ (+{shells}🐚)"
+  },
+  "spectacle": {
+    "label": "スペシャル演出 (L·T·G·K)",
+    "lanterns": "🏮 天燈",
+    "tower": "🦆 3段タワー",
+    "geyser": "⛲ 間欠泉",
+    "gacha": "🥚 ガチャ",
+    "lanternToast": "🏮 24個のスカイランタンが夜空へと舞い上がります！",
+    "towerToast": "🦆 アヒル3段タワー完成！ゆらゆら揺れながら泳ぎます！",
+    "towerDisband": "💦 アヒルタワーがポチャンと崩れました！",
+    "geyserToast": "⛲ 温泉間欠泉が噴出！アヒル{count}羽が空へ飛び上がりました！",
+    "gachaCutin": "{tier} カプセル開封!!",
+    "gachaSub": "「{name}」がきらめきながらプールへ合流 (+{shells}🐚)",
+    "gachaStamp": "温泉ガチャ"
+  },
+  "filter": {
+    "original": "標準",
+    "sunlit": "陽だまり",
+    "jade": "翡翠",
+    "neon": "ネオン",
+    "archive1968": "1968"
+  },
+  "polaroid": {
+    "saveCard": "💾 記念カード保存",
+    "saveClean": "🖼️ 元画像保存",
+    "close": "✕ 閉じる",
+    "title": "SUANBO HYDRO SANCTUARY"
   },
   "whisper": {
     "yuzu": "🍊 香り高い柚子がプールに浮かびました — アヒルたちが寄ってきます。",
@@ -137,6 +190,8 @@
     "atelier": "🎨 水彩アトリエ · クリックで描く",
     "library": "🏯 温泉書斎 · クリックで中へ",
     "book": "📖 ラバーダック調査図鑑 · クリックでのぞく",
+    "ledger": "📘 サンクチュアリ管理手帳 · クリックで開く",
+    "noticeboard": "📌 玄関の芳名録掲示板 · クリックで付箋を見る",
     "radio": "📻 ヴィンテージラジオ · クリックで温泉の音 ON/OFF",
     "campfire": "🔥 囲炉裏焼き · クリックで焼く",
     "skewerStand": "🍢 串立て · クリックで新しい竹串を取る",
@@ -347,5 +402,26 @@
     "poseHatch": "🥚 模様の卵がパカッと割れて新しいアヒルが孵化しました！",
     "poseDive": "🤿 しっぽを上げて温泉の中へ勢いよく潜りました！",
     "poseSleep": "💤 0.4Hzのゆったりした呼吸で気持ちよくうたた寝しています。"
+  },
+  "ledger": {
+    "title": "サンクチュアリ管理手帳",
+    "subtitle": "水安堡温泉 環境・サウンド・スペシャル演出",
+    "leftHeading": "I. 環境・サウンド・時間",
+    "rightHeading": "II. 温泉演出・タイマー・交換所",
+    "close": "手帳を閉じる (ESC)",
+    "fishShortcut": "🎣 釣り桟橋",
+    "photoShortcut": "📷 撮影",
+    "ecoShortcut": "🍃 省エネ"
+  },
+  "noticeboard": {
+    "header": "水安堡温泉 芳名録掲示板",
+    "empty": "まだ付箋は貼られていません。\nアヒルたちが遊ぶとメモが増えていきます！",
+    "doneStamp": "完了 ✓",
+    "newBadge": "新着",
+    "count": "付箋 {count}枚",
+    "clearBtn": "🧹 掲示板を整理",
+    "peelBtn": "🗒️ 選択付箋をはがす",
+    "welcome1": "♨️ 水安堡温泉 開湯 · 水温 37.6°C · アヒルたちが遊泳中",
+    "welcome2": "📘 左の青い手帳: 環境・演出操作 · 右の図鑑: アヒル記録"
   }
 }
