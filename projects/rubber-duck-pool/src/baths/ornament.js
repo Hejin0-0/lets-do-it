@@ -324,7 +324,7 @@ export function engagedPilaster(parent, x, z, width = 0.78, proj = 0.16, yTop = 
   box(p, 0, capY + 0.58, proj * 0.62, width + 0.18, 0.12, proj * 1.24, PALETTE.creamMid, 'stone');
   box(p, 0, capY + 0.7, proj * 0.65, width + 0.22, 0.1, proj * 1.3, PALETTE.verdigris, 'marble');
   box(p, 0, capY + 0.8, proj * 0.72, width + 0.28, 0.09, proj * 1.44, PALETTE.gold, 'brass');
-  return p;
+  return [x - width / 2, x + width / 2];
 }
 
 function archNormal(c, s, rx, ry) {
@@ -334,10 +334,10 @@ function archNormal(c, s, rx, ry) {
 }
 
 export function cofferedArch(parent, {
-  bayWidth, spring, rx, ry, yTop, depth = 0.74, coffers = 7, cofferDepth = 0.095,
-  backTrim = true, spandrelColor = PALETTE.cream,
+  bayWidth, spring, rx, ry, yTop, depth = 0.74, coffers = 7, backTrim = true,
 }) {
-  piece(parent, spandrelGeo(bayWidth, spring, rx + cofferDepth, ry + cofferDepth, yTop, depth), spandrelColor, 'stone');
+  const cofferDepth = 0.095;
+  piece(parent, spandrelGeo(bayWidth, spring, rx + cofferDepth, ry + cofferDepth, yTop, depth), PALETTE.cream, 'stone');
 
   const borderW = 0.13;
   for (const s of [-1, 1]) {
@@ -564,11 +564,11 @@ export function insetSunburstDoor(parent, x, z, width, height, use, rosetteId) {
   if (use && rosetteId) {
     sculptedMedallion(group(root, 0, 0, 0.055), use, rosetteId, transom + 0.04, 0.24);
   }
-  return root;
+  return [x - r - 0.22, x + r + 0.22];
 }
 
 export function curvedSunburstNiche(parent, {
-  x = 0, y = 0, z = 0, width = 1.84, height = 3.4, shellDepth = 0.14, rays = 11,
+  x, y, z, width, height, rays,
   use = null, rosetteId = null, rosetteY = null, rosetteR = 0.42,
 }) {
   const root = group(parent, x, y, z);
@@ -590,7 +590,7 @@ export function curvedSunburstNiche(parent, {
   }
 
   box(root, 0, straight * 0.5, 0.02, width - 0.02, straight, 0.04, PALETTE.cream, 'stone');
-  const shell = piece(root, curvedShellGeo(r - 0.015, r - 0.015, shellDepth, 12, 3, 0.0), PALETTE.verdigris, 'marble');
+  const shell = piece(root, curvedShellGeo(r - 0.015, r - 0.015, 0.095, 12, 3, 0.0), PALETTE.verdigris, 'marble');
   shell.position.set(0, straight, 0.11);
 
   for (let i = 1; i < rays; i++) {
@@ -598,7 +598,7 @@ export function curvedSunburstNiche(parent, {
     const c = Math.cos(a), s = Math.sin(a);
     const len = r * 0.8;
     const rm = r * 0.5;
-    const ray = box(root, c * rm, straight + s * rm, 0.085, len, 0.026, 0.028, PALETTE.gold, 'brass');
+    const ray = box(root, c * rm, straight + s * rm, 0.105, len, 0.026, 0.028, PALETTE.gold, 'brass');
     ray.rotation.z = a;
   }
 
@@ -612,7 +612,7 @@ export function curvedSunburstNiche(parent, {
 export function ashlarCladding(parent, x, y, z, width, height, depth, rows = 6, cols = 6) {
   const root = group(parent, x, y, z);
   box(root, 0, 0, 0, width, height, depth, PALETTE.cream, 'stone');
-  const faceZ = depth * 0.5 + 0.006;
+  const faceZ = depth * 0.5 - 0.006;
   const dy = height / rows;
   for (let r = 1; r < rows; r++) {
     const ry = -height * 0.5 + r * dy;
@@ -632,7 +632,18 @@ export function ashlarCladding(parent, x, y, z, width, height, depth, rows = 6, 
   return root;
 }
 
-export function dadoWainscot(parent, x, z, width) {
+export function dadoWainscot(parent, from, to, z, openings) {
+  let start = Math.min(from, to);
+  const end = Math.max(from, to);
+  for (const [left, right] of openings.sort(([a], [b]) => a - b)) {
+    if (left > start) dadoPanel(parent, start, left, z);
+    start = right;
+  }
+  if (start < end) dadoPanel(parent, start, end, z);
+}
+
+function dadoPanel(parent, left, right, z) {
+  const width = right - left, x = (left + right) / 2;
   const root = group(parent, x, 0, z);
   box(root, 0, 0.14, 0.055, width, 0.28, 0.11, PALETTE.blackPlinth, 'marble');
   box(root, 0, 0.295, 0.092, width, 0.03, 0.045, PALETTE.gold, 'brass');
@@ -641,10 +652,10 @@ export function dadoWainscot(parent, x, z, width) {
   for (const y of [0.43, 0.93]) box(root, 0, y, 0.098, width - 0.16, 0.022, 0.022, PALETTE.gold, 'brass');
   box(root, 0, 1.09, 0.068, width, 0.11, 0.136, PALETTE.creamMid, 'stone');
   box(root, 0, 1.15, 0.125, width, 0.028, 0.032, PALETTE.gold, 'brass');
-  return root;
 }
 
-export function entablatureCornice(parent, width, zFront, yBase = 7.36) {
+export function entablatureCornice(parent, width, zFront) {
+  const yBase = 7.36;
   const root = group(parent, 0, 0, zFront);
   box(root, 0, yBase + 0.06, 0.02, width, 0.12, 0.36, PALETTE.creamMid, 'stone');
   box(root, 0, yBase + 0.13, 0.17, width, 0.032, 0.08, PALETTE.gold, 'brass');
@@ -690,8 +701,7 @@ export function cofferedCove(parent, { botW, topW, innerW, yBot, yTop, zBot, zTo
       box(cove, cx, s * (ch * 0.5), -0.022, cw, 0.048, 0.055, PALETTE.gold, 'brass');
     }
     box(cove, cx, 0, -0.05, cw - 0.09, ch - 0.09, 0.02, PALETTE.creamDeep, 'stone');
-    const center = box(cove, cx, 0.04, -0.025, 0.075, 0.26, 0.036, PALETTE.goldBright, 'brass');
-    center.rotation.z = 0;
+    box(cove, cx, 0.04, -0.025, 0.075, 0.26, 0.036, PALETTE.goldBright, 'brass');
     for (const s of [-1, 1]) {
       const petal = box(cove, cx + s * 0.095, -0.02, -0.025, 0.06, 0.2, 0.032, PALETTE.gold, 'brass');
       petal.rotation.z = -s * 0.52;

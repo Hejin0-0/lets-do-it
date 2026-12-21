@@ -1,5 +1,4 @@
 import { installSwans } from './sculpture.js';
-import * as T from 'three';
 import { box, group, panel, piece, rod } from './kit.js';
 import { spa, bath, clerestory } from './plan.js';
 import { vessel } from './masonry.js';
@@ -44,7 +43,6 @@ function aisleVault(face, side, span) {
 
 function galleryWall(face, span) {
   ashlarCladding(face, 0, spa.height / 2, -0.14, span, spa.height, 0.28, 12, 16);
-  dadoWainscot(face, 0, 0, span);
   for (const y of [4.26, 4.46]) {
     box(face, 0, y, 0.055, span, 0.095, 0.11, PALETTE.creamMid, 'stone');
     box(face, 0, y, 0.115, span, 0.026, 0.032, PALETTE.gold, 'brass');
@@ -62,13 +60,14 @@ function arcade(parent, use, side) {
   const mid = (spa.start + spa.end) / 2;
   const span = spa.start - spa.end;
   const face = group(parent, side * spa.half, 0, mid, -side * quarter);
+  const openings = [];
   galleryWall(face, span);
   aisleVault(face, side, span);
 
   for (const [i, z] of posts.entries()) {
     const x = side * (z - mid);
     sculptedColumn(group(face, x, 0, 2.45), use, 'column-' + side + '-' + i);
-    engagedPilaster(face, x, 0, 0.78, 0.15, 4.34);
+    openings.push(engagedPilaster(face, x, 0, 0.78, 0.15, 4.34));
     sconceLamp(face, use, x, 'sconce-' + (side < 0 ? 'west-' : 'east-') + i);
     sculptedMedallion(group(face, x, 0, 2.81), use, 'capital-' + side + '-' + i, 6.84, 0.3);
     sculptedMedallion(group(face, x, 0, 2.09, Math.PI), null, null, 6.84, 0.28);
@@ -87,19 +86,18 @@ function arcade(parent, use, side) {
     wallBayArch(face, bx, 2.05, 1.55);
 
     if (i === 1 || i === 3) {
-      insetSunburstDoor(face, bx, 0.02, 2.15, 3.91, use, 'rosette-' + side + '-' + i);
+      openings.push(insetSunburstDoor(face, bx, 0.02, 2.15, 3.91, use, 'rosette-' + side + '-' + i));
     } else {
       curvedSunburstNiche(face, {
         x: bx,
-        y: 0.78,
+        y: 1.3,
         z: 0.02,
         width: 2.1,
-        height: 3.15,
-        shellDepth: 0.14,
+        height: 2.63,
         rays: 13,
         use,
         rosetteId: 'rosette-' + side + '-' + i,
-        rosetteY: 2.1,
+        rosetteY: 1.58,
         rosetteR: 0.36,
       });
     }
@@ -132,7 +130,8 @@ function arcade(parent, use, side) {
   wallBayArch(face, 9.5 * side, 1.05, 1.15);
   artNouveauPlaque(face, 9.5 * side, 2.6, 0.02, 1.08, 2.05);
 
-  entablatureCornice(face, span, 2.75, 7.36);
+  dadoWainscot(face, -span / 2, span / 2, 0, openings);
+  entablatureCornice(face, span, 2.75);
   cofferedCove(face, {
     botW: 20.08,
     topW: 16.5,
@@ -188,10 +187,10 @@ function apse(parent, use) {
 
   for (const side of [-1, 1]) {
     ashlarCladding(gable, side * 6.13, spa.height / 2, 0.27, 5.74, spa.height, 0.06, 12, 5);
-    dadoWainscot(gable, side * 6.18, 0.28, 5.64);
     sculptedColumn(group(surround, side * 3.67, 0, 0.25), use, 'apse-' + side);
     sconceLamp(surround, use, side * 2.66, side === 1 ? 'sconce-right' : 'sconce-left');
-    engagedPilaster(gable, side * 6.55, 0.29, 0.82, 0.18, 4.34);
+    const shaft = engagedPilaster(gable, side * 6.55, 0.3, 0.82, 0.18, 4.34);
+    dadoWainscot(gable, side * 3.36, side * spa.half, 0.3, [shaft]);
 
     cofferedArch(group(surround, side * 5.11, 0, 0.25), {
       bayWidth: 2.88,
@@ -207,15 +206,14 @@ function apse(parent, use) {
 
     curvedSunburstNiche(gable, {
       x: side * 5.08,
-      y: 1.24,
+      y: 1.3,
       z: 0.3,
       width: 1.9,
-      height: 3.3,
-      shellDepth: 0.14,
+      height: 3.24,
       rays: 11,
       use,
       rosetteId: 'roundel-' + side,
-      rosetteY: 2.39,
+      rosetteY: 2.33,
       rosetteR: 0.38,
     });
 
@@ -223,7 +221,7 @@ function apse(parent, use) {
     wallBayArch(gable, side * 7.77, 1.0, 1.25, 0.3);
   }
 
-  entablatureCornice(gable, 12.36, 0.8, 7.36);
+  entablatureCornice(gable, 12.36, 0.8);
   cofferedCove(gable, {
     botW: 12.36,
     topW: 10.84,
@@ -245,14 +243,14 @@ function reverseWall(parent) {
   box(south, 0, 3.37, 0.42, 4.36, 0.045, 0.07, PALETTE.gold, 'brass');
 
   const tymp = group(south, 0, 3.4, 0.38);
-  piece(tymp, curvedShellGeo(1.92, 1.92, 0.15, 14, 3, 0.18), PALETTE.verdigris, 'marble');
+  piece(tymp, curvedShellGeo(1.92, 1.92, 0.095, 14, 3, 0.18), PALETTE.verdigris, 'marble');
   for (const [rad, col, th] of [[1.9, PALETTE.gold, 0.045], [1.96, PALETTE.creamMid, 0.11], [2.08, PALETTE.gold, 0.04]]) {
     piece(tymp, sweptArchGeo(rad, rad, 0.08, th, 14, 0.02), col, col === PALETTE.gold ? 'brass' : 'stone');
   }
   for (let i = 1; i < 17; i++) {
     const a = (Math.PI * i) / 17;
     const c = Math.cos(a), s = Math.sin(a);
-    rod(tymp, [c * 0.36, s * 0.36, -0.11], [c * 1.88, s * 1.88, 0.015], 0.024, PALETTE.goldBright, 'brass', 6);
+    rod(tymp, [c * 0.36, s * 0.36, -0.08], [c * 1.88, s * 1.88, 0.015], 0.024, PALETTE.goldBright, 'brass', 6);
   }
   sculptedMedallion(group(tymp, 0, 0, -0.02), null, null, 0.12, 0.26);
 
@@ -269,10 +267,11 @@ function reverseWall(parent) {
 
   for (const side of [-1, 1]) {
     ashlarCladding(south, side * 5.28, spa.height / 2, 0.25, 7.44, spa.height, 0.06, 12, 6);
-    dadoWainscot(south, side * 5.31, 0.24, 7.38);
-    engagedPilaster(south, side * 1.84, 0.26, 0.44, 0.1, 3.04);
-    engagedPilaster(south, side * 3.67, 0.26, 0.78, 0.11, 4.34);
-    engagedPilaster(south, side * 6.55, 0.26, 0.78, 0.11, 4.34);
+    const jamb = engagedPilaster(south, side * 1.84, 0.28, 0.44, 0.1, 3.04);
+    dadoWainscot(south, jamb[side > 0 ? 1 : 0], side * spa.half, 0.28, [
+      engagedPilaster(south, side * 3.67, 0.28, 0.78, 0.11, 4.34),
+      engagedPilaster(south, side * 6.55, 0.28, 0.78, 0.11, 4.34),
+    ]);
 
     cofferedArch(group(south, side * 5.11, 0, 0.46), {
       bayWidth: 2.88,
@@ -288,20 +287,19 @@ function reverseWall(parent) {
 
     curvedSunburstNiche(south, {
       x: side * 5.11,
-      y: 1.24,
-      z: 0.21,
+      y: 1.3,
+      z: 0.28,
       width: 1.84,
-      height: 3.25,
-      shellDepth: 0.11,
+      height: 3.19,
       rays: 11,
     });
 
-    artNouveauPlaque(south, side * 7.77, 2.6, 0.26, 1.18, 2.05);
+    artNouveauPlaque(south, side * 7.77, 2.6, 0.28, 1.18, 2.05);
     wallBayArch(south, side * 7.77, 1.0, 1.25, 0.28);
   }
 
   box(south, 0, 7.54, 0.72, 12.36, 0.36, 0.48, PALETTE.creamMid, 'stone');
-  entablatureCornice(south, 12.36, 0.8, 7.36);
+  entablatureCornice(south, 12.36, 0.8);
   cofferedCove(south, {
     botW: 12.36,
     topW: 10.84,

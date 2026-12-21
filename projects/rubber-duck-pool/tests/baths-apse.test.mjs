@@ -172,13 +172,11 @@ test('arcade arches have deep coffered intrados, thick masonry, and open arched 
 test('deep coffered coved ceiling soffits and skylight oculus ribs frame the stained glass', () => {
   for (const [name, z] of [['north cove', -89.35], ['south cove', -70.65]]) {
     const ys = [];
-    let brassCove = 0;
     for (let i = 0; i <= 24; i++) {
       const x = -4.8 + (9.6 * i) / 24;
       const hits = cast(meshes, [x, 6.0, z], [0, 1, 0], 3.0);
       assert.ok(hits.length > 0, `${name} missing ceiling hit at x=${x}`);
       ys.push(hits[0].point.y);
-      if (hits[0].object.material.name === 'brass') brassCove++;
     }
     const maxY = Math.max(...ys), minY = Math.min(...ys);
     assert.ok(minY < 8.65 && maxY < 8.76, `${name} should sit below rose glass (minY=${minY.toFixed(3)}, maxY=${maxY.toFixed(3)})`);
@@ -202,15 +200,12 @@ test('deep coffered coved ceiling soffits and skylight oculus ribs frame the sta
 });
 
 test('reverse south wall has dressed masonry, niches, and portal tympanum behind the visitor', () => {
-  let flankHits = 0, brassHits = 0;
+  let flankHits = 0;
   for (const x of [-7.8, -5.1, -2.5, 2.5, 5.1, 7.8]) {
     for (const y of [0.6, 2.4, 5.2]) {
       const hits = cast(meshes, [x, y, -73.0], [0, 0, 1], 4.2);
       const hit = hits.find((h) => h.point.z >= -69.75 && h.point.z <= -69.05);
-      if (hit) {
-        flankHits++;
-        if (hits.some((h) => h.point.z >= -69.75 && h.object.material.name === 'brass')) brassHits++;
-      }
+      if (hit) flankHits++;
     }
   }
   assert.ok(flankHits >= 15, `expected dressed reverse wall flank hits >= 15/18, got ${flankHits}/18`);
@@ -257,4 +252,49 @@ test('side galleries have transverse aisle ribs, dark inset sunburst doors, and 
   }
   const curveDepth = Math.max(...nicheZs) - Math.min(...nicheZs);
   assert.ok(curveDepth >= 0.08, `expected curved recessed apse sunburst niche depth >= 0.08m, got ${curveDepth.toFixed(4)}m`);
+});
+
+test('a waist-high view across each gallery door reaches its wood panels', () => {
+  for (const side of [-1, 1]) {
+    for (const bay of [-74.5, -84.5]) {
+      for (const dz of [-0.4, 0.4]) {
+        const front = cast(meshes, [7.8 * side, 1.1, bay + dz], [side, 0, 0], 1.4)[0];
+        assert.equal(front?.object.material.name, 'wood', `rail across door at ${side}, ${bay + dz}`);
+      }
+    }
+  }
+});
+
+test('the brass and stone skirting stops at the fluted shafts', () => {
+  for (const side of [-1, 1]) {
+    for (const [origin, direction] of [
+      [[side * 3.67, 1.1, -73], [0, 0, 1]],
+      [[side * 7.8, 1.1, -77.255], [side, 0, 0]],
+      [[side * 6.84, 1.1, -88.5], [0, 0, -1]],
+    ]) {
+      const hit = cast(meshes, origin, direction, 4.2)[0];
+      assert.equal(hit?.object.material.name, 'marble', `shaft hidden from ${origin}`);
+    }
+  }
+});
+
+test('the visitor returning to the Lido can see the marble shells above the doorway and side niches', () => {
+  for (const x of [-5.11, -0.8, 0.8, 5.11]) {
+    const front = cast(meshes, [x, 3.99, -73], [0, 0, 1], 4.2)[0];
+    assert.equal(front?.object.material.name, 'marble', `stonework covers the fan at ${x}`);
+  }
+});
+
+test('walking against the carved end walls leaves space between the eye and the relief', () => {
+  const solids = footprints(items);
+  for (const side of [-1, 1]) {
+    for (const [offset, z, direction] of [[6.55, -88.5, -1], [6.04, -88.5, -1], [3.67, -72, 1], [1.84, -72, 1]]) {
+      const x = side * offset;
+      const start = { x, z };
+      const end = move(start, 0, direction * 3.3, solids);
+      const wall = cast(meshes, [x, 1.61, z], [0, 0, direction], 4)[0];
+      const gap = wall.distance - Math.abs(end.z - z);
+      assert.ok(gap > 0.15 && gap < 0.6, `eye clearance at (${x}, ${end.z}) was ${gap} m`);
+    }
+  }
 });

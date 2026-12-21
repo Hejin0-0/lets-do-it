@@ -116,7 +116,11 @@ export function footprints(objects) {
   }
   return solids;
 }
+const galleryTrim = 0.5;
 const fixtures = [
+  footprint(0, spa.end + galleryTrim / 2, spa.half * 2, galleryTrim),
+  ...[-1, 1].map(side => footprint(side * (spa.half + passage) / 2, spa.start - galleryTrim / 2,
+    spa.half - passage, galleryTrim)),
   ...blocks.map((x) => footprint(x, main.end - 0.43, 0.78, 0.8)),
   ...[-1, 1].map((s) => footprint(s * risers.width / 2, 10.2, 0.07, 2.8)),
   footprint(-4.56, -25.82, 0.2, 1.42),
@@ -145,7 +149,7 @@ function blocked(blocks, from, x, z) {
 
 function withinWalls(x, z, inset) {
   if (z > hall.start - 0.47) return z <= passageEnd + 0.21 && exits.some(e => Math.abs(e.x - x) <= 1 - inset);
-  if (z < spa.end + 0.46 || Math.hypot(x, z - fountain.z) < fountain.radius + inset) return false;
+  if (z < spa.end + inset || Math.hypot(x, z - fountain.z) < fountain.radius + inset) return false;
   if (Math.abs(z - (hall.end - 1.02)) < 0.34) return Math.abs(x) <= 0.89 - inset;
   if (Math.abs(z - clinic.start) < 0.53) return Math.abs(x) <= reception - inset;
   const room = rooms.find((r) => z < r.start - 0.38 && z > r.end + 0.38);
