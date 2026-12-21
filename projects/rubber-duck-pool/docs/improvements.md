@@ -680,3 +680,7 @@ jelly의 14번(Pool Jelly)으로 만들었다가 기능이 많아져 따로 뺀 
 ## After Hours (12-20)
 
 - [Fixed] The old closed municipal pool showed Korean controls around the canvas. In the rebuilt English baths, you can read the controls on the visitor guide below the clock, use props as you explore all four connected rooms, and walk through the numbered doors to the Island or Sanctuary.
+
+## After Hours (12-21)
+
+- [Fixed] Ladders used to move you in one click, the exits changed scenes at the door, and each step in water hissed. You can now climb with W and S, carry toys or a working lantern, and follow the dark passages through curtains to the Island or Hydro Sanctuary in English. Water laps continuously, and sunlight reflects across the deck and into the shaded baths.
