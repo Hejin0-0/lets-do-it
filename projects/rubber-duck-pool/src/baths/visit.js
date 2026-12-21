@@ -97,38 +97,38 @@ async function visit() {
     if (path) {
       ride = { elapsed: 0, ...path };
     } else if (['read', 'inspect', 'rest', 'slide'].includes(item.kind) || item.climb) {
-      driftX = driftY = 0;
-      focus = item;
-      if (item.id === 'guide' && camera.aspect < 1) card = 2;
-      item.open = true;
+      inspect(item);
     } else {
       item.open = !item.open;
       if (item.kind === 'fountain') audio.play('splash', item.root.position.x, item.root.position.z);
     }
     return true;
   }
+  function inspect(item) {
+    driftX = driftY = 0;
+    focus = item;
+    if (item.id === 'guide' && camera.aspect < 1) card = 2;
+    item.open = true;
+  }
+  function alternate() {
+    if (toys.held?.grip === 'lantern') toys.held.open = !toys.held.open;
+    else if (!ride && !perch && !focus) toys.release(player, true, solids);
+  }
   function act(key, x = 0, y = 0) {
     if (key === 'reset') return reset();
     if (key === 'leave') return leave();
-    if (key === 'alternate' || (key === 'hold' && toys.held)) {
-      if (toys.held?.grip === 'lantern') toys.held.open = !toys.held.open;
-      else if (!ride && !perch && !focus) toys.release(player, true, solids);
-      return;
-    }
+    if (key === 'alternate' || (key === 'hold' && toys.held)) return alternate();
     if (key === 'torch' || key === 'hold') return manualTorch = !torchOn();
     if (key === 'mute') return muted = audio.mute();
     return useTarget(x, y);
   }
+  function pageOrLeave() {
+    if (card !== undefined && card !== 1 && camera.aspect < 1) card = (card + 1) % cards.length;
+    else leave();
+    return true;
+  }
   function useTarget(x, y) {
-    if (ride) {
-      leave();
-      return true;
-    }
-    if (card !== undefined && card !== 1 && camera.aspect < 1) {
-      card = (card + 1) % cards.length;
-      return true;
-    }
-    if (focus || perch) { leave(); return true; }
+    if (ride || focus || perch) return pageOrLeave();
     const item = select(x, y, toys.held);
     if (toys.held && (!item || item.grip || item.velocity)) return toys.release(player, false, solids);
     return engage(item);
@@ -151,16 +151,18 @@ async function visit() {
     if (obstacleMoved) solids = footprints(items);
     return changed;
   }
+  function followPath(z, dt) {
+    const next = advanceTrip(ride, ride.elapsed, z, dt);
+    ride.elapsed = next.elapsed;
+    Object.assign(player, next.pose);
+    if (!next.done) return;
+    if (ride.perch && next.elapsed > 0) perch = ride;
+    ride = null;
+  }
   function walk(dt) {
     const input = read(dt);
     if (ride) {
-      const next = advanceTrip(ride, ride.elapsed, input.z, dt);
-      ride.elapsed = next.elapsed;
-      Object.assign(player, next.pose);
-      if (next.done) {
-        if (ride.perch && next.elapsed > 0) perch = ride;
-        ride = null;
-      }
+      followPath(input.z, dt);
       return 0;
     }
     if (!input.x && !input.z) return 0;
@@ -212,22 +214,26 @@ async function visit() {
     }
     wasWet = wet;
   }
+  function updateHands(dt, time) {
+    const reading = focus?.kind === 'read';
+    if (reading && toys.held) toys.held.root.position.set(player.x, player.y + 0.71, player.z);
+    toys.update(dt, time, player, reading ? null : camera, solids);
+    stride(player, player.yaw, phase, pace, reading ? null : toys.held, camera);
+  }
   let last = performance.now(), target;
   function tick(now) {
     const dt = clamp((now - last) * 0.001, 0, 0.055);
     last = now;
+    const time = now * 0.001;
     const changed = animate(dt);
-    observe(dt, now * 0.001);
+    observe(dt, time);
     for (const curtain of curtains) curtain.draw(player);
-    const reading = focus?.kind === 'read';
-    if (reading && toys.held) toys.held.root.position.set(player.x, player.y + 0.71, player.z);
-    toys.update(dt, now * 0.001, player, reading ? null : camera, solids);
-    stride(player, player.yaw, phase, pace, reading ? null : toys.held, camera);
-    if (!reduced.matches) for (const line of pennants) line.flutter(now * 0.001);
+    updateHands(dt, time);
+    if (!reduced.matches) for (const line of pennants) line.flutter(time);
     for (const root of groups) root.updateMatrixWorld();
     target = select(0, 0, toys.held);
     canvas.style.cursor = target ? 'pointer' : 'grab';
-    view.draw(camera, now * 0.001, dt, items.indexOf(target) + 1, torchOn(), changed, focus);
+    view.draw(camera, time, dt, items.indexOf(target) + 1, torchOn(), changed, focus);
     requestAnimationFrame(tick);
   }
   window.__pool = {

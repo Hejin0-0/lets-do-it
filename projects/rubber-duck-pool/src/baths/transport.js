@@ -284,6 +284,14 @@ void main(){
   gl_FragColor=vec4(first+(second+vec3(gloss)*.86)/48.,1.);
 }`;
 
+const baths = { room: hall, pool: main, sun: sunlight, extent: 12 };
+const leisure = { room: lido, pool: playPool, sun: sunlight, extent: 12 };
+const gallery = { room: spa, pool: bath, sun: skylight, extent: 16 };
+
+export function lightingAt(z) {
+  return z < -65 ? gallery : z < -25 ? leisure : baths;
+}
+
 export function daylight(renderer, solid, uniforms, type) {
   const size = renderer.capabilities.maxTextureSize >= 4096 ? 3072 : 1536;
   const height = Math.round(size * 0.6);
@@ -328,18 +336,15 @@ export function daylight(renderer, solid, uniforms, type) {
   const bake = quad(transfer, u), exchange = quad(scatter, u);
   const volumes = new Map();
   let current;
-  function fixed(z, changed) {
-    const room = z < -65 ? spa : z < -25 ? lido : hall;
-    const moved = current !== room;
-    if (!moved && !changed.depth) return;
+  function fixed({ room, pool, sun, extent }, changed) {
+    if (current === room && !changed.depth) return;
     current = room;
     const center = (room.start + room.end) * 0.5;
     u.center.value = center;
-    const pool = room === spa ? bath : room === lido ? playPool : main;
     u.shell.value.set(room.half, room.height, (room.start - room.end) / 2);
     u.well.value.set(pool.half, pool === main ? -bottom : 1.37, (pool.start - pool.end) / 2);
-    u.sun.value = room === spa ? skylight : sunlight;
-    light.top = room === spa ? 16 : 12;
+    u.sun.value = sun;
+    light.top = extent;
     light.bottom = -light.top;
     light.updateProjectionMatrix();
     u.projectedArea.value = (light.right - light.left) * (light.top - light.bottom);
@@ -359,8 +364,8 @@ export function daylight(renderer, solid, uniforms, type) {
     u.probes.value = volume.texture;
   }
   const aim = new T.Vector3();
-  function update(camera, changed) {
-    fixed(camera.position.z, changed);
+  function update(camera, zone, changed) {
+    fixed(zone, changed);
     if (uniforms.torch.value) {
       beam.position.set(0.19, -0.215, -0.09).applyMatrix4(camera.matrixWorld);
       beam.lookAt(aim.set(0, -0.075, -3.8).applyMatrix4(camera.matrixWorld));

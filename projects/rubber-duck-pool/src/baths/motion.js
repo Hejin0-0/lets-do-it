@@ -83,14 +83,17 @@ function land(item, dt) {
     p.y = waterline;
     v.y = 0;
     v.multiplyScalar(Math.exp(-dt * 2.12));
-  } else if (p.y < floor + baseHeight(item)) {
-    p.y = floor + baseHeight(item);
+    return !wasFloating;
+  }
+  const rest = floor + baseHeight(item);
+  if (p.y < rest) {
+    p.y = rest;
     const bounce = item.grip === 'duck' ? 0.21 : 0.58;
     v.y = v.y < -0.64 ? -v.y * bounce : 0;
     v.multiplyScalar(Math.exp(-dt * 1.84));
     if (v.lengthSq() < 0.00001) v.setScalar(0);
   }
-  return item.floating && !wasFloating;
+  return false;
 }
 
 function spinToy({ root, velocity, radius, kind }, dt) {

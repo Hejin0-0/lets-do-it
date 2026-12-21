@@ -1,11 +1,11 @@
 import * as T from 'three';
 import { defines, pack, worldVertex } from './batch.js';
-import { daylight, quad } from './transport.js';
+import { daylight, lightingAt, quad } from './transport.js';
 import { surfaceFragment, skyFragment } from './finish.js';
 import { atmosphere, lens } from './camera.js';
 import { waves } from './water.js';
 import { dust } from './dust.js';
-import { bath, main, playPool } from './plan.js';
+import { main } from './plan.js';
 
 async function surfaces() {
   const load = new T.TextureLoader();
@@ -161,8 +161,8 @@ export async function renderer(canvas, groups, items) {
   }
   function draw(camera, time, dt, target, torch, changed, focus) {
     camera.updateMatrixWorld();
-    const z = camera.position.z;
-    updateSurface(z < -65 ? bath : z < -25 ? playPool : main, dt);
+    const zone = lightingAt(camera.position.z);
+    updateSurface(zone.pool, dt);
     post.eye.value.copy(camera.position);
     post.worldFromClip.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
     camera.getWorldDirection(uniforms.look.value);
@@ -172,7 +172,7 @@ export async function renderer(canvas, groups, items) {
     post.reading.value = Number(focus?.kind === 'read');
     transforms.update();
     updateLight();
-    sun.update(camera, changed);
+    sun.update(camera, zone, changed);
     reflect(camera, pool.level, pool.level - 0.18, post.mirrorVP, reflection);
     if (camera.position.y > 0) reflect(camera, 0, 0.003, post.deckVP, deck);
     uniforms.clipY.value = -10;
