@@ -684,3 +684,4 @@ jelly의 14번(Pool Jelly)으로 만들었다가 기능이 많아져 따로 뺀 
 ## After Hours (12-21)
 
 - [Fixed] Ladders used to move you in one click, the exits changed scenes at the door, and each step in water hissed. You can now climb with W and S, carry toys or a working lantern, and follow the dark passages through curtains to the Island or Hydro Sanctuary in English. Water laps continuously, and sunlight reflects across the deck and into the shaded baths.
+- [Fixed] Stone trim crossed the Glass Baths door panels and hid parts of the carvings. The panels and carvings are now visible with room to approach them. Colored sunlight reaches the submerged mosaic, and the water reflects some of that light onto the vault.
