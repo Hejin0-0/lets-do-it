@@ -96,13 +96,15 @@ export async function renderer(canvas, groups, items) {
   const picture = new T.WebGLRenderTarget(1, 1, {
     type, depthTexture: new T.DepthTexture(1, 1), generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter,
   });
-  const reflection = new T.WebGLRenderTarget(1, 1, {
+  const mirror = () => new T.WebGLRenderTarget(1, 1, {
     type, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter,
   });
+  const reflection = mirror(), deck = mirror();
   const vapor = new T.WebGLRenderTarget(1, 1, { type, depthBuffer: false });
   const mirrored = new T.PerspectiveCamera();
   const post = {
     ...sun.u, torch: uniforms.torch, picture: { value: picture.texture }, reflection: { value: reflection.texture },
+    deckMirror: { value: deck.texture }, deckVP: { value: new T.Matrix4() },
     vapor: { value: vapor.texture }, sceneDepth: { value: picture.depthTexture }, dirt: uniforms.dirt, rose: uniforms.rose,
     eye: { value: new T.Vector3() }, time: uniforms.time, ring: { value: new T.Vector3(0, 0, -20) },
     pool: { value: new T.Vector4() }, reading: uniforms.reading, frame: { value: new T.Vector2() },
@@ -119,6 +121,7 @@ export async function renderer(canvas, groups, items) {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     picture.setSize(width, height);
+    deck.setSize(Math.ceil(width * 0.48), Math.ceil(height * 0.48));
     reflection.setSize(Math.ceil(width * 0.76), Math.ceil(height * 0.76));
     vapor.setSize(Math.ceil(width / 2), Math.ceil(height / 2));
     post.frame.value.set(width, height);
@@ -136,6 +139,12 @@ export async function renderer(canvas, groups, items) {
       uniforms.lamp.value.w = light.intensity;
     }
   }
+  function reflect(camera, level, clip, matrix, target) {
+    mirrorEye(camera, mirrored, level);
+    matrix.value.multiplyMatrices(mirrored.projectionMatrix, mirrored.matrixWorldInverse);
+    uniforms.clipY.value = clip;
+    capture(device, scene, mirrored, target);
+  }
   function draw(camera, time, target, torch, changed, focus) {
     camera.updateMatrixWorld();
     const z = camera.position.z;
@@ -151,10 +160,8 @@ export async function renderer(canvas, groups, items) {
     transforms.update();
     updateLight();
     sun.update(camera, changed);
-    mirrorEye(camera, mirrored, pool.level);
-    post.mirrorVP.value.multiplyMatrices(mirrored.projectionMatrix, mirrored.matrixWorldInverse);
-    uniforms.clipY.value = pool.level - 0.18;
-    capture(device, scene, mirrored, reflection);
+    reflect(camera, pool.level, pool.level - 0.18, post.mirrorVP, reflection);
+    if (camera.position.y > 0) reflect(camera, 0, 0.003, post.deckVP, deck);
     uniforms.clipY.value = -10;
     capture(device, scene, camera, picture);
     mist(device, vapor);

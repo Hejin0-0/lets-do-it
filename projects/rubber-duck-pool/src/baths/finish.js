@@ -304,7 +304,7 @@ vec3 endLights(vec3 nn,vec3 normal,vec3 view,vec3 f0,float rough){
   vec3 v=emitter-p;
   float len=length(v);
   vec3 dir=v/max(len,.001);
-  float cone=dot(-look,normalize(cameraPosition-p));
+  float cone=dot(-look,dir);
   if(cone<.759||len>13.9)return local;
   float falloff=smoothstep(.76,.935,cone)*.14+.85*smoothstep(.898,.991,cone)+.26*smoothstep(.966,1.,cone);
   float beam=falloff*torchVisibility(p,normal,dir);
@@ -502,5 +502,6 @@ void main(){
     gl_FragColor=vec4(mix(radiance,env,.44),.045+.19*(1.-film)+.3*pow(1.-nv,3.));
     return;
   }
-  gl_FragColor=vec4(radiance,1.);
+  // The opaque color buffer has a spare channel for the deck's microsurface roughness.
+  gl_FragColor=vec4(radiance,kind==MAT_DECK?min(rough,.99):1.);
 }`;

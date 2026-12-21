@@ -1,5 +1,5 @@
 import { bedLevel, passageEnd } from './plan.js';
-import { glassProjection, sunshine } from './transport.js';
+import { glassProjection, moisture, sunshine } from './transport.js';
 
 export const atmosphere = sunshine + `
 varying vec2 vUv;
@@ -41,8 +41,9 @@ void main(){
 
 export const lens = sunshine + `
 varying vec2 vUv;
-uniform sampler2D picture, reflection, sceneDepth, vapor, dirt, rose;
-uniform mat4 worldFromClip, mirrorVP;
+uniform sampler2D picture, reflection, deckMirror, sceneDepth, vapor, dirt, rose;
+${moisture}
+uniform mat4 worldFromClip, mirrorVP, deckVP;
 uniform vec3 eye;
 uniform vec4 pool;
 uniform vec3 ring;
@@ -172,6 +173,25 @@ vec3 water(vec2 uv,vec3 p,vec3 ray,vec3 scene){
   }
   return surface;
 }
+vec3 wetDeck(vec3 p,vec3 ray,vec3 color,float rough){
+  if(abs(p.y)>.004 || eye.y<=0. || ray.y>=0. || rough>=.999) return color;
+  float age=1.-smoothstep(29.,35.,-p.z);
+  float spread=moisture(p.xz,.0);
+  float wet=age*spread+(1.-age)*(.19+.77*spread);
+  float smoothFace=1.-smoothstep(.42,.75,rough);
+  float film=wet*smoothFace;
+  if(film<.012) return color;
+  vec4 v=deckVP*vec4(p,1.);
+  vec2 uv=.5+.5*v.xy/v.w;
+  vec2 grain=texture2D(dirt,p.xz*.85).rg-vec2(.45);
+  vec2 shrink=min(uv,1.-uv);
+  float border=smoothstep(0.,.044,min(shrink.x,shrink.y));
+  float mip=1.44*(1.-film)+rough*2.63;
+  vec2 drift=grain*(.003+.018*rough)*border;
+  vec3 mirror=textureLod(deckMirror,uv+drift,mip).rgb;
+  float fresnel=.053+.755*pow(1.-abs(ray.y),4.3);
+  return mix(color*(1.-.286*film),mirror,film*border*fresnel);
+}
 vec3 film(vec3 v){
   vec3 a=(v*(2.51*v+.03))/(v*(2.43*v+.59)+.14);
   return pow(clamp(a,0.,1.),vec3(1./2.24));
@@ -191,7 +211,8 @@ void main(){
   vec3 tangent=dot(right,right)<dot(left,left)?right:left;
   vec3 vertical=dot(up,up)<dot(down,down)?up:down;
   vec3 normal=normalize(cross(tangent,vertical));
-  vec3 hdr=texture2D(picture,uv).rgb;
+  vec4 surface=texture2D(picture,uv);
+  vec3 hdr=wetDeck(p,ray,surface.rgb,surface.a);
   float occ=occlusion(center,p,normal,d);
   hdr*=mix(1.,occ,1.-smoothstep(18.,27.,d));
   hdr=water(uv,p,ray,hdr);
