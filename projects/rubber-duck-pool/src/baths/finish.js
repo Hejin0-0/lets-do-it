@@ -423,10 +423,8 @@ vec3 galleryLight(vec3 nn){
   float opening=sat(dot(nn,sun))*sunMask(p,nn);
   float depth=smoothstep(.0,2.2,9.-abs(p.x))*smoothstep(.0,3.,11.-abs(p.z+80.));
   float nave=1.-smoothstep(4.12,7.46,abs(p.x));
-  float head=smoothstep(1.25,6.51,p.y);
   float skylight=.49+.51*nave;
   vec3 light=vec3(.028,.022,.017)+vec3(.159,.154,.125)*(.43+.57*nn.y)*depth*skylight;
-  light+=vec3(.066,.049,.021)*head*nave;
   light+=filterColor*2.63*opening;
   for(int i=0;i<SCONCE_COUNT;i++){
     vec3 v=sconces[i].xyz-p;
@@ -517,8 +515,8 @@ void main(){
   env*=mix(.073,1.,aperture);
   if(spa>.0){
     vec2 uv=roofUV(p,ref);
-    env=env*.28+vec3(.117,.085,.048)+2.15*glazing(uv)*step(.02,ref.y);
-    if(kind==MAT_BRASS)env+=vec3(.48,.321,.165)*(.38+.62*abs(ref.y));
+    vec3 roomLight=metal>.19?indirect(p,ref)*2.63:bounceLight;
+    env=env*.28+roomLight+.45*shade+2.15*glazing(uv)*step(.02,ref.y);
   }
   vec3 fresnel=f0+(max(vec3(1.-rough),f0)-f0)*pow(1.-nv,5.);
   vec3 diffuseLight=shade+bounceLight+beam*nl*direct+endLights(nn,normal,view,f0,rough)+ceilingLight(nn);

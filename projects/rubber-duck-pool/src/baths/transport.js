@@ -6,6 +6,7 @@ export const sunlight = new T.Vector3(-1, 0.341, 0.327).normalize();
 
 const skylight = new T.Vector3(0.326, 1, 0.178).normalize();
 const panelSize = (bath.start - bath.end) / 2;
+const galleryMid = (spa.start + spa.end) / 2;
 
 export const glassProjection = `
 bool mosaicFloor(vec3 at,vec3 normal){
@@ -21,21 +22,25 @@ vec3 mosaicColor(vec2 at,float mip){
   vec3 enamel=textureLod(rose,vec2(uv.x,fract(uv.y)),mip).rgb;
   return pow(enamel,vec3(1.14))*vec3(.53,.65,.52);
 }
+const vec2 paneExtent=vec2(${clerestory.halfWidth},${clerestory.paneLength});
+const vec2 roofSize=vec2(${clerestory.width},${spa.start - spa.end}.);
 vec2 roofUV(vec3 p,vec3 ray){
   vec2 location=p.xz+ray.xz*(${spa.height}-p.y)/max(.003,ray.y);
-  return (location+vec2(.0,${-(spa.start + spa.end) / 2}.))/vec2(${clerestory.width},${spa.start - spa.end}.)+.5;
+  return (location-vec2(.0,${galleryMid}.))/roofSize+.5;
 }
 vec3 roseLight(vec2 uv,float level){
-  vec2 panel=vec2(.5+(uv.x-.5)*${clerestory.width / (2 * clerestory.halfWidth)},1.-abs(uv.y-.5)*${(spa.start - spa.end)/clerestory.paneLength});
+  vec2 local=(uv-.5)*roofSize/paneExtent;
+  vec2 panel=vec2(.5+.5*local.x,1.-abs(local.y));
   vec3 pane=textureLod(rose,panel,level).rgb;
   vec2 offset=panel-.5;
-  float iris=sin(4.*atan(offset.x,offset.y));
+  float iris=cos(4.*atan(offset.x,offset.y));
   float flower=smoothstep(.19,.27,length(offset))*smoothstep(.14,.54,pane.r-pane.g);
-  pane=mix(pane,pane.bgr*vec3(.73,.89,1.15),flower*smoothstep(-.5,.6,iris));
+  pane=mix(pane,pane.bgr*vec3(.73,.89,1.15),flower*smoothstep(-.04,.04,iris));
   return pow(max(vec3(.001),pane),vec3(1.39))*vec3(.98,1.06,1.11);
 }
 vec3 glazing(vec2 uv){
-  vec2 coverage=1.-smoothstep(vec2(.423,.36),vec2(.447,.387),abs(uv-.5));
+  vec2 extent=paneExtent/roofSize;
+  vec2 coverage=1.-smoothstep(extent-.008,extent,abs(uv-.5));
   return (roseLight(uv,1.65)+.01)*coverage.x*coverage.y;
 }`;
 
@@ -202,8 +207,13 @@ vec3 indirect(vec3 p,vec3 n){
 
 const scatter = diffuse + probeGrid + sunshine + `
 uniform vec3 shell,well;
-uniform sampler2D dirt;
+uniform sampler2D dirt, rose;
+uniform float poolOffset;
 ${moisture}
+${glassProjection}
+bool overBasin(vec3 p){
+  return all(lessThan(abs(p.xz-vec2(0.,poolOffset)),well.xz));
+}
 vec3 leaveBox(vec3 ro,vec3 dir,vec3 extent,out vec3 n){
   vec3 exitT=(sign(dir)*extent-ro)/dir;
   float t=min(exitT.x,min(exitT.y,exitT.z));
@@ -216,16 +226,16 @@ vec3 returnFromWall(vec3 origin,vec3 ray){
   if(!below){
     vec3 mid=vec3(0.,shell.y*.5,0.);
     at=mid+leaveBox(origin-mid,ray,vec3(shell.x,mid.y,shell.z),n);
-    if(n.y>.5&&all(lessThan(abs(at.xz),well.xz))){
+    if(n.y>.5 && overBasin(at)){
       below=true;
       origin=at;
     }
   }
   if(below){
-    vec3 mid=vec3(0.,-well.y*.5,0.);
+    vec3 mid=vec3(0.,-well.y*.5,poolOffset);
     at=mid+leaveBox(origin-mid,ray,vec3(well.x,-mid.y,well.z),n);
     if(n.y<-.5){
-      mid.y=shell.y*.5;
+      mid=vec3(0.,shell.y*.5,0.);
       at=mid+leaveBox(at-mid,ray,vec3(shell.x,mid.y,shell.z),n);
     }
   }
@@ -233,15 +243,23 @@ vec3 returnFromWall(vec3 origin,vec3 ray){
   bool play=center< -25. && !gallery;
   if(!gallery && abs(n.x)>.5 && at.y>1.2 && (play||at.x<0.)) return vec3(0.);
   if(play && abs(n.z)>.5 && at.y>1.5) return vec3(0.);
-  if(gallery && n.y<-.5 && abs(at.x)<6.1)return vec3(0.);
+  if(gallery && n.y<-.5 && all(lessThan(abs(at.xz),paneExtent)))return vec3(0.);
   vec3 tile=play?vec3(.39,.714,.78):vec3(.118,.351,.319);
   vec3 chalk=gallery?vec3(.52,.4,.25):vec3(.29,.249,.181);
   vec3 material=at.y<-.001?tile:n.y>.5?vec3(.41,.34,.256):chalk;
   at.z+=center;
   return material*indirect(at,n);
 }
-bool overBasin(vec3 p){
-  return all(lessThan(abs(p.xz),well.xz));
+vec3 poolReturn(vec3 r,vec3 axis,vec3 incident){
+  const float water=${bath.level};
+  vec3 dir=reflect(incident,vec3(0.,1.,0.));
+  float receive=dot(axis,-dir);
+  if(r.y<=water || receive<=0.)return vec3(0.);
+  vec3 at=r-dir*((r.y-water)/dir.y);
+  if(!overBasin(at))return vec3(0.);
+  at.z+=center;
+  float fresnel=.024+.976*pow(1.-sun.y,5.);
+  return receive*fresnel*visibleSun(at+vec3(0.,.01,0.))*glazing(roofUV(at,sun));
 }
 float deposit(vec3 p,float damp,float facing){
   float f=.041+.959*pow(1.-facing,5.);
@@ -281,11 +299,12 @@ void main(){
   vec3 r,axis;
   probe(r,axis);
   vec3 origin=r-vec3(.0,.0,center);
-  float low=all(lessThan(abs(origin.xz),well.xz))?-well.y:0.;
+  float low=overBasin(origin)?-well.y:0.;
   origin=clamp(origin,vec3(-shell.x,low,-shell.z)+.064,shell-.064);
   vec3 tangent=abs(axis.y)<.5?vec3(0.,1.,0.):vec3(1.,0.,0.);
   vec3 second=vec3(0.);
   float gloss=0.;
+  vec3 reflected=vec3(0.);
   vec3 incident=-sun;
   vec3 side=normalize(cross(incident,vec3(0.,1.,0.)));
   for(int i=0;i<48;i++){
@@ -293,13 +312,16 @@ void main(){
     vec2 disk=sqrt(s)*vec2(cos(float(i)*2.39996+.85),sin(float(i)*2.39996+.85));
     vec3 ray=tangent*disk.x+cross(axis,tangent)*disk.y+axis*sqrt(1.-s);
     second+=returnFromWall(origin,ray);
+    vec3 tangentRay=disk.x*side+disk.y*cross(incident,side);
     if(center==0.){
-      vec3 spec=normalize(incident+.285*(disk.x*side+disk.y*cross(incident,side)));
+      vec3 spec=normalize(incident+.285*tangentRay);
       gloss+=horizontal(origin,axis,spec)+incline(origin,axis,spec);
+    }else if(center< -65.){
+      reflected+=poolReturn(origin,axis,normalize(incident+.112*tangentRay));
     }
   }
   vec3 first=texelFetch(probes,ivec2(gl_FragCoord.xy),0).rgb;
-  gl_FragColor=vec4(first+(second+vec3(gloss)*.86)/48.,1.);
+  gl_FragColor=vec4(first+(second+vec3(gloss)*.86+reflected)/48.,1.);
 }`;
 
 const baths = { room: hall, pool: main, sun: sunlight, extent: 12 };
@@ -330,7 +352,7 @@ export function daylight(renderer, solid, uniforms, type) {
     emitter: { value: beam.position },
     projectedArea: { value: 960 },
     shell: { value: new T.Vector3() }, well: { value: new T.Vector3() },
-    dirt: uniforms.dirt,
+    dirt: uniforms.dirt, rose: uniforms.rose, poolOffset: { value: 0 },
     movingDepth: { value: mobile.depthTexture },
     sunDepth: { value: map.depthTexture }, flux: { value: map.texture },
     lightVP: { value: new T.Matrix4() }, inverseLight: { value: new T.Matrix4() },
@@ -359,6 +381,7 @@ export function daylight(renderer, solid, uniforms, type) {
     current = room;
     const center = (room.start + room.end) * 0.5;
     u.center.value = center;
+    u.poolOffset.value = (pool.start + pool.end) / 2 - center;
     u.shell.value.set(room.half, room.height, (room.start - room.end) / 2);
     u.well.value.set(pool.half, pool === main ? -bottom : -bedLevel, (pool.start - pool.end) / 2);
     u.sun.value = sun;
