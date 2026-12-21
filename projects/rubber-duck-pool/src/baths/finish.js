@@ -31,8 +31,8 @@ vec3 exterior(vec3 ray){
   vec3 landscape=texture2D(yard,vec2(uv.x+cameraPosition.z*.005,uv.y)).rgb;
   landscape=mix(landscape,texture2D(meadow,bottom).rgb*vec3(1.32,1.45,.84),ground);
   vec3 sky=mix(vec3(1.25,1.48,1.84),vec3(.31,.57,1.03),smoothstep(.1,1.3,horizon));
-  float glow=pow(max(dot(ray,sun),0.),35.);
-  return mix(landscape*3.6,sky*2.,smoothstep(.77,1.,uv.y)) + vec3(6.,3.9,1.8)*glow;
+  float glow=pow(max(dot(ray,sun),0.),18.);
+  return mix(landscape*3.6,sky*2.,smoothstep(.77,1.,uv.y)) + vec3(5.8,4.21,2.69)*glow;
 }
 `;
 
@@ -467,13 +467,13 @@ void main(){
   float spa=smoothstep(67.5,71.,-p.z);
   float aperture=room+lido;
   float direct=nl>0. && aperture>.01 ? sunMask(p,normal)*aperture:0.;
-  vec3 beam=vec3(8.42,5.77,3.32);
-  vec3 bounceLight=indirect(p,normal)*(beam*aperture*1.51+vec3(2.11,1.94,1.73)*spa);
+  vec3 beam=mix(vec3(8.42,5.77,3.32),vec3(6.79,5.69,4.38),lido);
+  vec3 bounceLight=indirect(p,normal)*(beam*aperture*1.6+vec3(2.11,1.94,1.73)*spa);
   float corner=smoothstep(.0,1.8,10.-abs(p.x));
   float sky=aperture*(.10+.22*sat(nn.y)+.32*sat(-nn.x)+.16*sat(-nn.x-nn.y*.32))*(1.12-.041*p.x);
   vec3 shade=mix(vec3(.019,.04,.074),vec3(.024,.038,.064),aperture);
   shade+=sky*vec3(.28,.405,.583)*(.63+.37*corner);
-  shade+=vec3(.021,.042,.093)*lido;
+  shade+=vec3(.02,.033,.076)*lido;
   if(spa>0.) shade+=spa*galleryLight(nn);
   if(p.z< -15.01 && p.z> -33.95) shade+=wardLight(nn,view,rough);
   if(p.z>15.02 && abs(p.x)<4.62 && p.y<3.1) shade+=corridor(nn);

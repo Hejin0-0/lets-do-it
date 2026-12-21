@@ -25,7 +25,7 @@ void main(){
     float isHall=step(abs(pos.z),15.);
     float isLido=step(abs(pos.z+48.),14.);
     float visible=visibleSun(pos)*inRoom;
-    scattering+=visible*(isHall+.22*isLido);
+    scattering+=visible*(isHall+.43*isLido);
     if(i%3==0 && pos.z < -69. && eye.z < -65.){
       vec2 panel=roofUV(pos,sun);
       color+=visible*glazing(panel);
@@ -34,7 +34,7 @@ void main(){
   }
   float lit=scattering*lengthInAir/36.;
   float phase=pow(max(0.,dot(normalize(ray),sun)),6.);
-  vec3 fog=vec3(1.,.666,.341)*lit*(.0044+.043*phase);
+  vec3 fog=vec3(1.,.682,.397)*lit*(.0043+.076*phase);
   fog+=color*lengthInAir*(.00034+.00051*phase);
   gl_FragColor=vec4(fog,lengthInAir/34.);
 }`;
@@ -152,7 +152,7 @@ vec3 water(vec2 uv,vec3 p,vec3 ray,vec3 scene){
   vec2 bend=slope*min(.145,depth*.087);
   float covered=step(pool.w,world(uv+bend).y);
   vec3 transmitted=mix(scene,textureLod(picture,uv+bend,0.).rgb,1.-covered);
-  vec3 medium=hall?vec3(.006,.009,.007):spa?vec3(.006,.035,.024):vec3(.004,.154,.218);
+  vec3 medium=hall?vec3(.006,.009,.007):spa?vec3(.006,.035,.024):vec3(.004,.116,.156);
   vec3 extinction=exp(-depth*(hall?vec3(5.2,4.31,3.3):spa?vec3(1.52,.93,.96):vec3(1.07,.43,.297)));
   vec3 under=mix(medium,transmitted,extinction);
   if(hall)under*=.645;
@@ -163,7 +163,7 @@ vec3 water(vec2 uv,vec3 p,vec3 ray,vec3 scene){
   float level=.19+smoothstep(5.,19.,dist)*.64;
   vec3 reflected=mirrorWater(hit,ray,n,level);
   if(spa) f=.34+.64*pow(1.-nv,2.28);
-  else if(!hall) f=.063+.911*pow(1.-nv,3.76);
+  else if(!hall) f=.128+.847*pow(1.-nv,2.46);
   float wet=smoothstep(.009,.095,toWall);
   vec3 surface=mix(under,reflected,f*wet);
   if(!spa){
@@ -228,14 +228,14 @@ void main(){
   hdr+=vec3(.019,.031,.054)*spot*scatter*(1.-exp(-.319*d));
   hdr+=ward*vec3(.004,.011,.023)*smoothstep(2.5,16.,d);
   hdr*=1.+.037*ward;
-  float vignette=1.-.97*r2;
+  float vignette=1.-1.19*r2;
   vec2 edge=pow(abs(screen)*2.,vec2(5.));
   vignette*=1.-ward*(1.-reading)*smoothstep(.42,1.45,edge.x+edge.y)*.9;
   vignette*=1.-ward*(1.-reading)*.76*smoothstep(.032,.236,r2);
   float veil=1.-smoothstep(15.,19.,-eye.z);
   float day=smoothstep(32.,36.,-eye.z)*(1.-smoothstep(60.,65.,-eye.z));
-  hdr*=1.-.281*veil-.442*day;
-  hdr*=mix(vec3(1.),vec3(1.05,.972,.926),veil);
+  hdr*=1.-.34*veil-.538*day;
+  hdr*=mix(vec3(1.),vec3(1.012,.969,.985),veil);
   vec3 color=film(hdr*vignette);
   color+=.014*(noise(gl_FragCoord.xy+fract(time))-.5);
   if(eye.z>${(passageEnd - 1.5).toFixed(2)}){
