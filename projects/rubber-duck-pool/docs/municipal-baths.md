@@ -50,7 +50,7 @@ Code constructs the building, props and damaged lining. Missing tiles expose a c
 - **HDR** means the custom WebGL 2 renderer stores light in half-float buffers before filmic tone mapping to the standard browser canvas. A device without `EXT_color_buffer_float` uses eight-bit buffers and lower precision normals.
 - **Global illumination** here estimates two diffuse bounces and a glossy return from wet surfaces. A reflective shadow map stores depth, color, normal and wetness as seen from the sun. For each of six directions in a 32 × 16 × 44 grid, the GPU samples 1,024 points on the map. A second pass samples 48 directions weighted toward the receiving normal. It intersects simplified walls, ceiling, deck and basin. Separate glossy paths test the wet slope and horizontal surfaces, including occlusion by the pool rim. This approximation can miss fine indirect shadows.
 - **Cached lighting** is computed when each pool hall is first visited. Settling a shutter recomputes the reflected light. Sun depth updates as fittings move. Carried objects and the torch have separate depth passes. The walk, lighting and water follow the same floor plan.
-- **Real-time reflections** use separate mirrored views at the water and wet deck heights. Waves update at 60 simulation steps per second. Transmission, depth-dependent absorption, angular reflectance, ripples and underwater light patterns respond to the view, moving toys and footfalls. Projected colors from the floral roof reach the walls and water in the Glass Baths. The camera integrates light scattering over 36 steps.
+- **Real-time reflections** use separate mirrored views at the water and wet deck heights. Waves update at 60 simulation steps per second. Transmission, depth-dependent absorption, angular reflectance, ripples and underwater light patterns respond to the view, moving toys and footfalls. In the Glass Baths the mosaic receives colored light on the basin floor. Refracted rays sample that lit floor in the current frame. When a sample falls outside the image or behind another surface, the shader blends back to the visible scene beneath the water. The camera integrates light scattering over 36 steps.
 - **Room sound** uses the project's recorded water, slide and duck sounds. Input starts the audio device. Distance, intervening rooms and facing affect level and stereo position. Swimming speed fades a continuous recording in and out. Footsteps generate ripples without retriggering a short noise on every stride. A thrown toy makes one splash when it lands. Dry steps and hinges have no dedicated recordings.
 
 ## Repeating the checks
@@ -63,10 +63,21 @@ Use a 960 × 640 drawing buffer and set the eye to x = 7.23 m and y = 1.61 m, wi
 
 | Wall sample | Indirect off | Diffuse bounce | Full render |
 | --- | ---: | ---: | ---: |
-| Deep-end side, z = −3.10 m | 32.676 | 48.665 | 57.349 |
-| Shallow-end side, z = 6.36 m | 32.483 | 46.212 | 58.350 |
+| Deep-end side, z = −3.10 m | 32.680 | 48.657 | 57.354 |
+| Shallow-end side, z = 6.36 m | 32.483 | 46.212 | 58.352 |
 
 For the first comparison build, zero the indirect term in the surface shader. For the second, leave both diffuse passes active, disable the wet-source lobe in the first pass and omit the glossy contribution from the horizontal and inclined surfaces in the second. Keep the sunlight, camera, room geometry and exposure identical. The third column of measurements uses the production shaders.
+
+### Glass Baths comparison
+
+The stone vault receives some of the light reflected by the water. The colored patch on the submerged tiles comes directly through the roof. To see each effect separately, use the same buffer, standing eye height and six-frame sample as above. Each row disables only the named path. Angles are in radians.
+
+| Surface | X, Z in metres | Yaw, pitch | Path disabled | With path disabled | Full render |
+| --- | --- | --- | --- | ---: | ---: |
+| Submerged tiles | −4.8, −79 | −π/2, −0.795 | Direct stained-glass projection below −1.60 m | 72.537 | 128.336 |
+| Stone vault | 4.8, −81.6 | π/2, 0.548 | Glossy water return to the lighting grid | 101.693 | 103.019 |
+
+The smaller change on the vault is consistent with the steep angle of the light striking the water. These readings measure the displayed image on the same 0–255 scale.
 
 ### Stationary frame timing
 
@@ -75,7 +86,7 @@ Headless Chrome 159 on an Apple M4 Pro used WebGL 2 with floating-point targets 
 | View | Frames per second | Median | 95th percentile |
 | --- | ---: | ---: | ---: |
 | Opening view | 60.0 | 16.7 ms | 16.7 ms |
-| Lido | 60.0 | 16.7 ms | 16.8 ms |
-| Glass Baths | 60.0 | 16.7 ms | 16.7 ms |
+| Lido | 60.0 | 16.7 ms | 16.7 ms |
+| Glass Baths | 60.0 | 16.7 ms | 16.8 ms |
 
 These readings cover a stationary camera on one machine. Entering a room for the first time also computes its lighting grid.
