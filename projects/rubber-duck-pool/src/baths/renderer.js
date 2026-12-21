@@ -3,6 +3,7 @@ import { defines, pack, worldVertex } from './batch.js';
 import { daylight, quad } from './transport.js';
 import { surfaceFragment, skyFragment } from './finish.js';
 import { atmosphere, lens } from './camera.js';
+import { waves } from './water.js';
 import { dust } from './dust.js';
 import { bath, main, playPool } from './plan.js';
 
@@ -102,11 +103,13 @@ export async function renderer(canvas, groups, items) {
   const reflection = mirror(), deck = mirror();
   const vapor = new T.WebGLRenderTarget(1, 1, { type, depthBuffer: false });
   const mirrored = new T.PerspectiveCamera();
+  let pool = main, surface = waves(pool);
+  const floats = items.filter(item => item.velocity);
   const post = {
     ...sun.u, torch: uniforms.torch, picture: { value: picture.texture }, reflection: { value: reflection.texture },
     deckMirror: { value: deck.texture }, deckVP: { value: new T.Matrix4() },
     vapor: { value: vapor.texture }, sceneDepth: { value: picture.depthTexture }, dirt: uniforms.dirt, rose: uniforms.rose,
-    eye: { value: new T.Vector3() }, time: uniforms.time, ring: { value: new T.Vector3(0, 0, -20) },
+    eye: { value: new T.Vector3() }, time: uniforms.time, ripples: { value: surface.texture },
     pool: { value: new T.Vector4() }, reading: uniforms.reading, frame: { value: new T.Vector2() },
     worldFromClip: { value: new T.Matrix4() }, mirrorVP: { value: new T.Matrix4() },
   };
@@ -145,11 +148,21 @@ export async function renderer(canvas, groups, items) {
     uniforms.clipY.value = clip;
     capture(device, scene, mirrored, target);
   }
-  function draw(camera, time, target, torch, changed, focus) {
+  function updateSurface(next, dt) {
+    if (pool !== next) {
+      surface.texture.dispose();
+      pool = next;
+      surface = waves(pool);
+      post.ripples.value = surface.texture;
+    }
+    surface.update(dt, floats);
+    const { half, end, start, level } = surface.bounds;
+    post.pool.value.set(half, end, start, level);
+  }
+  function draw(camera, time, dt, target, torch, changed, focus) {
     camera.updateMatrixWorld();
     const z = camera.position.z;
-    const pool = z < -65 ? bath : z < -25 ? playPool : main;
-    post.pool.value.set(pool.half, pool.end, pool.start, pool.level);
+    updateSurface(z < -65 ? bath : z < -25 ? playPool : main, dt);
     post.eye.value.copy(camera.position);
     post.worldFromClip.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
     camera.getWorldDirection(uniforms.look.value);
@@ -167,5 +180,5 @@ export async function renderer(canvas, groups, items) {
     mist(device, vapor);
     finish(device, null);
   }
-  return { draw, resize, ring: post.ring.value };
+  return { draw, resize, disturb: (x, z, strength) => surface.disturb(x, z, strength) };
 }

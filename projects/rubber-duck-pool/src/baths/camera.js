@@ -46,7 +46,7 @@ ${moisture}
 uniform mat4 worldFromClip, mirrorVP, deckVP;
 uniform vec3 eye;
 uniform vec4 pool;
-uniform vec3 ring;
+uniform sampler2D ripples;
 uniform float time, reading, torch;
 uniform vec2 frame;
 float sat(float v){return clamp(v,0.,1.);}
@@ -142,10 +142,9 @@ vec3 water(vec2 uv,vec3 p,vec3 ray,vec3 scene){
   float scale=hall?.187:spa?.376:.893;
   float pixel=1.38*dist/(frame.y*max(.06,abs(ray.y)));
   vec2 slope=scale*swell(q,pixel);
-  vec2 arrival=q-ring.xy;
-  float t=time-ring.z;
-  float pulse=length(arrival)-1.42*t;
-  slope+=normalize(arrival+vec2(.00001))*.097*sin(27.*pulse)*exp(-5.*abs(pulse)-t*1.55);
+  vec2 tile=vec2(.5+.5*q.x/pool.x,(q.y-pool.y)/(pool.z-pool.y));
+  vec3 wake=texture2D(ripples,tile).rgb;
+  slope+=(wake.xy*255.-128.)/512.;
   float toWall=min(pool.x-abs(hit.x),min(hit.z-pool.y,pool.z-hit.z));
   slope*=smoothstep(.01,.21,toWall);
   vec3 n=normalize(vec3(slope.x,1.,slope.y));
@@ -171,7 +170,7 @@ vec3 water(vec2 uv,vec3 p,vec3 ray,vec3 scene){
     float spec=pow(sat(dot(reflect(ray,n),sun)),847.);
     surface+=vec3(9.9,7.78,5.43)*spec*visibleSun(hit)*wet;
   }
-  return surface;
+  return surface*(1.-.51*wake.z);
 }
 vec3 wetDeck(vec3 p,vec3 ray,vec3 color,float rough){
   if(abs(p.y)>.004 || eye.y<=0. || ray.y>=0. || rough>=.999) return color;

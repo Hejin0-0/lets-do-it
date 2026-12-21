@@ -41,7 +41,7 @@ async function visit() {
   const camera = new T.PerspectiveCamera(64, 1, 0.035, 130);
   const view = await renderer(canvas, groups, items);
   const select = selection(camera, groups, items);
-  const toys = toysInMotion(items, audio, view.ring);
+  const toys = toysInMotion(items, audio, view.disturb);
   view.resize(camera);
   window.addEventListener('resize', () => view.resize(camera));
 
@@ -90,7 +90,7 @@ async function visit() {
     if (!item) return false;
     if (item.grip) return toys.take(item);
     if (item.velocity) {
-      toys.push(item, player, performance.now() * 0.001);
+      toys.push(item, player);
       return true;
     }
     const path = trip(item, { ...player });
@@ -206,7 +206,7 @@ async function visit() {
     travelled = footfall.acc;
     audio.frame({ x: player.x, z: player.z, yaw: player.yaw, wading });
     if (wet && (!wasWet || footfall.step)) {
-      view.ring.set(player.x, player.z, time);
+      view.disturb(player.x, player.z, wasWet ? footfall.step : 1.9);
       lastRing = time;
       if (!wasWet) audio.play('splash', player.x, player.z);
     }
@@ -227,7 +227,7 @@ async function visit() {
     for (const root of groups) root.updateMatrixWorld();
     target = select(0, 0, toys.held);
     canvas.style.cursor = target ? 'pointer' : 'grab';
-    view.draw(camera, now * 0.001, items.indexOf(target) + 1, torchOn(), changed, focus);
+    view.draw(camera, now * 0.001, dt, items.indexOf(target) + 1, torchOn(), changed, focus);
     requestAnimationFrame(tick);
   }
   window.__pool = {

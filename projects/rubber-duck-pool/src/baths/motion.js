@@ -166,7 +166,7 @@ function floatGroup(group, pool, player, dt, time) {
   }
 }
 
-export function toysInMotion(items, audio, ring) {
+export function toysInMotion(items, audio, disturb) {
   const toys = items.filter(item => item.velocity);
   const portable = items.filter(item => item.grip || item.velocity);
   let held;
@@ -177,7 +177,10 @@ export function toysInMotion(items, audio, ring) {
     if (item.grip === 'lantern') item.open = true;
     const { x, z } = item.root.position;
     if (item.grip === 'duck') audio.play('duck', x, z);
-    if (item.floating) ring.set(x, z, performance.now() * 0.001);
+    if (item.floating) {
+      disturb(x, z, 0.61);
+      item.floating = false;
+    }
     return true;
   }
   function release(player, throwing, solids = footprints(items)) {
@@ -185,14 +188,14 @@ export function toysInMotion(items, audio, ring) {
     held = undefined;
     return true;
   }
-  function ripple(item, time, sound) {
+  function ripple(item, sound) {
     const { x, z } = item.root.position;
-    ring.set(x, z, time);
+    disturb(x, z, 1);
     audio.play(sound, x, z);
   }
-  function push(item, player, time) {
+  function push(item, player) {
     knock(item, player);
-    if (item.floating) ripple(item, time, item.grip === 'duck' ? 'duck' : 'splash');
+    if (item.floating) ripple(item, item.grip === 'duck' ? 'duck' : 'splash');
   }
   function update(dt, time, player, camera, solids = footprints(items)) {
     if (held && camera) carry(held, camera, time);
@@ -205,7 +208,7 @@ export function toysInMotion(items, audio, ring) {
         if (!groups.has(pool)) groups.set(pool, []);
         groups.get(pool).push(item);
       } else {
-        if (roll(item, dt, solids)) ripple(item, time, 'splash');
+        if (roll(item, dt, solids)) ripple(item, 'splash');
         for (const other of loose) {
           if (Math.abs(other.root.position.y - item.root.position.y) < item.radius + other.radius) collide(item, other);
         }

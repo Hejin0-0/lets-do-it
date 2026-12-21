@@ -163,10 +163,10 @@ test('the lost duck crosses the flooded part of the slope and stays afloat', asy
   const duck = items.find(o => o.kind === 'duck');
   const view = new Vector3();
   const sounds = [];
-  const toys = toysInMotion(items, { play: sound => sounds.push(sound) }, view);
+  const toys = toysInMotion(items, { play: sound => sounds.push(sound) }, (x, z, strength) => view.set(x, z, strength));
   const { x, z } = duck.root.position;
   const visitor = { x, z: z - 1, y: -2.55 };
-  toys.push(duck, visitor, 1);
+  toys.push(duck, visitor);
   assert.deepEqual(sounds, ['duck']);
   assert.ok(view.distanceTo(new Vector3(x, z, 1)) < 0.01);
   for (let n = 0; n < 120; n++) {
@@ -180,7 +180,7 @@ test('swimming into a toy displaces it without triggering a hiss or a duck call'
   const { toysInMotion } = await import('../src/baths/motion.js');
   const actors = build();
   const sounds = [];
-  const toys = toysInMotion(actors, { play: kind => sounds.push(kind) }, new Vector3());
+  const toys = toysInMotion(actors, { play: kind => sounds.push(kind) }, () => {});
   for (const type of ['duck', 'ball']) {
     const toy = actors.find(o => o.kind === 'float' && o.id.includes(type));
     const start = toy.root.position.clone();
@@ -197,7 +197,7 @@ test('the deck ball rolls away from the refuse sacks instead of passing through 
   const ball = items.find(o => o.kind === 'ball');
   const bag = items.find(o => o.id === 'refuse-near');
   const bagShape = new Box3().setFromObject(bag.root, true);
-  const toys = toysInMotion(items, { play() {} }, new Vector3());
+  const toys = toysInMotion(items, { play() {} }, () => {});
   const player = { x: 8.83, z: -8.05 };
   ball.root.position.set(8.83, ball.radius, -8.74);
   knock(ball, player);
@@ -218,7 +218,7 @@ test('a visitor can hold, move and set down each toy or lantern in a different r
   const actors = build();
   const camera = new PerspectiveCamera(64, 1.6, 0.035, 130);
   const calls = [];
-  const hands = toysInMotion(actors, { play: kind => calls.push(kind) }, new Vector3());
+  const hands = toysInMotion(actors, { play: kind => calls.push(kind) }, () => {});
   for (const [i, id] of ['deck-ball', 'beach-ball-1', 'lost-duck', 'duck-1', 'shelter-lantern'].entries()) {
     const target = actors.find(o => o.id === id);
     const visitor = { x: i - 2, y: 0, z: -27.2, yaw: Math.PI, pitch: 0 };
@@ -250,7 +250,7 @@ test('a thrown beach ball can cross the coping of the Glass Baths and land once'
   const actors = build();
   const toy = actors.find(o => o.id === 'beach-ball-2');
   const calls = [];
-  const hands = toysInMotion(actors, { play: kind => calls.push(kind) }, new Vector3());
+  const hands = toysInMotion(actors, { play: kind => calls.push(kind) }, () => {});
   const visitor = { x: 0, y: 0, z: -71.96, yaw: 0, pitch: 0.04 };
   assert.ok(hands.take(toy));
   assert.ok(hands.release(visitor, true));
@@ -271,7 +271,7 @@ test('a glove supports the item in hand and leaves the frame after release', asy
   const camera = new PerspectiveCamera(64, 1.6, 0.035, 130);
   camera.position.set(0, 1.61, visitor.z);
   camera.updateMatrixWorld();
-  const hands = toysInMotion(actors, { play() {} }, new Vector3());
+  const hands = toysInMotion(actors, { play() {} }, () => {});
   for (const id of ['shelter-lantern', 'deck-ball', 'duck-1']) {
     const item = actors.find(o => o.id === id);
     assert.ok(hands.take(item));
