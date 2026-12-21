@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { defines, inputs, worldVertex } from './batch.js';
-import { bath, clerestory, hall, lido, main, playPool, spa, wetStart, slope, shallow, bottom } from './plan.js';
+import { bath, ceramic, clerestory, hall, lido, main, playPool, spa, wetStart, slope, shallow, bottom } from './plan.js';
 
 export const sunlight = new T.Vector3(-1, 0.324, -0.308).normalize();
 
@@ -59,8 +59,8 @@ void main(){
     vec2 coord=abs(normal.y)>.62?p.xz:abs(normal.x)>.62?p.zy:p.xy;
     float mineral=texture2D(dirt,coord*.38).g;
     if(p.z>-16.){
-      float size=kind==MAT_DECK?.256:kind==MAT_POOL?.151:.164;
-      vec3 enamel=texture2D(faience,(coord+vec2(.02,.012))/(12.*size)).rgb;
+      float size=kind==MAT_DECK?.256:kind==MAT_POOL?${ceramic.pitch}:.164;
+      vec3 enamel=texture2D(faience,(coord+vec2(${ceramic.x},${ceramic.y}))/(12.*size)).rgb;
       vec3 ceramic=kind==MAT_DECK?vec3(.75,.69,.56):mix(vec3(.74),enamel*3.48,.72);
       albedo*=ceramic*(.38+.694*mineral);
       wet=step(.5,moisture(coord,p.y));

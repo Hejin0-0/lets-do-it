@@ -1,6 +1,7 @@
+import { chippedLining } from './lining.js';
 import * as T from 'three';
 import { box, graffiti, group, piece, pipe, placard, rng, rod } from './kit.js';
-import { bath, basin, bedLevel, bottom, hall, ladderSides, main, risers, shallow, slope } from './plan.js';
+import { bath, basin, bedLevel, hall, ladderSides, main, risers, shallow } from './plan.js';
 
 const bone = 0xe5d5af, blue = 0x276766, oxide = 0x806042, steel = 0xa1a09c;
 const halfTurn = Math.PI, right = halfTurn / 2;
@@ -57,7 +58,7 @@ function poolEnds(parent, use, pool) {
   for (const z of [start, end]) {
     const deep = z === end;
     const wall = group(parent, 0, 0, z, deep ? 0 : halfTurn);
-    box(wall, 0, -1.51, -0.1, 2 * half, 3, 0.2, 0x9dc1ac, 'pool');
+    if (pool !== main) box(wall, 0, -1.51, -0.1, 2 * half, 3, 0.2, 0x9dc1ac, 'pool');
     if (z === start && pool === main) {
       for (const side of [-1, 1]) coping(group(wall, side * (half + risers.width / 2) / 2, 0, -0.13), half - risers.width / 2);
     } else coping(group(wall, 0, 0, -0.13), half * 2);
@@ -76,18 +77,12 @@ export function vessel(parent, use, room, pool) {
     deck(side * (half + edge) / 2, (room.end + room.start) / 2, edge - half, room.start - room.end);
     const cap = group(parent, side * (half + 0.13), 0, middle, -side * right);
     coping(cap, length + 0.66);
-    box(parent, side * (half + 0.1), -1.51, middle, 0.2, 3, length, 0x8dbdb0, 'pool');
+    if (pool !== main) box(parent, side * (half + 0.1), -1.51, middle, 0.2, 3, length, 0x8dbdb0, 'pool');
     if (ladderSides(pool).includes(side)) for (const z of pool.rails) links(parent, use, pool, side, z);
   }
   poolEnds(parent, use, pool);
   if (pool === main) {
-    const span = slope.high - slope.low;
-    const bed = (z, y, len) => piece(parent, new T.PlaneGeometry(2 * half, len), 0x9bb6a4, 'pool')
-      .translateY(y).translateZ(z);
-    bed((start + slope.high) / 2, shallow, start - slope.high).rotation.x = -right;
-    bed((slope.low + end) / 2, bottom, slope.low - end).rotation.x = -right;
-    bed((slope.high + slope.low) / 2, (shallow + bottom) / 2, Math.hypot(span, shallow - bottom))
-      .rotation.x = -right - Math.atan2(shallow - bottom, span);
+    chippedLining(parent);
     entryStair(parent, use);
   } else box(parent, 0, bedLevel - 0.1, middle, 2 * half, 0.2, length, 0x85b3ac, 'pool');
 }

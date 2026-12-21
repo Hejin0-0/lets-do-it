@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { group, panel, piece, pipe, rng, rod } from './kit.js';
-import { bottom, shallow } from './plan.js';
+import { basin, bottom, shallow, slope } from './plan.js';
 
 const fragments = [
   [
@@ -40,21 +40,41 @@ const fragments = [
   return new T.ExtrudeGeometry(shape, { depth: 1, bevelEnabled: false }).rotateX(-Math.PI / 2);
 });
 
+function settleChips(root, parent) {
+  const bed = parent.children.filter(({ material }) => material?.name === 'pool' || material?.name === 'mortar');
+  const ray = new T.Raycaster(new T.Vector3(), new T.Vector3(0, -1, 0), 0, .15);
+  root.updateMatrixWorld(true);
+  for (const chip of root.children) {
+    chip.getWorldPosition(ray.ray.origin);
+    ray.ray.origin.y += .1;
+    const [hit] = ray.intersectObjects(bed, false);
+    chip.position.copy(root.worldToLocal(hit.point));
+  }
+}
+
 function rubble(parent, use, id, random, x, y, z, spread, count) {
   const root = group(parent, x, y, z);
+  const onSlope = y < 0 && z > slope.low && z < slope.high;
+  if (onSlope) root.rotation.x = -Math.atan2(shallow - bottom, slope.high - slope.low);
   const colors = [0x967857, 0x483d2e, 0x9b957b, 0x614635, 0x28685e, 0x928471, 0xd1be94, 0x947e63];
+  const placed = [];
   for (let i = 0; i < count; i++) {
     const a = random() * 6.283;
     const r = i ? 0.12 + random() ** 2 * spread : 0;
     const w = i ? 0.008 + 0.088 * random() ** 2 : 0.092;
     const h = i ? 0.006 + w * random() * 0.55 : 0.039;
     const color = colors[Math.floor(random() * colors.length)];
+    const dx = Math.sin(a) * r, dz = Math.cos(a) * r;
+    const size = onSlope ? w * .68 : w;
+    if (placed.some(p => (dx-p.x)**2 + (dz-p.z)**2 < (size + p.size)**2)) continue;
+    placed.push({ x: dx, z: dz, size });
     const chip = piece(root, fragments[i % fragments.length], color, i % 4 ? 'stone' : 'enamel');
-    chip.scale.set(w, h, w * (0.31 + random() * 0.74));
-    chip.rotation.x = (random() - 0.5) * 0.23;
+    chip.scale.set(size, onSlope ? .006 + size*.213 : h, size * (0.31 + random() * 0.74));
+    chip.rotation.x = (random() - 0.5) * (onSlope ? 0.045 : 0.11);
     chip.rotation.y = random() * Math.PI;
-    chip.position.set(Math.sin(a) * r, 0.002, Math.cos(a) * r);
+    chip.position.set(dx, 0.001, dz);
   }
+  if (y < 0) settleChips(root, parent);
   use({ id, root, kind: 'scenery' });
 }
 
@@ -127,6 +147,13 @@ export function litter(parent, use) {
     [3.98, bottom, -9.57, 0.78, 29],
     [4.95, shallow, 6.38, 0.66, 43],
     [-2.83, shallow, 7.86, 0.97, 42],
+    [-.38, basin(-1.04), -1.04, .43, 38],
+    [1.74, basin(1.61), 1.61, .54, 28],
+    [-2.83, basin(-.63), -.63, .81, 34],
+    [-4.64, basin(.7), .7, .75, 48],
+    [4.49, basin(-2.32), -2.32, .58, 46],
+    [-1.09, basin(-3.88), -3.88, .8, 45],
+    [3.12, basin(-4.61), -4.61, .71, 29],
   ];
   piles.forEach((data, i) => rubble(parent, use, 'tile-fall-' + (i + 1), random, ...data));
   sack(parent, use, 'refuse-near', 8.83, -9.95, 1.17, 0.04);

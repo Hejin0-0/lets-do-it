@@ -1,4 +1,4 @@
-import { clinic, fountain, hall, passage, passageEnd } from './plan.js';
+import { ceramic, clinic, fountain, hall, passage, passageEnd } from './plan.js';
 import { inputs } from './batch.js';
 import { diffuse, glassProjection, moisture, sunshine } from './transport.js';
 
@@ -106,12 +106,27 @@ vec3 ceramics(vec2 uv,vec3 tint,float lip,out float glaze){
   glaze=smoothstep(.027,.24,enamel.g)*lip;
   return enamel*tint*vec3(2.72,1.91,2.84);
 }
+float fractured(vec2 uv,float grit){
+  vec2 id=floor(uv);
+  vec2 uv0=fract(uv);
+  vec2 side=step(.5,vec2(hash(id+3.41),hash(id-1.9)));
+  vec2 local=mix(uv0,1.-uv0,side);
+  float along=local.x-local.y;
+  float jag=.014*sin(along*36.)+.026*sin(along*14.)+.068*(grit-.47);
+  float line=local.x+local.y*(.49+.63*hash(id+.32))-.48*hash(id-6.)+jag;
+  vec2 pixel=fwidth(uv);
+  float aa=max(.009,max(pixel.x,pixel.y));
+  float chip=step(.815,hash(id+.73))*(1.-smoothstep(-aa,aa,line));
+  float hair=1.-smoothstep(.005,.016+aa,abs(line-.24));
+  float crack=step(.692,hash(id-.271))*hair*(1.-smoothstep(.008,.055,aa));
+  return max(chip,.88*crack);
+}
 vec3 tilework(vec2 coord,vec3 normal,vec3 albedo,float age,float damp,out float height,out float rough){
   bool deck=kind==MAT_DECK;
   bool pool=kind==MAT_POOL;
   bool ward=p.z< -15.1 && p.z> -33.9;
-  float size=ward?.145:deck?.256:pool?.151:.164;
-  vec2 uv=(coord+vec2(.02,.012))/size;
+  float size=ward?.145:deck?.256:pool?${ceramic.pitch}:.164;
+  vec2 uv=(coord+vec2(${ceramic.x},${ceramic.y}))/size;
   vec2 i=floor(uv);
   float rng=hash(i), lip=bevel(uv);
   float stain=texture2D(lime,coord/3.34).g;
@@ -145,10 +160,30 @@ vec3 tilework(vec2 coord,vec3 normal,vec3 albedo,float age,float damp,out float 
     float dirt=1.-smoothstep(-2.31,-1.61,p.y+runoff*.63+scar*.175-.28);
     albedo*=mix(vec3(1.),vec3(.148,.193,.109),sat(dirt+band*.54+.48*(1.-smoothstep(.21,.46,runoff))));
   }
-  float wear=sat(gone+(1.-lip)*.8+damage*.62);
+  float chip=fractured(uv,scar)*age;
+  float wear=sat(gone+(1.-lip)*.8+damage*.62+chip);
   albedo*=.74+.37*rng;
   albedo*=mix(1.,.072+1.64*damp,age);
   albedo=mix(albedo,vec3(.097,.079,.064)*(.51+damp),wear);
+  if(age>.8 && p.z> -15.){
+    float sediment=texture2D(dirt,coord*.153+vec2(.73,.27)).g;
+    float dust=texture2D(lime,coord*.638).g;
+    float grit=smoothstep(.475,.635,1.-(.54*sediment+.24*scar+.22*dust));
+    float runoff=1.-smoothstep(.22,.51,texture2D(dirt,coord*vec2(1.64,.106)).g);
+    float fleck=pow(1.-scar,5.);
+    if(pool && normal.y>.68){
+      float tide=1.-smoothstep(-2.31,-1.89,p.y+.27*(sediment-.49));
+      float layers=smoothstep(.64,.85,.38*grit+.46*dust+fleck+.18*tide);
+      albedo=mix(albedo,vec3(.074,.056,.029)*(.59+scar),sat(layers+.55*grit+.46*tide));
+    } else if(deck){
+      albedo*=1.-.52*grit;
+    } else {
+      float leak=runoff*sat(.46+grit*.67);
+      albedo*=mix(vec3(1.),vec3(.575,.318,.148),leak);
+      albedo+=vec3(.116,.128,.105)*smoothstep(.66,.82,dust*.56+fleck+runoff*.332);
+    }
+    albedo*=1.-.47*chip;
+  }
   float rim=1.-smoothstep(.0,.54,abs(p.y))*(1.-step(.65,normal.y));
   float wet=moisture(coord,p.y)*age;
   if(pool&&age>.5)wet=.51+.49*wet;
@@ -163,7 +198,7 @@ vec3 tilework(vec2 coord,vec3 normal,vec3 albedo,float age,float damp,out float 
     albedo*=mix(.19,1.,mix(1.,edge,age));
   } else if(!pool) albedo*=1.-.64*rim*age;
   if(ward&&deck) albedo+=vec3(.095,.104,.107)*lip*(1.-wear);
-  height=lip*.0025+age*(.0027*glaze+.002*scar)+.0012*rng-gone*.012;
+  height=lip*.0025+age*(.0027*glaze+.002*scar)+.0012*rng-gone*.012-chip*.0047;
   rough=mix(deck?.54:.281,.151,wet)*(.82+.26*glaze)+wear*.313;
   return albedo;
 }
@@ -208,6 +243,13 @@ vec3 materialColor(vec3 normal,out float height,out float rough,out float metal)
     height=age*(flake.g*.0034+pits*.00048);
     rough=.91;
     vec3 finish=mix(base*.9,base*(flake*.97+.16),age);
+    if(p.z> -15.45 && p.z<15.28){
+      float streaks=texture2D(dirt,coord*vec2(2.09,.068)+.06*erode).g;
+      float channels=texture2D(lime,coord*vec2(.486,.069)).r;
+      float rustStain=smoothstep(.51,.72,1.-.55*streaks-.45*channels);
+      float drip=smoothstep(.26,.67,.46*erode+.3*pits+.24*rustStain);
+      finish*=mix(vec3(1.),vec3(.723,.465,.283),rustStain*drip);
+    }
     finish*=mix(vec3(1.),patina*.48+.019,mold);
     if(p.z< -15.46 && p.z> -33.5){
       float grime=texture2D(dirt,coord*vec2(1.25,.114)).g;
@@ -240,6 +282,15 @@ vec3 materialColor(vec3 normal,out float height,out float rough,out float metal)
     height=.003*lip;
     rough=.27;
     return base*(.35+.56*lip)*(.63+.66*damp);
+  }
+  if(kind==MAT_MORTAR){
+    vec3 grit=texture2D(dirt,coord*4.6).rgb;
+    float grain=.59*grit.g+.41*pits;
+    float comb=abs(fract((coord.x+.013*coord.y+.001*erode)*71.)-.5);
+    float tooth=smoothstep(.11,.38,comb)*(1.-smoothstep(.004,.013,length(fwidth(coord))));
+    rough=.94;
+    height=.0025*grain+.0013*tooth;
+    return base*(.23+grain*1.03)*(.66+tooth*.42);
   }
   if(kind==MAT_STONE){
     rough=.82;

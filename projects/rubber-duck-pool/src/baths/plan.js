@@ -5,6 +5,7 @@ export const spa = { half: 9, end: -91, start: -69, height: 8.8 };
 export const rooms = [hall, clinic, lido, spa];
 export const passage = 1.4;
 export const reception = 0.84;
+export const ceramic = { pitch: 0.151, x: 0.02, y: 0.012 };
 export const main = { half: 6, end: -11, start: 11, rails: [-6.6, 7.3], level: -2.26 };
 export const playPool = { half: 6.5, end: -58, start: -38, rails: [-42, -54], level: -0.12 };
 export const bath = { half: 4, end: -86, start: -73, rails: [-75, -84], level: -0.12 };
