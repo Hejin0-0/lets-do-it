@@ -1,5 +1,6 @@
+import { kickboard, noodle } from './lido-foam.js';
 import * as T from 'three';
-import { box, group, orb, piece, pipe, rod } from './kit.js';
+import { group, orb, patch, piece, pipe, rod } from './kit.js';
 import { main, playPool } from './plan.js';
 import { flume } from './slide.js';
 
@@ -35,22 +36,56 @@ function ball(root, radius, pattern, faded = false) {
   rod(cover, [0, radius, 0], [0, radius + 0.01, 0], radius * 0.056, 0xdbd6c4, 'rubber');
 }
 
-function ring(root, color, trim) {
-  const tube = piece(root, new T.TorusGeometry(0.493, 0.166, 16, 56), color, 'rubber');
+function vinyl(a, b, r) {
+  const d = 0.493 + Math.cos(b) * r;
+  return [Math.cos(a) * d, 0.074 + Math.sin(b) * r, Math.sin(a) * d];
+}
+
+function sugar(root, icing) {
+  patch(root, 122, 16, icing, (u,v) => {
+    const angle = Math.PI * 2 * u;
+    const drip = .29 * Math.sin(22 * angle) + .13 * Math.sin(31 * angle + .32);
+    return vinyl(angle, .3 + drip + v * (2.57 - drip), .169);
+  }, 'rubber');
+  for (let i = 0; i < 82; i++) {
+    const a = 2.4 * i, b = 1.59 + .89 * Math.sin(i * 4.16);
+    const center = vinyl(a, b, .172);
+    const color = [cream, red, amber, pink, mint][i % 5];
+    if (i % 4) {
+      const point = vinyl(a + .067 * Math.cos(i), b + .216 * Math.sin(i), .172);
+      rod(root, center, point, .009, color, 'rubber', 6);
+    } else orb(root, ...center, .016, .011, .016, color, 'rubber');
+  }
+}
+
+function ring(root, color, trim, pattern = 1) {
+  const tube = piece(root, new T.TorusGeometry(0.493, 0.166, 24, 72), pattern ? color : 0xbe7e3f, 'rubber');
   tube.position.y = 0.074;
   tube.rotation.x = quarter;
-  const seam = piece(root, new T.TorusGeometry(0.661, 0.008, 6, 54), trim, 'rubber');
-  seam.position.y = 0.072;
-  seam.rotation.x = quarter;
-  for (let i = 0; i < 12; i++) {
-    const stripe = piece(root, new T.TorusGeometry(0.493, 0.168, 14, 4, i % 3 ? 0.064 : 0.236), trim, 'rubber');
-    stripe.position.y = 0.074;
-    stripe.rotation.set(quarter, 0, i * Math.PI / 6);
+  for (const r of [0.661, 0.326]) {
+    const seam = piece(root, new T.TorusGeometry(r, 0.006, 6, 72), trim, 'rubber');
+    seam.position.y = 0.072;
+    seam.rotation.x = quarter;
+  }
+  if (pattern === 0) sugar(root, color);
+  else {
+    const pieces = pattern === 2 ? 8 : 12;
+    for (let i = 0; i < pieces; i++) {
+      const width = pattern === 2 ? 0.37 : i % 3 ? 0.046 : 0.282;
+      const stripe = piece(root, new T.TorusGeometry(0.493, 0.168, 24, 6, width), trim, 'rubber');
+      stripe.position.y = 0.074;
+      stripe.rotation.set(quarter, 0, i * Math.PI * 2 / pieces - width / 2);
+    }
   }
   for (const side of [-1, 1]) {
     const x = side * 0.497;
+    for (const z of [-0.116, .116]) {
+      orb(root, x, .234, z, .049, .012, .05, trim, 'rubber');
+    }
     pipe(root, [[x, 0.213, -0.13], [x, 0.307, -0.08], [x, 0.307, 0.08], [x, 0.213, 0.13]], 0.019, trim, 'rubber', 10);
   }
+  rod(root, [.049,.234,.493], [.049,.256,.493], .026, cream, 'rubber');
+  rod(root, [.049,.255,.493], [.049,.261,.493], .017, trim, 'rubber');
 }
 
 function flamingo(root) {
@@ -145,7 +180,7 @@ export function play(parent, use) {
   }
   const rings = [[-1.04,-40.22,blue], [-4.43,-43.61,red], [4.31,-43.97,mint], [-1.8,-47.3,pink],
     [2.34,-48.03,amber], [-4.56,-55.55,navy], [0.86,-54.32,red]];
-  for (const [i, [x, z, color]] of rings.entries()) ring(add('swim-ring-' + (i + 1), x, z, 0.672, i), color, cream);
+  for (const [i, [x, z, color]] of rings.entries()) ring(add('swim-ring-' + (i + 1), x, z, 0.672, i), color, cream, i % 3);
   orca(add('orca', -1.13, -44.84, 1.112, 1.21));
   flamingo(add('flamingo', 1.77, -45.96, 0.918, -0.98));
   for (const [i, [x, z]] of [[-3.37,-41.53], [1.06,-42.5], [-4.7,-48], [0.55,-49.3], [-0.8,-53.92], [3.3,-56.68]].entries()) {
@@ -153,9 +188,12 @@ export function play(parent, use) {
   }
   for (const [i, [x, z]] of [[3.11,-39.56],[-5.23,-46.62],[1.29,-56.61]].entries()) {
     const root = add('kickboard-' + (i + 1), x, z, 0.446, 1.62 + i);
-    box(root, 0, 0.035, 0, 0.367, 0.085, 0.554, amber, 'rubber');
-    orb(root, 0, 0.034, -0.269, 0.185, 0.042, 0.121, amber, 'rubber');
-    for (const s of [-1, 1]) box(root, s * 0.133, 0.079, 0, 0.029, 0.005, 0.528, navy, 'rubber');
+    kickboard(root, [amber, red, mint][i], i ? cream : navy);
+  }
+  const foam = [[-5.13, -41.68, red, 0.49, 0.79], [-2.95, -39.46, amber, -0.41, -0.47],
+    [-2.39, -55, mint, 0.39, 1.8], [2.88, -41.68, red, 0.52, -1.1]];
+  for (const [i, [x, z, color, bend, yaw]] of foam.entries()) {
+    noodle(add('noodle-' + (i + 1), x, z, 0.862, yaw), color, bend);
   }
   flume(parent, use);
 }

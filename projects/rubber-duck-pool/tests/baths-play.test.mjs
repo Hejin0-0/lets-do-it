@@ -293,3 +293,37 @@ test('a glove supports the item in hand and leaves the frame after release', asy
     assert.ok(!reaches(), id + ' left the hand in view');
   }
 });
+
+test('water shows through the grips of the three molded kickboards', () => {
+  const boards = build().filter(item => item.id.startsWith('kickboard-'));
+  assert.equal(boards.length, 3);
+  for (const { root } of boards) {
+    root.updateMatrixWorld(true);
+    function through(x, z) {
+      const eye = root.localToWorld(new Vector3(x, 0.3, z));
+      return new Raycaster(eye, new Vector3(0,-1,0), 0, 0.5).intersectObject(root).length === 0;
+    }
+    assert.ok(!through(0, 0), 'missing foam body');
+    for (const side of [-1, 1]) {
+      assert.ok(through(side * 0.085, -0.18), 'solid grip');
+      assert.ok(!through(side * 0.085, -0.29), 'missing grip rim');
+    }
+  }
+});
+
+test('floating noodles can be pushed individually and stay inside their water footprint', async () => {
+  const { drift, knock } = await import('../src/baths/motion.js');
+  const toys = build().filter(item => item.kind === 'float');
+  const noodles = toys.filter(item => item.id.startsWith('noodle-'));
+  assert.ok(noodles.length >= 3, 'missing curved pool noodles');
+  for (const item of noodles) {
+    const before = item.root.position.clone();
+    const extents = new Box3().setFromObject(item.root).getSize(new Vector3());
+    assert.ok(Math.hypot(extents.x, extents.z) > 1.25);
+    assert.ok(extents.y < 0.24);
+    knock(item, new Vector3(0, 0, -48));
+    for (let tick = 0; tick < 20; tick++) drift(toys, 1/60);
+    assert.ok(before.distanceTo(item.root.position) > 0.16);
+    assert.ok(Math.abs(item.root.position.x) + item.radius <= playPool.half);
+  }
+});
