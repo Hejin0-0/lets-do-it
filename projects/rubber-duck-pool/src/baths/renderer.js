@@ -111,6 +111,7 @@ export async function renderer(canvas, groups, items) {
     vapor: { value: vapor.texture }, sceneDepth: { value: picture.depthTexture }, dirt: uniforms.dirt, rose: uniforms.rose,
     eye: { value: new T.Vector3() }, time: uniforms.time, ripples: { value: surface.texture },
     pool: { value: new T.Vector4() }, reading: uniforms.reading, frame: { value: new T.Vector2() },
+    clipFromWorld: { value: new T.Matrix4() },
     worldFromClip: { value: new T.Matrix4() }, mirrorVP: { value: new T.Matrix4() },
   };
   const mist = quad(atmosphere, post), finish = quad(lens, post);
@@ -165,6 +166,7 @@ export async function renderer(canvas, groups, items) {
     updateSurface(zone.pool, dt);
     post.eye.value.copy(camera.position);
     post.worldFromClip.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
+    post.clipFromWorld.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     camera.getWorldDirection(uniforms.look.value);
     uniforms.time.value = time;
     uniforms.target.value = focus ? 0 : target;

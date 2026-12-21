@@ -41,9 +41,9 @@ void main(){
 
 export const lens = sunshine + `
 varying vec2 vUv;
-uniform sampler2D picture, reflection, deckMirror, sceneDepth, vapor, dirt, rose;
+uniform sampler2D picture, reflection, deckMirror, sceneDepth, vapor, dirt;
 ${moisture}
-uniform mat4 worldFromClip, mirrorVP, deckVP;
+uniform mat4 worldFromClip, clipFromWorld, mirrorVP, deckVP;
 uniform vec3 eye;
 uniform vec4 pool;
 uniform sampler2D ripples;
@@ -113,25 +113,19 @@ vec3 mirrorWater(vec3 hit,vec3 ray,vec3 n,float level){
   vec2 coordinate=mix(base,projection,inside);
   return textureLod(reflection,coordinate,level).rgb;
 }
-vec3 tesserae(vec3 hit,vec3 ray,vec3 n,vec3 under){
-  vec3 transmitted=refract(ray,n,.7502);
-  float travel=(${bedLevel}-hit.y)/transmitted.y;
-  vec2 pos=hit.xz+travel*transmitted.xz;
-  vec2 location=vec2(pos.x,pos.y-.5*(pool.y+pool.z));
-  float inset=min(pool.x-abs(location.x),.5*(pool.z-pool.y)-abs(location.y));
-  float visibility=smoothstep(.15,.62,inset);
-  vec2 piece=pos*32.;
-  vec2 edge=abs(fract(piece)-.5);
-  float grout=1.-smoothstep(.393,.49,max(edge.x,edge.y));
-  vec2 cell=(floor(piece)+.5)/32.;
-  vec2 uv=vec2(cell.x/(2.*pool.x), (cell.y-pool.y)/(pool.z-pool.y));
-  float filtering=clamp(log2(max(2.,length(fwidth(uv))*1024.)),1.,5.);
-  vec3 mosaic=textureLod(rose,uv+vec2(.5,0.),filtering).rgb;
-  float focus=poolLight(vec3(cell.x,${bedLevel},cell.y),.035);
-  float intensity=.32+.37*focus+.52*noise(floor(piece));
-  vec3 ceramic=pow(mosaic,vec3(1.27))*vec3(.435,.574,.452);
-  vec3 extinction=exp(-travel*vec3(.35,.22,.24));
-  return mix(under,vec3(.003,.018,.019)+ceramic*intensity*extinction*(.73+.27*grout),visibility);
+vec3 throughGlassBath(vec3 hit,vec3 ray,vec3 n,vec3 transmitted,float pixel,float depth){
+  vec3 refracted=refract(ray,n,.7502);
+  float travel=(${bedLevel}-hit.y)/refracted.y;
+  vec3 bed=hit+refracted*travel;
+  vec4 clip=clipFromWorld*vec4(bed,1.);
+  vec2 uv=.5+.5*clip.xy/clip.w;
+  vec2 edge=min(uv,1.-uv);
+  float visible=smoothstep(0.,.055,min(edge.x,edge.y));
+  float clearance=abs(world(uv).y-(${bedLevel}));
+  visible*=(1.-smoothstep(.03,.15,clearance))*smoothstep(.0,.18,depth-travel+.18);
+  vec3 tile=mix(transmitted,textureLod(picture,uv,0.).rgb,visible);
+  vec3 tint=exp(-min(depth,travel)*vec3(.51,.31,.32));
+  return mix(vec3(.005,.042,.035),tile*poolLight(bed,pixel),tint);
 }
 vec3 water(vec2 uv,vec3 p,vec3 ray,vec3 scene){
   float dist=(pool.w-eye.y)/min(ray.y,-.0001);
@@ -152,18 +146,21 @@ vec3 water(vec2 uv,vec3 p,vec3 ray,vec3 scene){
   vec2 bend=slope*min(.145,depth*.087);
   float covered=step(pool.w,world(uv+bend).y);
   vec3 transmitted=mix(scene,textureLod(picture,uv+bend,0.).rgb,1.-covered);
-  vec3 medium=hall?vec3(.006,.009,.007):spa?vec3(.006,.035,.024):vec3(.004,.116,.156);
-  vec3 extinction=exp(-depth*(hall?vec3(5.2,4.31,3.3):spa?vec3(1.52,.93,.96):vec3(1.07,.43,.297)));
-  vec3 under=mix(medium,transmitted,extinction);
-  if(hall)under*=.645;
-  else if(spa) under=tesserae(hit,ray,n,mix(medium,under,.4));
-  else under*=vec3(.57,1.19,1.401)*poolLight(p,pixel);
+  vec3 under;
+  if(spa){
+    under=throughGlassBath(hit,ray,n,transmitted,pixel,depth);
+  }else{
+    vec3 medium=hall?vec3(.006,.009,.007):vec3(.004,.116,.156);
+    vec3 extinction=exp(-depth*(hall?vec3(5.2,4.31,3.3):vec3(1.07,.43,.297)));
+    under=mix(medium,transmitted,extinction);
+    if(hall)under*=.645;
+    else under*=vec3(.57,1.19,1.401)*poolLight(p,pixel);
+  }
   float nv=sat(dot(n,-ray));
   float f=.024+.973*pow(1.-nv,4.76);
   float level=.19+smoothstep(5.,19.,dist)*.64;
   vec3 reflected=mirrorWater(hit,ray,n,level);
-  if(spa) f=.34+.64*pow(1.-nv,2.28);
-  else if(!hall) f=.128+.847*pow(1.-nv,2.46);
+  if(!spa && !hall) f=.128+.847*pow(1.-nv,2.46);
   float wet=smoothstep(.009,.095,toWall);
   vec3 surface=mix(under,reflected,f*wet);
   if(!spa){

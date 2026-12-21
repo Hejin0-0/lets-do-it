@@ -202,6 +202,17 @@ vec3 tilework(vec2 coord,vec3 normal,vec3 albedo,float age,float damp,out float 
   rough=mix(deck?.54:.281,.151,wet)*(.82+.26*glaze)+wear*.313;
   return albedo;
 }
+vec3 mosaic(out float height,out float rough){
+  vec2 grid=p.xz*32.;
+  vec2 edge=abs(fract(grid)-.5);
+  float grout=1.-smoothstep(.41,.50,max(edge.x,edge.y));
+  vec2 cell=(floor(grid)+.5)/32.;
+  float mip=clamp(log2(max(2.,length(fwidth(p.xz))*192.)),1.,5.);
+  float grain=hash(floor(grid));
+  rough=.4+.19*grain;
+  height=.0014*grout+.00036*grain;
+  return mosaicColor(cell,mip)*(.73+.44*grain)*(.68+.32*grout);
+}
 vec3 materialColor(vec3 normal,out float height,out float rough,out float metal){
   vec2 coord=plane(p,normal);
   vec3 albedo=base;
@@ -214,6 +225,7 @@ vec3 materialColor(vec3 normal,out float height,out float rough,out float metal)
   height=.00065*patina.g;
   rough=.58;
   metal=0.;
+  if(kind==MAT_POOL && mosaicFloor(p,normal)) return mosaic(height,rough);
   if(kind==MAT_DECK||kind==MAT_TILE||kind==MAT_POOL) return tilework(coord,normal,base,age,damp,height,rough);
   if(kind==MAT_PRINT){
     vec4 sign=texture2D(paper,st);

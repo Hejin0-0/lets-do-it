@@ -1,11 +1,26 @@
 import * as T from 'three';
 import { defines, inputs, worldVertex } from './batch.js';
-import { bath, ceramic, clerestory, hall, lido, main, playPool, spa, wetStart, slope, shallow, bottom } from './plan.js';
+import { bath, bedLevel, ceramic, clerestory, hall, lido, main, playPool, spa, wetStart, slope, shallow, bottom } from './plan.js';
 
 export const sunlight = new T.Vector3(-1, 0.341, 0.327).normalize();
 
 const skylight = new T.Vector3(0.326, 1, 0.178).normalize();
+const panelSize = (bath.start - bath.end) / 2;
+
 export const glassProjection = `
+bool mosaicFloor(vec3 at,vec3 normal){
+  return at.z<${spa.start}. && normal.y>.9 && abs(at.y-(${bedLevel}))<.01;
+}
+vec3 mosaicColor(vec2 at,float mip){
+  vec2 uv=vec2(.5+at.x/${panelSize},(at.y-(${bath.end}.))/${panelSize});
+  float edge=abs(uv.x-.5);
+  if(edge>.5){
+    float fillet=step(.008,abs(fract((edge-.5)*9.)-.5));
+    return mix(vec3(.68,.44,.105),vec3(.037,.176,.15),fillet);
+  }
+  vec3 enamel=textureLod(rose,vec2(uv.x,fract(uv.y)),mip).rgb;
+  return pow(enamel,vec3(1.14))*vec3(.53,.65,.52);
+}
 vec2 roofUV(vec3 p,vec3 ray){
   vec2 location=p.xz+ray.xz*(${spa.height}-p.y)/max(.003,ray.y);
   return (location+vec2(.0,${-(spa.start + spa.end) / 2}.))/vec2(${clerestory.width},${spa.start - spa.end}.)+.5;
@@ -66,7 +81,10 @@ void main(){
       wet=step(.5,moisture(coord,p.y));
     }
   }
-  if(p.z< -68.) albedo*=glazing(roofUV(p,sun));
+  if(p.z< -68.){
+    if(kind==MAT_POOL && mosaicFloor(p,normal)) albedo=mosaicColor(p.xz,2.15);
+    albedo*=glazing(roofUV(p,sun));
+  }
   // The high bit selects the wet BRDF. Keep all codes representable even on RGBA8 targets.
   vec3 d = normal / dot(abs(normal),vec3(1.));
   vec2 oct = d.z < 0. ? (1.-abs(d.yx))*mix(vec2(-1.),vec2(1.),step(0.,d.xy)) : d.xy;
@@ -342,7 +360,7 @@ export function daylight(renderer, solid, uniforms, type) {
     const center = (room.start + room.end) * 0.5;
     u.center.value = center;
     u.shell.value.set(room.half, room.height, (room.start - room.end) / 2);
-    u.well.value.set(pool.half, pool === main ? -bottom : 1.37, (pool.start - pool.end) / 2);
+    u.well.value.set(pool.half, pool === main ? -bottom : -bedLevel, (pool.start - pool.end) / 2);
     u.sun.value = sun;
     light.top = extent;
     light.bottom = -light.top;
