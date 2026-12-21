@@ -40,6 +40,8 @@ const RACE_TIMEOUT = 600;
 // of the sea from the chair: the sight check finds the open water at the cone's right-hand edge.
 export const COLLECTIBLE_DELAY = Object.freeze([15, 45]), COLLECTIBLE_DISTANCE = Object.freeze([10, 12]), COLLECTIBLE_SHORE_MARGIN = .5;
 export const COLLECTIBLE_VIEW_CONE = .32;
+// The very first find (an empty book) is not left to chance: it comes adrift this long after the first sit.
+export const COLLECTIBLE_FIRST_DELAY = 5;
 // The largest item out at sea (a diorama at the sea scale, props.js): HALF, its half-width, which the sight line keeps
 // clear of an occluder as seen at the occluder's distance; TALL, how far over the sea's mean level it reaches on a crest,
 // for a sight line under a crown.
@@ -85,7 +87,8 @@ function createCollectibles(visit, now, initiallyCollected, occluders = []) {
       const missing = items.filter(item => item.state === 'hidden' && item.shelf === shelf);
       if (!missing.length) return;
       selected = missing[Math.floor(random() * missing.length)];
-      selected.t = now() + COLLECTIBLE_DELAY[0] + random() * (COLLECTIBLE_DELAY[1] - COLLECTIBLE_DELAY[0]);
+      const first = items.every(item => item.state !== 'collected'), r = random();   // drawn either way: the spot after it stays the same
+      selected.t = now() + (first ? COLLECTIBLE_FIRST_DELAY : COLLECTIBLE_DELAY[0] + r * (COLLECTIBLE_DELAY[1] - COLLECTIBLE_DELAY[0]));
       spawn = collectibleSpot(random, occluders);
     },
     setCollected(ids) { for (const item of items) if (ids.includes(item.id)) { item.state='collected'; item.at=null; } },
