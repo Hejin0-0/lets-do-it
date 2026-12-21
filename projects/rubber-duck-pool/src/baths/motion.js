@@ -68,11 +68,15 @@ function baseHeight(item) {
   return item.radius - item.rise;
 }
 
+function floatLevel(item, pool) {
+  return pool.level + (item.kind === 'ball' ? item.radius * 0.42 : 0);
+}
+
 function land(item, dt) {
   const { root: { position: p }, velocity: v } = item;
   const floor = floorAt(p);
   const pool = poolAt(p.z);
-  const waterline = pool && floor < pool.level ? pool.level + (item.kind === 'ball' ? item.radius * 0.42 : 0) : -Infinity;
+  const waterline = pool && floor < pool.level ? floatLevel(item, pool) : -Infinity;
   const wasFloating = item.floating;
   item.floating = v.y <= 0 && p.y <= waterline;
   if (item.floating) {
@@ -89,6 +93,13 @@ function land(item, dt) {
   return item.floating && !wasFloating;
 }
 
+function spinToy({ root, velocity, radius, kind }, dt) {
+  const { x, z } = velocity;
+  const speed = Math.hypot(x, z);
+  if (kind === 'ball' && speed > 0.003) root.rotateOnWorldAxis(spin.set(z, 0, -x).normalize(), speed * dt / radius);
+  else root.rotation.y += speed * dt;
+}
+
 export function roll(ball, dt, obstacles = []) {
   const { root, velocity: v, radius } = ball;
   const p = root.position;
@@ -102,9 +113,7 @@ export function roll(ball, dt, obstacles = []) {
   v.y -= 9.81 * dt;
   if (inside && p.y < baseHeight(ball)) contain(ball, inside, 0.72);
   const splash = land(ball, dt);
-  const speed = Math.hypot(v.x, v.z);
-  if (ball.kind === 'ball' && speed > 0.003) root.rotateOnWorldAxis(spin.set(v.z, 0, -v.x).normalize(), speed * dt / radius);
-  else root.rotation.y += speed * dt;
+  spinToy(ball, dt);
   return splash;
 }
 
@@ -122,8 +131,24 @@ function carry(item, camera, time) {
   item.root.rotation.set(0, camera.rotation.y - (lantern ? 0 : 0.84), 0.036 * Math.sin(time * 2.8), 'YXZ');
 }
 
+function releaseAt(item, player, { x, z, deck, angle }, throwing) {
+  const { root, velocity } = item;
+  root.rotation.set(0, angle - 0.7, 0);
+  if (item.grip === 'lantern') {
+    root.position.set(x, deck, z);
+    if (deck < poolAt(z)?.level) item.open = false;
+    return;
+  }
+  root.position.set(x, player.y + 1.13 - item.rise, z);
+  item.floating = false;
+  const power = throwing ? 5.08 : 0;
+  const pitch = clamp(player.pitch, -1.1, 1.1);
+  const speed = power * Math.cos(pitch);
+  velocity.set(-Math.sin(angle) * speed, throwing ? 1.19 + power * Math.sin(pitch) : -0.16, -Math.cos(angle) * speed);
+}
+
 function putDown(item, player, toys, solids, throwing) {
-  const { root, radius, velocity } = item;
+  const { radius } = item;
   const lamp = item.grip === 'lantern';
   for (const offset of [0, 0.49, -0.49, 0.96, -0.96, 1.58, -1.58, Math.PI]) {
     const angle = player.yaw + offset;
@@ -133,17 +158,7 @@ function putDown(item, player, toys, solids, throwing) {
     if (!freeSpace(x, z, radius, solids) || !freeSpace((x + player.x) / 2, (z + player.z) / 2, 0.1, solids)) continue;
     if (lamp && Math.abs(player.y - deck) > 0.2) continue;
     if (toys.some(o => o !== item && Math.hypot(o.root.position.x - x, o.root.position.z - z) < radius + o.radius)) continue;
-    root.rotation.set(0, angle - 0.7, 0);
-    root.position.set(x, lamp ? deck : player.y + 1.13 - item.rise, z);
-    if (lamp) {
-      if (deck < poolAt(z)?.level) item.open = false;
-    } else {
-      item.floating = false;
-      const power = throwing ? 5.08 : 0;
-      const pitch = clamp(player.pitch, -1.1, 1.1);
-      const speed = power * Math.cos(pitch);
-      velocity.set(-Math.sin(angle) * speed, throwing ? 1.19 + power * Math.sin(pitch) : -0.16, -Math.cos(angle) * speed);
-    }
+    releaseAt(item, player, { x, z, deck, angle }, throwing);
     return true;
   }
   return false;
@@ -155,7 +170,7 @@ function floatGroup(group, pool, player, dt, time) {
     const { root, velocity } = item;
     const p = root.position;
     const t = time * 1.68 + i * 1.61 + p.x * 1.2;
-    p.y = pool.level + (item.kind === 'ball' ? item.radius * 0.42 : 0) + Math.sin(t) * 0.018;
+    p.y = floatLevel(item, pool) + Math.sin(t) * 0.018;
     root.rotation.z = Math.sin(t * 0.97) * 0.041 - velocity.x * 0.056;
     root.rotation.x = Math.cos(t * 0.84) * 0.046 + velocity.z * 0.056;
     root.rotation.y += dt * (velocity.x * 0.26 + velocity.z * 0.32);
@@ -197,6 +212,13 @@ export function toysInMotion(items, audio, disturb) {
     knock(item, player);
     if (item.floating) ripple(item, item.grip === 'duck' ? 'duck' : 'splash');
   }
+  function rollLoose(item, loose, dt, solids) {
+    if (roll(item, dt, solids)) ripple(item, 'splash');
+    for (const other of loose) {
+      if (Math.abs(other.root.position.y - item.root.position.y) < item.radius + other.radius) collide(item, other);
+    }
+    loose.push(item);
+  }
   function update(dt, time, player, camera, solids = footprints(items)) {
     if (held && camera) carry(held, camera, time);
     const groups = new Map();
@@ -207,13 +229,7 @@ export function toysInMotion(items, audio, disturb) {
         const pool = poolAt(item.root.position.z);
         if (!groups.has(pool)) groups.set(pool, []);
         groups.get(pool).push(item);
-      } else {
-        if (roll(item, dt, solids)) ripple(item, 'splash');
-        for (const other of loose) {
-          if (Math.abs(other.root.position.y - item.root.position.y) < item.radius + other.radius) collide(item, other);
-        }
-        loose.push(item);
-      }
+      } else rollLoose(item, loose, dt, solids);
     }
     for (const [pool, group] of groups) floatGroup(group, pool, player, dt, time);
   }
