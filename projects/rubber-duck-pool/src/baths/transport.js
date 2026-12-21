@@ -222,23 +222,42 @@ vec3 returnFromWall(vec3 origin,vec3 ray){
   at.z+=center;
   return material*indirect(at,n);
 }
-float wetPath(vec3 r,vec3 axis,vec3 dir){
-  if(dir.y<.075 || dot(dir,axis)<.0)return 0.;
-  float level=0.;
+bool overBasin(vec3 p){
+  return all(lessThan(abs(p.xz),well.xz));
+}
+float deposit(vec3 p,float damp,float facing){
+  float f=.041+.959*pow(1.-facing,5.);
+  return f*damp*visibleSun(p+vec3(0.,.036,0.));
+}
+float horizontal(vec3 r,vec3 axis,vec3 incident){
+  vec3 dir=reflect(incident,vec3(0.,1.,0.));
+  // dir travels from the glossy surface to the receiver, whose normal points back towards the source.
+  float receive=dot(axis,-dir);
+  if(dir.y<.075 || receive<=0.)return 0.;
   vec3 at=r-dir*(r.y/dir.y);
-  if(r.y<0.||all(lessThan(abs(at.xz),well.xz))){
-    float grade=${(shallow-bottom)/(slope.high-slope.low)};
-    float t=(r.y-(${shallow})-grade*(r.z-${slope.high}.))/(dir.y-grade*dir.z);
-    level=clamp(r.y-t*dir.y,${main.level},${shallow});
-    at=r-dir*((r.y-level)/dir.y);
-    if(abs(at.x)>well.x || abs(at.z)>well.z)return 0.;
+  if(r.y>0. && !overBasin(at)){
+    if(any(greaterThan(abs(at.xz),shell.xz)))return 0.;
+    return receive*deposit(at,moisture(at.xz,0.),sun.y);
   }
-  if(r.y<=level || abs(at.x)>shell.x || abs(at.z)>shell.z) return 0.;
-  float damp=moisture(at.xz,level);
-  if(level<0.)damp=mix(1.,.51+.49*damp,smoothstep(${wetStart},${slope.high}.,at.z));
-  if(damp<.02) return 0.;
-  float f=.041+.959*pow(1.-sun.y,5.);
-  return f*damp*visibleSun(at+vec3(0.,.036,0.))*dot(dir,axis);
+  at=r-dir*((r.y-(${shallow}))/dir.y);
+  if(r.y>${shallow} && at.z>=${slope.high}. && overBasin(at))
+    return receive*deposit(at,.51+.49*moisture(at.xz,at.y),sun.y);
+  at=r-dir*((r.y-(${main.level}))/dir.y);
+  if(r.y>${main.level} && at.z<=${wetStart} && overBasin(at))
+    return receive*deposit(at,1.,sun.y);
+  return 0.;
+}
+float incline(vec3 r,vec3 axis,vec3 incident){
+  const float grade=${(shallow-bottom)/(slope.high-slope.low)};
+  vec3 normal=normalize(vec3(0.,1.,-grade));
+  vec3 dir=reflect(incident,normal);
+  float receive=dot(axis,-dir);
+  if(dir.y<.075 || receive<=0.)return 0.;
+  if(r.y>0. && !overBasin(r-dir*(r.y/dir.y)))return 0.;
+  float t=(r.y-(${shallow})-grade*(r.z-${slope.high}.))/(dir.y-grade*dir.z);
+  vec3 at=r-dir*t;
+  if(t<=0. || abs(at.x)>=well.x || at.z<=${wetStart} || at.z>=${slope.high}.)return 0.;
+  return receive*deposit(at,.51+.49*moisture(at.xz,at.y),dot(normal,sun));
 }
 void main(){
   vec3 r,axis;
@@ -249,16 +268,16 @@ void main(){
   vec3 tangent=abs(axis.y)<.5?vec3(0.,1.,0.):vec3(1.,0.,0.);
   vec3 second=vec3(0.);
   float gloss=0.;
-  vec3 reflected=reflect(-sun,vec3(0.,1.,0.));
-  vec3 side=normalize(cross(reflected,vec3(0.,1.,0.)));
+  vec3 incident=-sun;
+  vec3 side=normalize(cross(incident,vec3(0.,1.,0.)));
   for(int i=0;i<48;i++){
     float s=(float(i)+.5)/48.;
     vec2 disk=sqrt(s)*vec2(cos(float(i)*2.39996+.85),sin(float(i)*2.39996+.85));
     vec3 ray=tangent*disk.x+cross(axis,tangent)*disk.y+axis*sqrt(1.-s);
     second+=returnFromWall(origin,ray);
     if(center==0.){
-      vec3 spec=normalize(reflected+.285*(disk.x*side+disk.y*cross(reflected,side)));
-      gloss+=wetPath(origin,axis,spec);
+      vec3 spec=normalize(incident+.285*(disk.x*side+disk.y*cross(incident,side)));
+      gloss+=horizontal(origin,axis,spec)+incline(origin,axis,spec);
     }
   }
   vec3 first=texelFetch(probes,ivec2(gl_FragCoord.xy),0).rgb;
