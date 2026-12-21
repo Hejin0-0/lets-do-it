@@ -55,6 +55,9 @@ function campLocker(parent, use) {
     box(door, 0.39, y, 0.02, 0.34, 0.012, 0.01, 0x424a41, 'iron');
   }
   box(door, 0.67, 0.85, 0.039, 0.025, 0.14, 0.025, IRON, 'iron');
+  box(door, 0.42, 1.13, 0.021, 0.29, 0.102, 0.008, IRON, 'iron');
+  print(door, 0.42, 1.13, 0.027, 0.25, 0.074, 'LOCKER 14', 0xb5aa90, 0x343b35);
+  for (const x of [0.285, 0.555]) box(door, x, 1.13, 0.027, 0.01, 0.01, 0.006, 0xa3977d, 'metal');
   for (const [x, y] of [[0.08, 0.25], [0.61, 0.35], [0.17, 1.56], [0.7, 1.13]]) {
     box(door, x, y, 0.019, 0.07, 0.025, 0.005, RUST, 'iron');
   }
@@ -66,12 +69,50 @@ function campBedding(parent, use) {
   const root = group(parent, 8.49, 0, 3.48);
   box(root, 0, 0.035, 0, 1.18, 0.055, 2.13, 0x8c7357, 'paper');
   box(root, -0.22, 0.067, -0.04, 0.018, 0.006, 2.02, 0x715b45, 'paper');
-  box(root, 0, 0.094, 0, 1.05, 0.07, 1.96, 0x6f7167, 'cloth');
-  orb(root, 0, 0.17, -0.70, 0.43, 0.11, 0.24, 0x999487, 'cloth');
-  const cover = group(root, 0, 0.19, 0.18);
-  sheet(cover, 1.07, 1.62, 0x5b6863, 1.2, 0.020);
-  pipe(cover, [[-0.49, 0.008, -0.70], [-0.18, 0.02, -0.70], [0.15, 0.01, -0.70], [0.49, 0.005, -0.70]], 0.006, 0x87887a, 'cloth');
-  const animate = (fraction) => { cover.position.z = 0.18 + 0.26 * fraction; };
+  box(root, 0, 0.12, 0, 1.05, 0.12, 1.96, 0x6f7167, 'cloth');
+  const pillow = group(root, 0, 0.03, -0.70, -0.07);
+  const pillowPoint = (u, v) => {
+    const puff = Math.pow(Math.max(0, (1 - u * u) * (1 - v * v)), 0.52);
+    return [u * 0.415 * (1 - 0.12 * Math.abs(v) ** 8),
+      0.151 + 0.075 * puff + 0.005 * Math.sin(11 * u + 7 * v),
+      v * 0.22 * (1 - 0.12 * Math.abs(u) ** 8)];
+  };
+  const rim = (t) => {
+    const q = t * 4;
+    return q < 1 ? [2 * q - 1, -1] : q < 2 ? [1, 2 * q - 3]
+      : q < 3 ? [5 - 2 * q, 1] : [-1, 7 - 2 * q];
+  };
+  patch(pillow, 32, 20, 0xaaa497, (u, v) => pillowPoint(2 * u - 1, 2 * v - 1));
+  patch(pillow, 48, 1, 0x999487, (u, v) => {
+    const point = pillowPoint(...rim(u));
+    point[1] = 0.13 + (point[1] - 0.13) * v;
+    return point;
+  });
+  pipe(pillow, Array.from({ length: 49 }, (_, i) => pillowPoint(...rim(i / 48))), 0.0035, 0x77766c, 'cloth', 32);
+  const cover = group(root, 0, 0.198, 0.275);
+  const drape = (a, b) => {
+    const u = a - 0.5;
+    const first = 0.075 * Math.exp(-(((b - 0.24 - 0.11 * a) / 0.09) ** 2));
+    const second = 0.09 * Math.exp(-(((b - 0.67 + 0.18 * a) / 0.08) ** 2));
+    const wrinkles = 0.012 * Math.sin(16 * u + 7 * b) + 0.008 * Math.sin(13 * b - 6 * u);
+    const slack = Math.max(0, Math.min(1, (0.73 - a) / 0.25));
+    const edge = Math.max(0, Math.abs(u) - 0.45) * 0.24 + Math.max(0, b - 0.96) * 0.20;
+    return [1.06 * u + 0.012 * Math.sin(4 * b) * Math.sin(Math.PI * a),
+      0.012 + (first + second + wrinkles) * slack - edge,
+      1.45 * (b - 0.5) + 0.012 * Math.sin(7 * a) * Math.sin(Math.PI * b)];
+  };
+  patch(cover, 32, 32, 0x5b6863, drape);
+  patch(cover, 32, 4, 0x6b776f, (a, b) => {
+    const point = drape(a, b * 0.075);
+    point[1] += 0.003;
+    return point;
+  });
+  pipe(cover, Array.from({ length: 17 }, (_, i) => {
+    const point = drape(i / 16, 0.075);
+    point[1] += 0.004;
+    return point;
+  }), 0.003, 0x899085, 'cloth', 32);
+  const animate = (fraction) => { cover.position.z = 0.275 + 0.26 * fraction; };
   use({ id: 'shelter-bedding', root, kind: 'rest', animate, solid: [1.18, 2.13] });
 }
 
