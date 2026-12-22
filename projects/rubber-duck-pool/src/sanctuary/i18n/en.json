@@ -44,7 +44,60 @@
     "openTitle": "Postcard Photo Mode (C)",
     "snap": "📸 Save Postcard",
     "exit": "✕ Exit (C/ESC)",
-    "saved": "📸 Sanctuary postcard saved!"
+    "saved": "📸 Sanctuary postcard saved!",
+    "grade1": "📸 ★☆☆ Field Sketch · {count} ducks (+{shells}🐚)",
+    "grade2": "📸 ★★☆ Onsen Postcard · {count} ducks (+{shells}🐚)",
+    "grade3": "📸 ★★★ Masterpiece Shot!! · {count} ducks (+{shells}🐚)"
+  },
+  "mineral": {
+    "label": "Bath Minerals (B)",
+    "yuzu": "🍊 Yuzu",
+    "hinoki": "🌲 Hinoki",
+    "sakura": "🌸 Sakura",
+    "starlight": "✨ Starlight",
+    "infused": "♨️ {name} bath mineral infused into the hot spring! (45s)"
+  },
+  "thermal": {
+    "cool": "Crisp",
+    "cozy": "Cozy",
+    "resonance": "38.4°C",
+    "steaming": "Steamy"
+  },
+  "ecology": {
+    "raceWinner": "🏆 Copper Slide Race Winner: {name} ({time}s · +{shells}🐚)",
+    "bowlingStrike": "🎳 DUCK BOWLING STRIKE!! {pins}-duck chain (+{shells}🐚)",
+    "bowlingStamp": "POOL STRIKE",
+    "skim": "🌊 Water-skim {count}x bounce!",
+    "pearlFound": "🦪 {name} surfaced with a hot-spring pearl! (+{shells}🐚)",
+    "swirl": "🌀 Stirred a swirling thermal vortex in the pool!",
+    "fishingCrown": "👑 S-Rank Tension Combo! (+{shells}🐚)"
+  },
+  "spectacle": {
+    "label": "Sanctuary Spectacles (L·T·G·K)",
+    "lanterns": "🏮 Lanterns",
+    "tower": "🦆 3-Stack",
+    "geyser": "⛲ Geyser",
+    "gacha": "🥚 Gacha",
+    "lanternToast": "🏮 24 golden sky lanterns drifted upward into the coastal sky!",
+    "towerToast": "🦆 3-Tier Duck Tower formed — wobbling across the onsen!",
+    "towerDisband": "💦 The Duck Tower splashed apart!",
+    "geyserToast": "⛲ Thermal Geyser erupted — launched {count} ducks skyward!",
+    "gachaCutin": "{tier} CAPSULE OPEN!!",
+    "gachaSub": "\"{name}\" splashed into the sanctuary pool (+{shells}🐚)",
+    "gachaStamp": "ONSEN GACHA"
+  },
+  "filter": {
+    "original": "Original",
+    "sunlit": "Sunlit",
+    "jade": "Jade",
+    "neon": "Neon",
+    "archive1968": "1968"
+  },
+  "polaroid": {
+    "saveCard": "💾 Save Keepsake Card",
+    "saveClean": "🖼️ Clean PNG",
+    "close": "✕ Close",
+    "title": "SUANBO HYDRO SANCTUARY"
   },
   "whisper": {
     "yuzu": "🍊 A fragrant Yuzu splashed into the thermal pool — ducks are gathering!",
@@ -137,6 +190,8 @@
     "atelier": "🎨 Watercolor Atelier · Click to paint",
     "library": "🏯 Onsen Library · Click to step inside",
     "book": "📖 Rubber Duck Field Guide · Click to look closer",
+    "ledger": "📘 Sanctuary Control Ledger · Click to open",
+    "noticeboard": "📌 Housefront Guestbook Board · Click to read pinned notes",
     "radio": "📻 Vintage Radio · Click to toggle the onsen sounds",
     "campfire": "🔥 Irori Hearth · Click to roast",
     "skewerStand": "🍢 Skewer Stand · Click to pick up a fresh bamboo skewer",
@@ -347,5 +402,26 @@
     "poseHatch": "🥚 A spotted egg cracked open — a new duck hatched into the bath!",
     "poseDive": "🤿 Tail up! The duck plunged head-first beneath the emerald water!",
     "poseSleep": "💤 Drifting into a peaceful 0.4Hz thermal bath nap..."
+  },
+  "ledger": {
+    "title": "Sanctuary Control Ledger",
+    "subtitle": "Suanbo Onsen Environment · Audio · Spectacles",
+    "leftHeading": "I. Environment · Audio · Time",
+    "rightHeading": "II. Bath Spectacles · Timer · Shop",
+    "close": "Close Ledger (ESC)",
+    "fishShortcut": "🎣 Pier",
+    "photoShortcut": "📷 Photo",
+    "ecoShortcut": "🍃 Eco"
+  },
+  "noticeboard": {
+    "header": "SUANBO GUESTBOOK BOARD",
+    "empty": "No notes pinned yet.\nEvents will stick here as ducks play!",
+    "doneStamp": "DONE ✓",
+    "newBadge": "NEW",
+    "count": "{count} notes",
+    "clearBtn": "🧹 Clear Board",
+    "peelBtn": "🗒️ Peel Note",
+    "welcome1": "♨️ Suanbo Sanctuary Open · 37.6°C · Ducks drifting calmly",
+    "welcome2": "📘 Left turquoise book: Controls Ledger · Right book: Duck Field Guide"
   }
 }

@@ -1100,7 +1100,7 @@ def _build_japanese_irori_campfire(col, sm, duck_template, duck_templates=None):
     """
     Build Realistic `Leonxlnx/procedural-fire`-Architected Japanese Stone & Charred-Timber Hearth (`囲炉裏石炉`):
     - Grounded LOW weathered volcanic basalt & ultra-matte charred `Shou Sugi Ban` perimeter curb (`Z = 0.00..0.14m`,
-      ZERO dollhouse sandbox, ZERO bright yellow Lego bamboo fence!)
+      no miniature sandbox look or bright yellow plastic-looking bamboo fence)
     - High-res undulating `procedural-fire` ash-and-scorched-earth floor (`st_pf_ash_ground`) w/ pushed-up `stoneBerm` collars
     - Exact 5-lobed glowing coal-fines bed (`bedRadDir`, `st_pf_coal_bed`) + **150 individually tilted corner-fractured 3D
       charcoal lumps (`st_pf_coal_chunk`)** stacked in 2 overlapping layers + 24 sparse single embers in the grey wood ash!

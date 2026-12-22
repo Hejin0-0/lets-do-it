@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createWorld} from '../src/pool/world.js';
+import {createWorld, COLLECTIBLE_FIRST_DELAY} from '../src/pool/world.js';
 import {COLLECTIBLES} from '../src/pool/collectibles.js';
 import { LOOKDEV_SHAPES } from '../src/pool/lookdev-shapes.js';
 import {createLogbook} from '../src/pool/logbook.js';
@@ -24,8 +24,8 @@ test('the catalogue has two shelves of six stable ordered ids, kinds and titles'
 test('arming starts one clock once, no second item even after collection or another sit',()=>{
  const W=make(); W.step(120*46); assert.equal(W.collectibles.adrift.length,0);
  assert.ok(W.collectibles.list.every(x=>x.state==='hidden' && x.at===null && x.t===null));
- const armedAt=W.time; W.collectibles.arm(); W.step(120*14); assert.equal(W.collectibles.adrift.length,0); W.collectibles.arm();
- W.step(120*32); const [item]=W.collectibles.adrift; assert.ok(item); assert.ok(item.t>=armedAt+15 && item.t<=armedAt+45);
+ const armedAt=W.time; W.collectibles.arm(); W.step(120*4); assert.equal(W.collectibles.adrift.length,0); W.collectibles.arm();
+ W.step(120*2); const [item]=W.collectibles.adrift; assert.ok(item); assert.ok(Math.abs(item.t-(armedAt+COLLECTIBLE_FIRST_DELAY))<1e-9);   // an empty book's first find: fixed
  W.step(120*46); W.collectibles.arm(); assert.deepEqual(W.collectibles.adrift.map(x=>x.id),[item.id]);
  assert.equal(W.sendBoat(),true); assert.ok(finish(W,item.id)); W.step(120*46); W.collectibles.arm(); W.step(120*46);
  assert.equal(W.collectibles.adrift.length,0); assert.equal(W.collectibles.list.filter(x=>x.state==='collected').length,1);
@@ -42,7 +42,8 @@ test('visit seeds choose every unfound item, repeat exactly, and skip found item
  }
  assert.deepEqual(seen,new Set(missing));
  const a=make(5),b=make(5),c=make(19); const x=appear(a),y=appear(b),z=appear(c);
- assert.deepEqual(x,y); assert.notDeepEqual(x,z); assert.ok(x.t>=15&&x.t<=45);
+ assert.deepEqual(x,y); assert.notDeepEqual(x,z); assert.ok(Math.abs(x.t-COLLECTIBLE_FIRST_DELAY)<1e-9);
+ const later=appear(make(5,['bottle-second'])); assert.ok(later.t>=15&&later.t<=45);   // once a page is found: 15 to 45 s
  x.at[0]=999; assert.notEqual(a.collectibles.adrift[0].at[0],999);
  const done=make(2,COLLECTIBLES.map(x=>x.id)); done.collectibles.arm(); done.step(120*46); assert.deepEqual(done.collectibles.adrift,[]);
 });

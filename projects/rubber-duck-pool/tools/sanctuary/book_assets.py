@@ -842,13 +842,13 @@ def add_aaa_closed_book(bm, uv_layer, xf, w=0.26, h=0.34, thick=0.056,
             mat_top_cover if mat_top_cover is not None else mat_cover,
             xform=xf, top_full_uv=True)
 
-    # 2. Recessed Thick Striated Page Block (EXPLICIT horizontal page-edge UVs: v = 0..1 along Z!)
+    # 2. Recessed Thick Striated Page Block (embedded 2mm inside covers so zero coplanar z-fighting)
     pb_x0 = -hw + 0.010
     pb_x1 = hw - ov + 0.004
     pb_y0 = -hh + ov
     pb_y1 = hh - ov
-    pb_z0 = board_t
-    pb_z1 = thick - board_t
+    pb_z0 = board_t - 0.0022
+    pb_z1 = thick - board_t + 0.0022
     # 8 corners of page block
     p_verts = [
         bm.verts.new(xf @ Vector((pb_x0, pb_y0, pb_z0))),  # 0
@@ -881,7 +881,7 @@ def add_aaa_closed_book(bm, uv_layer, xf, w=0.26, h=0.34, thick=0.056,
     sp_cx = -hw + 0.008
     sp_out, sp_in, sp_uv = [], [], []
     sp_thick = 0.0055
-    for j, ly in enumerate((-hh, hh)):
+    for j, ly in enumerate((-hh - 0.0018, hh + 0.0018)):
         ro, ri, ru = [], [], []
         for i in range(n_sp + 1):
             u = i / n_sp
@@ -935,37 +935,37 @@ def add_aaa_closed_book(bm, uv_layer, xf, w=0.26, h=0.34, thick=0.056,
     # 4. OPTIONAL ICONIC 3D BRASS MEDALLION CLASP + LEATHER STRAP (Image 1 Turquoise Grimoire!)
     if clasped:
         strap_w = 0.032
-        strap_t = 0.0055
-        # Wrap plain distressed saddle-leather strap around fore-edge (+X) onto top cover center!
-        _uv_box(bm, uv_layer, (hw - 0.022, 0.0, -0.0015), (0.055, strap_w, strap_t),
+        strap_t = 0.0068
+        # Wrap plain distressed saddle-leather strap around fore-edge (+X) onto top cover center with clean separation
+        _uv_box(bm, uv_layer, (hw - 0.022, 0.0, -0.0018), (0.055, strap_w, strap_t),
                 mat_strap, xform=xf, uv_center_patch=True)
-        _uv_box(bm, uv_layer, (hw + 0.006, 0.0, ht), (strap_t + 0.002, strap_w, thick + 0.004),
+        _uv_box(bm, uv_layer, (hw + 0.0075, 0.0, ht), (strap_t, strap_w - 0.003, thick - 0.004),
                 mat_strap, xform=xf, uv_center_patch=True)
-        _uv_box(bm, uv_layer, (hw * 0.48, 0.0, thick + strap_t * 0.45), (hw * 1.08, strap_w, strap_t),
+        _uv_box(bm, uv_layer, (hw * 0.495, 0.0, thick + 0.0018), (hw * 1.11, strap_w, strap_t),
                 mat_strap, xform=xf, uv_center_patch=True)
-        # Brass hinge keeper bar on fore-edge of strap
-        _uv_box(bm, uv_layer, (hw - 0.008, 0.0, thick + strap_t + 0.002), (0.012, strap_w + 0.008, 0.005),
+        # Brass hinge keeper bar on fore-edge of strap (seated cleanly into strap top)
+        _uv_box(bm, uv_layer, (hw - 0.008, 0.0, thick + 0.0058), (0.012, strap_w + 0.008, 0.0055),
                 mat_brass, xform=xf, uv_scale=6.0)
 
         # Raised Sculpted 3D Ornate Quatrefoil / Circular Brass Medallion Clasp on Front Cover!
         med_x = -0.008
-        med_z = thick + 0.005
-        # Base circular brass backplate + stepped inner ring
-        _uv_cyl(bm, uv_layer, (med_x, 0.0, med_z), 0.034, 0.031, 0.007, mat_brass, segs=18, xform=xf)
-        _uv_cyl(bm, uv_layer, (med_x, 0.0, med_z + 0.005), 0.021, 0.018, 0.006, mat_brass, segs=16, xform=xf)
+        med_z = thick + 0.0068
+        # Base circular brass backplate + stepped inner ring (every tier >= 2.2mm clear so zero coplanar z-fighting)
+        _uv_cyl(bm, uv_layer, (med_x, 0.0, med_z), 0.036, 0.033, 0.0065, mat_brass, segs=18, xform=xf)
+        _uv_cyl(bm, uv_layer, (med_x, 0.0, med_z + 0.0064), 0.022, 0.019, 0.0056, mat_brass, segs=16, xform=xf)
         # 4 cardinal filigree petal bosses around medallion perimeter
         for k_lobe in range(4):
             a = k_lobe * math.pi * 0.5
-            lx_b = med_x + 0.031 * math.cos(a)
-            ly_b = 0.031 * math.sin(a)
-            _uv_cyl(bm, uv_layer, (lx_b, ly_b, med_z + 0.001), 0.011, 0.008, 0.006, mat_brass, segs=10, xform=xf)
+            lx_b = med_x + 0.032 * math.cos(a)
+            ly_b = 0.032 * math.sin(a)
+            _uv_cyl(bm, uv_layer, (lx_b, ly_b, med_z + 0.0024), 0.011, 0.008, 0.0064, mat_brass, segs=10, xform=xf)
         # 4 diagonal micro-rivets
         for k_riv in range(4):
             a = k_riv * math.pi * 0.5 + math.pi * 0.25
-            _uv_cyl(bm, uv_layer, (med_x + 0.025 * math.cos(a), 0.025 * math.sin(a), med_z + 0.005),
-                    0.004, 0.003, 0.004, mat_brass, segs=8, xform=xf)
+            _uv_cyl(bm, uv_layer, (med_x + 0.026 * math.cos(a), 0.026 * math.sin(a), med_z + 0.0046),
+                    0.004, 0.003, 0.0044, mat_brass, segs=8, xform=xf)
         # Central raised turquoise cabochon gem nestled in brass bezel!
-        _uv_cyl(bm, uv_layer, (med_x, 0.0, med_z + 0.009), 0.011, 0.007, 0.006, mat_cover, segs=12, xform=xf)
+        _uv_cyl(bm, uv_layer, (med_x, 0.0, med_z + 0.0108), 0.012, 0.008, 0.0056, mat_cover, segs=12, xform=xf)
 
     # 5. OPTIONAL TWIN KNOTTED RAWHIDE SPINE CORDS (Image 1 Turquoise & Dark Clasped Books!)
     if cord_ties:
@@ -976,17 +976,17 @@ def add_aaa_closed_book(bm, uv_layer, xf, w=0.26, h=0.34, thick=0.056,
             for s in range(11):
                 ang = -math.pi * 0.48 + math.pi * 0.96 * (s / 10.0)
                 c_pts.append(xf @ Vector((
-                    sp_cx - (sp_r + 0.005) * math.cos(ang),
+                    sp_cx - (sp_r + 0.0068) * math.cos(ang),
                     cy_c,
-                    ht + (sp_r + 0.005) * math.sin(ang),
+                    ht + (sp_r + 0.0068) * math.sin(ang),
                 )))
             # Extend onto front cover & tie knot loop
             c_pts.extend([
-                xf @ Vector((-hw + 0.038, cy_c, thick + 0.004)),
-                xf @ Vector((-hw + 0.044, cy_c + sy_c * 0.010, thick + 0.007)),
-                xf @ Vector((-hw + 0.032, cy_c + sy_c * 0.016, thick + 0.004)),
+                xf @ Vector((-hw + 0.038, cy_c, thick + 0.0052)),
+                xf @ Vector((-hw + 0.044, cy_c + sy_c * 0.010, thick + 0.0082)),
+                xf @ Vector((-hw + 0.032, cy_c + sy_c * 0.016, thick + 0.0052)),
             ])
-            _uv_tube_closed(bm, uv_layer, c_pts, radius=0.0045, mat_idx=mat_strap, segs=6, uv_v_scale=8.0)
+            _uv_tube_closed(bm, uv_layer, c_pts, radius=0.0042, mat_idx=mat_strap, segs=6, uv_v_scale=8.0)
             # Dangling twin knotted lace tail hanging gently off the spine corner
             tail_pts = [
                 xf @ Vector((-hw + 0.040, cy_c, thick + 0.005)),
@@ -1097,7 +1097,7 @@ def audit_book_bmesh(bm, label="UI_Prop_CollectionBook"):
 
 # ---------------------------------------------------------------------------
 # 6. DIEGETIC 3D INTERACTIVE BOOK RIG (DYNAMIC PAGES, 4-KEY MORPH FLIP LEAF,
-#    PHYSICAL 3D POST-IT + MASKING TAPE, AND 4 CLICKABLE 3D EDGE TABS)
+#    PHYSICAL 3D STICKY NOTE + MASKING TAPE, AND 4 CLICKABLE 3D EDGE TABS)
 # ---------------------------------------------------------------------------
 
 def _link_local_mesh_obj(name, bm, mats, xf, col_name, smooth=True):
@@ -1127,7 +1127,7 @@ def build_diegetic_book_objects(xf, mats, col_name, spread_w=0.66, book_h=0.43):
       - Book_Page_Left / Book_Page_Right : curved gull-wing CanvasTexture reading surfaces
       - Book_FlipLeaf                    : 4-Shape-Key morph-target page-turn leaf (Turn_25..Turn_100)
       - Book_Prop_PostIt                 : curved 3D sticky note with gently lifted bottom corner
-      - Book_Prop_MaskingTape            : semi-translucent horizontal masking tape holding Post-it
+      - Book_Prop_MaskingTape            : semi-translucent horizontal masking tape holding the sticky note
       - Book_Tab_0 .. Book_Tab_3         : 4 physical protruding 3D bookmark tabs on the right edge
     """
     hw = spread_w * 0.5
@@ -1273,7 +1273,7 @@ def build_diegetic_book_objects(xf, mats, col_name, spread_w=0.66, book_h=0.43):
                     sk.data[idx].co = eval_flip_vertex(i / nx_f, v, t_val, is_bot)
     out_objs.append(flip_obj)
 
-    # 3. LAYER 3 PHYSICAL 3D STICKY POST-IT NOTE (`Book_Prop_PostIt`) + MASKING TAPE (`Book_Prop_MaskingTape`)
+    # 3. LAYER 3 PHYSICAL 3D STICKY NOTE (`Book_Prop_PostIt`) + MASKING TAPE (`Book_Prop_MaskingTape`)
     #    Positioned on right page (matching reference: s in [0.60..0.93], v in [0.22..0.46], rotated -4 deg!)
     p_cs, p_cv = 0.765, 0.345
     p_hs, p_hv = 0.165, 0.118
@@ -1309,7 +1309,7 @@ def build_diegetic_book_objects(xf, mats, col_name, spread_w=0.66, book_h=0.43):
     _uv_thick_sheet(bm_pi, uv_pi, pt_g, pb_g, puv_g, mat_top=0, mat_edge=0, mat_bot=0)
     out_objs.append(_link_local_mesh_obj("Book_Prop_PostIt", bm_pi, mats["book_postit"], xf, col_name, smooth=True))
 
-    # Translucent horizontal masking tape strip securing the top center edge of the Post-it!
+    # Translucent horizontal masking tape strip securing the top center edge of the sticky note
     bm_tp = bmesh.new()
     uv_tp = bm_tp.loops.layers.uv.verify()
     tnx, tny = 4, 2

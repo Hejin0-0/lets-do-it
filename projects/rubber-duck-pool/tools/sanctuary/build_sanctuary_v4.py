@@ -44,6 +44,7 @@ from l04_hydro_loop import build_layer_04
 from l05_toys_flora_ducks import build_layer_05
 from aaa_stations_textures import generate_station_textures
 from l06_atelier_and_campfire import build_layer_06, setup_station_lighting, ATELIER_ORIGIN, ATELIER_YAW_DEG, CAMPFIRE_ORIGIN
+from add_coastal_pier import build_coastal_pier
 
 
 def setup_blender():
@@ -140,6 +141,7 @@ def build_pbr_materials(tex_paths):
         "book_flip_front":         make_pbr_mat("M_Book_Flip_Front",      (0.84, 0.80, 0.72, 1.0), tex_dict={"normal": tex_paths["book_open_spread_aged"]["normal"]}, uv_tile=(1.0, 1.0), roughness=0.88, normal_str=0.42),
         "book_flip_back":          make_pbr_mat("M_Book_Flip_Back",       (0.84, 0.80, 0.72, 1.0), tex_dict={"normal": tex_paths["book_open_spread_aged"]["normal"]}, uv_tile=(1.0, 1.0), roughness=0.88, normal_str=0.42),
         "book_postit":             make_pbr_mat("M_Book_PostIt",          (0.92, 0.90, 0.72, 1.0), tex_dict={"normal": tex_paths["book_loose_leaf"]["normal"]},       uv_tile=(1.0, 1.0), roughness=0.90, normal_str=0.28),
+        "noticeboard_canvas":      make_pbr_mat("M_Noticeboard_Canvas",   (0.76, 0.62, 0.44, 1.0), roughness=0.86),
         "book_tape":               make_pbr_mat("M_Book_Tape",            (0.86, 0.86, 0.78, 1.0), roughness=0.58),
         "book_tab_0":              make_pbr_mat("M_Book_Tab_0",           (0.24, 0.50, 0.46, 1.0), roughness=0.76),
         "book_tab_1":              make_pbr_mat("M_Book_Tab_1",           (0.76, 0.64, 0.44, 1.0), roughness=0.78),
@@ -226,6 +228,7 @@ def main():
     _, slide_pts, tube_pts = build_layer_04(mats, upper_pool_poly, grotto_intake_poly)
     _, duck_templates = build_layer_05(mats, slide_pts, tube_pts)
     build_layer_06(mats, st_tex, tex_paths, wc_canvas_path, duck_templates=duck_templates)
+    build_coastal_pier(save=False)
 
     twilight_lights = setup_twilight_lighting()
     setup_aaa_compositor(bpy.context.scene, enable=True)

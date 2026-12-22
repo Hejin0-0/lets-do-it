@@ -140,8 +140,9 @@ export function createSanctuaryPhysics({ seed = 4201, mode = 'circuit' } = {}) {
   const agents = [];
   const outs = [];
   const events = [];
+  const vortices = [];
   const lane = { qx: 0, qy: 0, tx: 0, ty: 0 };
-  const stats = { collisionCount: 0, overtakeCount: 0, slideEntries: 0, splashCount: 0, lapsCompleted: 0, recentCollisions: [] };
+  const stats = { collisionCount: 0, overtakeCount: 0, slideEntries: 0, splashCount: 0, lapsCompleted: 0, skimCount: 0, recentCollisions: [] };
 
   function placeFree(a, stage, bx, by, vbx, vby) {
     a.stage = stage; a.bx = bx; a.by = by; a.vbx = vbx; a.vby = vby; a.tStage = 0;
@@ -160,6 +161,7 @@ export function createSanctuaryPhysics({ seed = 4201, mode = 'circuit' } = {}) {
       restitution: RESTITUTION[traits.trait] ?? BASE_RESTITUTION,
       stage: 'upper_pool', u: 0, bx: 0, by: 0, vbx: 0, vby: 0, tStage: 0,
       heading: 0, hopY: 0, hopV: 0, squish: 0, rollKick: 0, crownBy: null, held: false,
+      skimBounces: 0, steerBx: 0, steerBy: 0,
       wander: rng() * TAU, phase: rng() * TAU, lapCount: 0,
       blendPending: false, hasOut: false, off: [0, 0, 0, 0, 0, 0], lastX: 0, lastY: 0, lastZ: 0,
       out: {
@@ -227,6 +229,54 @@ export function createSanctuaryPhysics({ seed = 4201, mode = 'circuit' } = {}) {
 
   const applyRadialWave = (x, z, radius, strength) => radialWave(x, -z, radius, strength);
 
+  function addVortex(x, z, strength = 2.4, radius = 3.2, duration = 4.5) {
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
+    vortices.push({
+      bx: x,
+      by: -z,
+      strength: Math.max(-5, Math.min(5, strength)),
+      radius: Math.max(0.8, Math.min(6.0, radius)),
+      age: 0,
+      duration: Math.max(0.4, Math.min(10, duration)),
+    });
+    if (vortices.length > 6) vortices.shift();
+    return true;
+  }
+
+  function steerDuck(id, fx, fz) {
+    const a = agents.find((d) => d.id === id);
+    if (!a || a.stage === 'rail' || a.held) return false;
+    a.steerBx += Math.max(-1.5, Math.min(1.5, Number(fx) || 0));
+    a.steerBy += Math.max(-1.5, Math.min(1.5, -(Number(fz) || 0)));
+    return true;
+  }
+
+  function applyConeBlast(x, z, yaw, range = 2.8, halfAngleRad = 0.65, strength = 2.4) {
+    const dirX = Math.sin(yaw);
+    const dirZ = Math.cos(yaw);
+    const cosLimit = Math.cos(halfAngleRad);
+    const hitIds = [];
+    for (const a of agents) {
+      if (a.stage === 'rail' || a.held) continue;
+      const ax = a.bx;
+      const az = -a.by;
+      const dx = ax - x;
+      const dz = az - z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 0.08 || dist > range) continue;
+      const dotFwd = (dx * dirX + dz * dirZ) / dist;
+      if (dotFwd < cosLimit) continue;
+      const falloff = 1 - dist / range;
+      const f = (strength * (0.45 + 0.55 * falloff)) / a.mass;
+      a.vbx += (dx / dist) * f;
+      a.vby -= (dz / dist) * f;
+      if (a.hopY <= 1e-3) a.hopV = Math.max(a.hopV, 0.8 + falloff * 0.9);
+      a.squish = Math.max(a.squish, 0.22);
+      hitIds.push(a.id);
+    }
+    return hitIds;
+  }
+
   function grabDuck(id) {
     const a = agents.find((d) => d.id === id);
     if (!a || a.stage === 'rail') return false;
@@ -282,10 +332,12 @@ export function createSanctuaryPhysics({ seed = 4201, mode = 'circuit' } = {}) {
     a.vbx = (Number.isFinite(vx) ? vx : 0) * cap;
     a.vby = -(Number.isFinite(vz) ? vz : 0) * cap;
     if (spd > 0.12) a.heading = Math.atan2(a.vbx, -a.vby);
-    a.hopV = -0.35;
+    const skimCount = spd > 3.3 ? 3 : spd > 2.2 ? 2 : 0;
+    a.skimBounces = skimCount;
+    a.hopV = skimCount > 0 ? Math.max(0.85, Math.min(1.6, spd * 0.34)) : -0.35;
     a.squish = 0.24;
     radialWave(a.bx, a.by, 1.35, 0.65);
-    return { ok: true, launchedSlide: false, x: a.bx, z: -a.by };
+    return { ok: true, launchedSlide: false, x: a.bx, z: -a.by, skimCount };
   }
 
   function cancelGrab(id) {
@@ -354,8 +406,24 @@ export function createSanctuaryPhysics({ seed = 4201, mode = 'circuit' } = {}) {
       steerAround(a, GROTTO_FLOATS, cx, cy, acc);
     }
     a.wander += (rng() - 0.5) * 3 * h;
-    acc.x += Math.cos(a.wander) * tune.wander + ((cx - a.vbx) * DRAG) / a.mass;
-    acc.y += Math.sin(a.wander) * tune.wander + ((cy - a.vby) * DRAG) / a.mass;
+    acc.x += Math.cos(a.wander) * tune.wander + ((cx - a.vbx) * DRAG) / a.mass + a.steerBx;
+    acc.y += Math.sin(a.wander) * tune.wander + ((cy - a.vby) * DRAG) / a.mass + a.steerBy;
+    if (vortices.length > 0) {
+      for (let i = 0; i < vortices.length; i++) {
+        const v = vortices[i];
+        const dx = a.bx - v.bx;
+        const dy = a.by - v.by;
+        const d = Math.hypot(dx, dy);
+        if (d >= v.radius || d < 0.08) continue;
+        const decay = 1 - v.age / v.duration;
+        const fall = (1 - d / v.radius) * decay;
+        const tx = -dy / d;
+        const ty = dx / d;
+        const swirl = (v.strength * fall) / a.mass;
+        acc.x += tx * swirl - (dx / d) * Math.abs(swirl) * 0.28;
+        acc.y += ty * swirl - (dy / d) * Math.abs(swirl) * 0.28;
+      }
+    }
   }
 
   function traitForces(h) {
@@ -475,11 +543,13 @@ export function createSanctuaryPhysics({ seed = 4201, mode = 'circuit' } = {}) {
     }
   }
 
-  function advanceRails(h, t) {
+  function advanceRails(h, t, slideSpeedMult = 1.0) {
     for (const a of agents) {
       if (a.stage !== 'rail') continue;
       const before = a.u;
-      a.u += (h * a.speedScale) / CIRCUIT_LAP_SECONDS;
+      const onSlide = before >= SLIDE_U0 && before < SLIDE_U1;
+      const mult = onSlide ? slideSpeedMult : 1.0;
+      a.u += (h * a.speedScale * mult) / CIRCUIT_LAP_SECONDS;
       if (before < SLIDE_U1 && a.u >= SLIDE_U1) {
         const v = railVelocity(SLIDE_U1 - 1e-6, a.speedScale);
         placeFree(a, 'grotto', v.x, -v.z, v.vx, -v.vz);
@@ -525,7 +595,11 @@ export function createSanctuaryPhysics({ seed = 4201, mode = 'circuit' } = {}) {
     }
   }
 
-  function substep(h, t) {
+  function substep(h, t, slideSpeedMult = 1.0) {
+    for (let i = vortices.length - 1; i >= 0; i--) {
+      vortices[i].age += h;
+      if (vortices[i].age >= vortices[i].duration) vortices.splice(i, 1);
+    }
     traitForces(h);
     for (const a of agents) {
       if (a.stage === 'rail' || a.held) continue;
@@ -539,15 +613,25 @@ export function createSanctuaryPhysics({ seed = 4201, mode = 'circuit' } = {}) {
     collide(h, t);
     for (const a of agents) if (a.stage !== 'rail' && !a.held) constrain(a);
     transitions(t);
-    advanceRails(h, t);
+    advanceRails(h, t, slideSpeedMult);
     for (const a of agents) {
       if (!a.held && (a.hopY > 0 || a.hopV > 0)) {
         a.hopV -= G * h;
         a.hopY += a.hopV * h;
         if (a.hopY <= 0) {
-          if (a.hopV < -0.4) a.squish = Math.max(a.squish, Math.min(0.35, -a.hopV * 0.1));
+          const impactV = a.hopV;
+          if (impactV < -0.4) a.squish = Math.max(a.squish, Math.min(0.35, -impactV * 0.1));
           a.hopY = 0;
-          a.hopV = 0;
+          if (a.skimBounces > 0 && a.stage !== 'rail' && Math.hypot(a.vbx, a.vby) > 0.7) {
+            a.skimBounces -= 1;
+            stats.skimCount++;
+            a.hopV = Math.max(0.65, Math.min(1.5, Math.abs(impactV) * 0.58 + 0.35));
+            radialWave(a.bx, a.by, 1.15, 0.55);
+            events.push({ type: 'skim', id: a.id, x: a.bx, z: -a.by, remaining: a.skimBounces, time: t });
+          } else {
+            a.skimBounces = 0;
+            a.hopV = 0;
+          }
         }
       }
       a.squish *= Math.exp(-h * 7);
@@ -613,13 +697,17 @@ export function createSanctuaryPhysics({ seed = 4201, mode = 'circuit' } = {}) {
    * { type: 'collision', a, b, impulse, x, z } | { type: 'splash' | 'launch', id, x, z, strength } |
    * { type: 'slide', id, x, z } | { type: 'overtake', id, passed }.
    */
-  function step(dt, time, { night = 0 } = {}) {
+  function step(dt, time, { night = 0, slideSpeedMult = 1.0 } = {}) {
     events.length = 0;
     if (!(dt > 0)) return events;
     const n = Math.min(MAX_SUBSTEPS, Math.ceil(dt / MAX_SUBSTEP));
     const h = dt / n;
-    for (let i = 1; i <= n; i++) substep(h, time - dt + h * i);
-    for (const a of agents) writePose(a, dt, time, night);
+    for (let i = 1; i <= n; i++) substep(h, time - dt + h * i, slideSpeedMult);
+    for (const a of agents) {
+      a.steerBx = 0;
+      a.steerBy = 0;
+      writePose(a, dt, time, night);
+    }
     return events;
   }
 
@@ -628,6 +716,9 @@ export function createSanctuaryPhysics({ seed = 4201, mode = 'circuit' } = {}) {
     removeDuck,
     applyImpulse,
     applyRadialWave,
+    addVortex,
+    steerDuck,
+    applyConeBlast,
     grabDuck,
     moveGrabbedDuck,
     releaseGrabbedDuck,
@@ -635,6 +726,6 @@ export function createSanctuaryPhysics({ seed = 4201, mode = 'circuit' } = {}) {
     step,
     /** The ducks' poses, live: step() updates these objects in place. */
     getDucks: () => outs,
-    getStats: () => ({ ...stats, ducks: agents.length, recentCollisions: stats.recentCollisions.slice() }),
+    getStats: () => ({ ...stats, ducks: agents.length, activeVortices: vortices.length, recentCollisions: stats.recentCollisions.slice() }),
   };
 }

@@ -1,6 +1,6 @@
 // Deterministic Emergent Duck Social Drama & Diegetic Field Request Engine.
 // Tracks duck-pair friendships ("Pool Pals"), slide rivalries, Yuzu gatherings,
-// and 6 zero-stress Sanctuary Field Requests pinned to the 3D Field-Log Book Post-It.
+// and 6 Sanctuary Field Requests pinned to the 3D Field-Log Book sticky note.
 // Pure deterministic state (zero Math.random / Date.now for seeded-sim compliance).
 
 export const DRAMA_STORAGE_KEY = 'rubber-duck-pool.drama.v1';

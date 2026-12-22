@@ -14,7 +14,8 @@
       "st_pf_ash_ground",
       "st_pf_hearth_rock",
       "onsen_duck_ukiyoe",
-      "book_open"
+      "book_open",
+      "cycles_ao_"
     ],
     "smallPatterns": [
       "duck-0",
@@ -50,6 +51,7 @@
       "excludeNames": [
         "L03_Book_Reading_Desk",
         "UI_Prop_CollectionBook",
+        "UI_Prop_ControlLedger",
         "Book_Page_Left",
         "Book_Page_Right",
         "Book_FlipLeaf",
@@ -70,6 +72,7 @@
       "includeNames": [
         "L03_Book_Reading_Desk",
         "UI_Prop_CollectionBook",
+        "UI_Prop_ControlLedger",
         "Book_Page_Left",
         "Book_Page_Right",
         "Book_FlipLeaf",
@@ -99,6 +102,16 @@
       ],
       "excludeNames": []
     }
+  ],
+  "cyclesExteriorBakeTargets": [
+    { "object": "L01_Sanctuary_Terraces_Masonry", "id": "terraces", "res": 768, "samples": 48, "aoDistance": 1.45 },
+    { "object": "L01_Pool_Coping_Blocks", "id": "coping", "res": 512, "samples": 40, "aoDistance": 0.95 },
+    { "object": "L02_Conservatory_Verdigris_Iron", "id": "conservatory", "res": 512, "samples": 36, "aoDistance": 1.15 },
+    { "object": "L03_Onsen_Hinoki_Carpentry", "id": "onsen_wood", "res": 768, "samples": 48, "aoDistance": 1.35 },
+    { "object": "L03_Onsen_Kawara_Roof", "id": "onsen_roof", "res": 768, "samples": 40, "aoDistance": 0.90 },
+    { "object": "L03_Onsen_Basalt_And_Rotenburo", "id": "onsen_plinth", "res": 512, "samples": 40, "aoDistance": 1.20 },
+    { "object": "UI_Station_Noticeboard", "id": "noticeboard", "res": 512, "samples": 48, "aoDistance": 0.65 },
+    { "object": "UI_Prop_ControlLedger", "id": "ledger", "res": 512, "samples": 48, "aoDistance": 0.35 }
   ],
   "meshQaPolicy": {
     "strictChunks": ["book"],

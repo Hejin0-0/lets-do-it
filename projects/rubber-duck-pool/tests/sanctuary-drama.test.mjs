@@ -79,7 +79,7 @@ test('fishing bait crafting, multi-tap tactile reeling, species records, harmony
   assert.equal(buy.ok, true);
   assert.equal(buy.shells, beforeShells - 8);
 
-  // 4. Spirit City Focus Pomodoro completion awards shells + mystery duck arrival
+  // 4. Focus timer completion awards shells and triggers a duck arrival
   g.startFocusTimer(25);
   const done = g.completeFocusSession(['01-classic']);
   assert.equal(done.completed, true);

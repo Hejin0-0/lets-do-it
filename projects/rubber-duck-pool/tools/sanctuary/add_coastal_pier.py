@@ -59,7 +59,7 @@ def _remove_existing_pier():
             bpy.data.meshes.remove(me)
 
 
-def build_coastal_pier():
+def build_coastal_pier(save=True):
     _remove_existing_pier()
     col_name = "L06_Atelier_And_Campfire"
     get_collection(col_name)
@@ -344,8 +344,11 @@ def build_coastal_pier():
         uv_scale=1.2,
     )
 
-    bpy.ops.wm.save_as_mainfile(filepath=BLEND_PATH)
-    print(f"PIER_ADDED: saved 3 coastal pier meshes into {BLEND_PATH}")
+    if save:
+        bpy.ops.wm.save_as_mainfile(filepath=BLEND_PATH)
+        print(f"PIER_ADDED: saved 3 coastal pier meshes into {BLEND_PATH}")
+    else:
+        print("PIER_ADDED: built 3 coastal pier meshes in scene")
 
 
 if __name__ == "__main__":
