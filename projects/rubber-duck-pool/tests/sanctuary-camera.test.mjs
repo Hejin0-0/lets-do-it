@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { createSanctuaryCameraRig } from '../src/sanctuary/camera-rig.js';
+import { createSanctuaryCameraRig, keepClear } from '../src/sanctuary/camera-rig.js';
+import { UPPER_FLOATS } from '../src/sanctuary/physics.js';
 
 class MockTarget {
   listeners = [];
@@ -137,4 +138,16 @@ test('arrow keys orbit/tilt, minus/plus zoom within limits, R resets, M mutes, a
   rig.frame(0.1);
   assert.equal(controls.target.x, 0, 'hidden visibilitychange clears held movement keys');
   rig.dispose();
+});
+
+test('the eye never ends up inside a pool toy, under the water or under the paving', () => {
+  for (const f of UPPER_FLOATS) {
+    for (const [dx, dz] of [[0, 0], [0.3, -0.2], [-f.r, 0]]) {
+      const eye = keepClear({ x: f.bx + dx, y: 0.3, z: -f.by + dz });
+      assert.ok(Math.hypot(eye.x - f.bx, eye.z + f.by) >= f.r + 0.19);
+    }
+    assert.equal(keepClear({ x: f.bx, y: 3, z: -f.by }).x, f.bx, 'well above a toy the view is left alone');
+  }
+  assert.ok(keepClear({ x: 0, y: -2, z: 0 }).y > -0.1);
+  assert.ok(keepClear({ x: 5, y: -9, z: 13 }).y > -2.18);
 });

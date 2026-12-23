@@ -3,8 +3,6 @@ import {
   Fn,
   If,
   Loop,
-  Break,
-  Discard,
   uniform,
   uniformArray,
   float,
@@ -15,7 +13,6 @@ import {
   positionLocal,
   positionWorld,
   cameraPosition,
-  viewportCoordinate,
   sin,
   cos,
   abs,
@@ -34,7 +31,22 @@ import {
   length,
   normalize,
   reflect,
+  refract,
+  fwidth,
+  screenUV,
+  cameraViewMatrix,
+  cameraProjectionMatrix,
+  viewportOpaqueMipTexture,
+  lightShadowMatrix,
+  log2,
+  screenSize,
+  texture,
 } from 'three/tsl';
+import { createCloudSky, hazeToward } from './cloud-sky.js';
+import { createSeaWaves } from './sea-waves.js';
+import { poolSlope } from './pool-light.js';
+import { rainOn } from './weather-fx.js';
+import { share, skyAt } from './skylight.js';
 
 const hash21 = Fn(([p]) => {
   const q = fract(p.mul(vec2(123.34, 456.21)));
@@ -91,31 +103,6 @@ const vnoise2 = Fn(([p]) => {
   inputs: [{ name: 'p', type: 'vec2' }],
 });
 
-const gn3 = Fn(([p]) => {
-  const i = floor(p);
-  const f = p.sub(i);
-  const u = f.mul(f).mul(f).mul(f.mul(f.mul(6.0).sub(15.0)).add(10.0));
-
-  const n000 = dot(hash33(i.add(vec3(0, 0, 0))).mul(2.0).sub(1.0), f.sub(vec3(0, 0, 0)));
-  const n100 = dot(hash33(i.add(vec3(1, 0, 0))).mul(2.0).sub(1.0), f.sub(vec3(1, 0, 0)));
-  const n010 = dot(hash33(i.add(vec3(0, 1, 0))).mul(2.0).sub(1.0), f.sub(vec3(0, 1, 0)));
-  const n110 = dot(hash33(i.add(vec3(1, 1, 0))).mul(2.0).sub(1.0), f.sub(vec3(1, 1, 0)));
-  const n001 = dot(hash33(i.add(vec3(0, 0, 1))).mul(2.0).sub(1.0), f.sub(vec3(0, 0, 1)));
-  const n101 = dot(hash33(i.add(vec3(1, 0, 1))).mul(2.0).sub(1.0), f.sub(vec3(1, 0, 1)));
-  const n011 = dot(hash33(i.add(vec3(0, 1, 1))).mul(2.0).sub(1.0), f.sub(vec3(0, 1, 1)));
-  const n111 = dot(hash33(i.add(vec3(1, 1, 1))).mul(2.0).sub(1.0), f.sub(vec3(1, 1, 1)));
-
-  return mix(
-    mix(mix(n000, n100, u.x), mix(n010, n110, u.x), u.y),
-    mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y),
-    u.z
-  ).mul(1.48);
-}).setLayout({
-  name: 'gn3',
-  type: 'float',
-  inputs: [{ name: 'p', type: 'vec3' }],
-});
-
 export function createEnvSkyNodeMaterial(spec) {
   const uZenith = uniform(new THREE.Color(...spec.zenith));
   const uHorizon = uniform(new THREE.Color(...spec.horizon));
@@ -153,87 +140,29 @@ export function createEnvSkyNodeMaterial(spec) {
   return mat;
 }
 
-const voronoiRidge = Fn(([x, t]) => {
-  const n = floor(x);
-  const f = fract(x);
-  const f1 = float(8.0).toVar();
-  const f2 = float(8.0).toVar();
-  Loop({ start: -1, end: 2, name: 'j' }, ({ j }) => {
-    Loop({ start: -1, end: 2, name: 'i' }, ({ i }) => {
-      const g = vec2(float(i), float(j));
-      const o0 = hash22(n.add(g));
-      const o = float(0.5).add(sin(t.mul(0.85).add(o0.mul(6.2831))).mul(0.44));
-      const r = g.add(o).sub(f);
-      const d = dot(r, r);
-      If(d.lessThan(f1), () => {
-        f2.assign(f1);
-        f1.assign(d);
-      }).ElseIf(d.lessThan(f2), () => {
-        f2.assign(d);
-      });
-    });
-  });
-  const edge = sqrt(f2).sub(sqrt(f1));
-  return float(1.0).sub(smoothstep(0.0, 0.24, edge));
-}).setLayout({
-  name: 'voronoiRidge',
-  type: 'float',
-  inputs: [
-    { name: 'x', type: 'vec2' },
-    { name: 't', type: 'float' },
-  ],
-});
-
-const causticFilament = Fn(([p, t]) => {
-  const warp = vec2(
-    sin(p.y.mul(1.4).add(t.mul(0.72))),
-    cos(p.x.mul(1.3).sub(t.mul(0.64)))
-  ).mul(0.14);
-  const c1 = voronoiRidge(p.mul(1.35).add(warp).add(vec2(t.mul(0.14), t.mul(-0.09))), t);
-  const c2 = voronoiRidge(p.mul(2.15).sub(warp.mul(0.8)).add(vec2(t.mul(-0.11), t.mul(0.16))).add(3.7), t.mul(1.15));
-  return clamp(c1.mul(0.65).add(c2.mul(0.55)).add(c1.mul(c2).mul(0.45)), 0.0, 1.35);
-}).setLayout({
-  name: 'causticFilament',
-  type: 'float',
-  inputs: [
-    { name: 'p', type: 'vec2' },
-    { name: 't', type: 'float' },
-  ],
-});
-
-const capillaryHeight = Fn(([p, t]) => {
-  const h = float(0.0).toVar();
-  h.addAssign(sin(p.x.mul(2.8).add(p.y.mul(1.7)).add(t.mul(1.8))).mul(0.22));
-  h.addAssign(sin(p.x.mul(4.9).sub(p.y.mul(3.6)).sub(t.mul(2.35))).mul(0.14));
-  h.addAssign(sin(p.x.mul(8.4).add(p.y.mul(6.8)).add(t.mul(3.1))).mul(0.07));
-  h.addAssign(vnoise2(p.mul(3.2).add(vec2(t.mul(0.42), t.mul(-0.31)))).sub(0.5).mul(0.24));
-  h.addAssign(vnoise2(p.mul(6.8).sub(vec2(t.mul(0.55), t.mul(0.46)))).sub(0.5).mul(0.12));
-  return h;
-}).setLayout({
-  name: 'capillaryHeight',
-  type: 'float',
-  inputs: [
-    { name: 'p', type: 'vec2' },
-    { name: 't', type: 'float' },
-  ],
-});
-
 const rainRipples = Fn(([p, t, rainAmt]) => {
   const out = float(0.0).toVar();
   If(rainAmt.greaterThan(0.02), () => {
-    const cell = floor(p.mul(1.65));
-    const f = fract(p.mul(1.65)).sub(0.5);
-    const h = hash21(cell);
-    const phase = fract(t.mul(0.92).add(h.mul(11.3)));
-    const center = hash22(cell.add(19.1)).sub(0.5).mul(0.52);
-    const d = length(f.sub(center));
-    const radius = phase.mul(0.44);
-    const ring = sin(d.sub(radius).mul(44.0)).mul(exp(abs(d.sub(radius)).mul(-26.0)));
-    const env = float(1.0).sub(phase).mul(smoothstep(0.0, 0.08, phase));
-    out.assign(ring.mul(env).mul(rainAmt));
+    // two nets of cells, a drop to each at its own moment, never twice in one place nor of one size
+    for (const [wide, pace, off] of [[1.75, 0.95, 0], [3.3, 1.35, 5.7]]) {
+      const q = p.mul(wide).add(off), cell = floor(q), h = hash21(cell), beat = t.mul(pace).add(h.mul(11.3)), phase = fract(beat), turn = floor(beat);
+      const center = hash22(cell.add(turn.mul(3.7)).add(19.1)).sub(0.5).mul(0.44), size = fract(h.mul(7.1).add(turn.mul(0.618)));
+      const d = length(fract(q).sub(0.5).sub(center)).sub(phase.mul(size.mul(0.30).add(0.12)));
+      out.addAssign(sin(d.mul(44.0)).mul(exp(abs(d).mul(-26.0))).mul(float(1.0).sub(phase)).mul(smoothstep(0.0, 0.08, phase)).mul(size.mul(0.8).add(0.3)));
+    }
+    out.mulAssign(rainAmt);
   });
   return out;
 });
+
+/** What is already drawn behind the water: { straight, at(uv) }. The picture so far is copied once, for both looks and for the
+ * pillar in the siphon (a copy breaks the frame in two, which costs), and read smoothly: its own filter is nearest, and a bent
+ * look through that would show contour lines. */
+const behind = () => {
+  const straight = viewportOpaqueMipTexture(screenUV, 0);
+  straight.value.magFilter = THREE.LinearFilter;
+  return { straight, at: (uv) => viewportOpaqueMipTexture(uv, 0) };
+};
 
 export function createSanctuaryWaterNodeMaterial({
   moonDir = new THREE.Vector3(0.4, 0.7, -0.5).normalize(),
@@ -241,6 +170,8 @@ export function createSanctuaryWaterNodeMaterial({
   horizonColor = new THREE.Color(0x224c72),
   maxWakes = 12,
   waveSim = null,
+  lamps = [],
+  mirrors = null,
 } = {}) {
   const wakesArr = Array.from({ length: maxWakes }, () => new THREE.Vector4(0, 0, 0.5, 0));
   const uTime = uniform(0.0);
@@ -255,6 +186,7 @@ export function createSanctuaryWaterNodeMaterial({
   const uMineralStrength = uniform(0.0);
   const uBiolum = uniform(0.0);
   const uWakes = uniformArray(wakesArr);
+  const uLamps = lamps.length ? uniformArray(lamps) : null;
 
   const uniforms = {
     uTime,
@@ -276,6 +208,7 @@ export function createSanctuaryWaterNodeMaterial({
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
+    forceSinglePass: true, // it is flat: drawing its two sides one after the other only copies the picture twice
   });
 
   const waveRead = waveSim
@@ -391,17 +324,18 @@ export function createSanctuaryWaterNodeMaterial({
     const p = vec2(wp.x, wp.z);
     const eps = float(0.032);
 
-    const h0 = capillaryHeight(p, uTime);
-    const hx = capillaryHeight(p.add(vec2(eps, 0.0)), uTime);
-    const hz = capillaryHeight(p.add(vec2(0.0, eps)), uTime);
-    const grad = vec2(h0.sub(hx), h0.sub(hz)).mul(3.6).toVar();
+    // The slope: the pool's own waves, and close up the fine ripples riding on them.
+    const near = float(1.0).sub(smoothstep(0.012, 0.05, length(fwidth(p))));
+    const fine = vec2(
+      cos(p.x.mul(23.0).add(p.y.mul(9.0)).add(uTime.mul(5.2))).add(cos(p.x.mul(17.0).sub(p.y.mul(21.0)).sub(uTime.mul(5.9)))),
+      cos(p.y.mul(26.0).sub(p.x.mul(7.0)).add(uTime.mul(5.6))).sub(cos(p.y.mul(15.0).add(p.x.mul(22.0)).add(uTime.mul(6.3))))
+    ).mul(0.014).mul(near);
+    const grad = poolSlope(p, uTime).mul(-0.36).add(fine).toVar();
     const wakeFoam = float(0.0).toVar();
 
     if (sampleGpuWaveAndGrad) {
       const gw = sampleGpuWaveAndGrad(p);
-      grad.addAssign(vec2(gw.y, gw.z).mul(5.2));
-      const crestEdge = smoothstep(0.032, 0.075, abs(gw.x)).mul(float(1.0).sub(smoothstep(0.088, 0.145, abs(gw.x))));
-      wakeFoam.addAssign(crestEdge.mul(0.28));
+      grad.addAssign(vec2(gw.y, gw.z).mul(4.2));
     }
 
     Loop(maxWakes, ({ i }) => {
@@ -413,351 +347,135 @@ export function createSanctuaryWaterNodeMaterial({
         If(dist.lessThan(maxR).and(dist.greaterThan(0.01)), () => {
           const env = float(1.0).sub(dist.div(maxR)).mul(wk.w);
           const arg = dist.sub(maxR.mul(0.55)).mul(18.0).sub(uTime.mul(5.2));
-          const wave = cos(arg);
-          const deriv = sin(arg).negate().mul(env).mul(0.48);
-          grad.addAssign(dp.div(dist).mul(deriv));
-          wakeFoam.addAssign(smoothstep(0.55, 0.98, wave).mul(env).mul(0.28));
+          grad.addAssign(dp.div(dist).mul(sin(arg).negate().mul(env).mul(0.40)));
         });
       });
     });
 
-    If(uRain.greaterThan(0.02), () => {
-      const r0 = rainRipples(p, uTime, uRain);
-      const rx = rainRipples(p.add(vec2(eps, 0.0)), uTime, uRain);
-      const rz = rainRipples(p.add(vec2(0.0, eps)), uTime, uRain);
+    const rain = rainOn(wp).toVar();
+    If(rain.greaterThan(0.02), () => {
+      const r0 = rainRipples(p, uTime, rain);
+      const rx = rainRipples(p.add(vec2(eps, 0.0)), uTime, rain);
+      const rz = rainRipples(p.add(vec2(0.0, eps)), uTime, rain);
       grad.addAssign(vec2(r0.sub(rx), r0.sub(rz)).mul(2.2));
-      wakeFoam.addAssign(max(0.0, r0).mul(0.24));
+      wakeFoam.addAssign(max(0.0, r0).mul(0.16));
     });
 
     const N = normalize(vec3(grad.x, 1.0, grad.y));
     const V = normalize(cameraPosition.sub(wp));
     const L = normalize(uMoonDir);
-    const H = normalize(V.add(L));
+    const day = float(1.0).sub(uNight);
+    const isGrotto = step(wp.y, -1.0);
+    const inPool = max(isGrotto, step(abs(wp.y.add(0.1)), 0.16));
 
-    const ndotv = max(dot(N, V), 0.0);
-    const fres = float(0.026).add(float(0.974).mul(pow(clamp(float(1.0).sub(ndotv), 0.0, 1.0), 5.0)));
+    // How deep it is here: the floors are a metre down, the west steps climb out, anything else is a film of water.
+    const steps = smoothstep(-3.4, -5.8, p.x).mul(smoothstep(2.9, 1.9, abs(p.y.add(1.5)))).mul(float(1.0).sub(isGrotto));
+    const depth = mix(float(0.10), mix(float(1.0), float(0.32), steps), inPool);
 
-    // Rich translucent linear-space Jewel Emerald Onsen (#0b4f4a -> #1db8a8) with crisp depth contrast
-    const isGrotto = smoothstep(-0.6, -1.5, wp.y);
-    const deepEmerald = mix(vec3(0.005, 0.058, 0.060), vec3(0.009, 0.088, 0.078), clamp(uBrightness.mul(0.76), 0.25, 1.0));
-    const shallowJade = mix(vec3(0.024, 0.235, 0.228), vec3(0.052, 0.345, 0.312), clamp(uBrightness.mul(0.86), 0.25, 1.0));
-    const depthBand = smoothstep(0.20, 0.28, ndotv).mul(0.48).add(smoothstep(0.56, 0.64, ndotv).mul(0.52));
-    const baseWater = mix(
-      deepEmerald,
-      shallowJade,
-      float(0.22).add(depthBand.mul(0.42)).add(float(1.0).sub(uNight).mul(0.14)).add(isGrotto.mul(0.08))
-    ).toVar();
+    // Look through it: the floor seen by a ray bent at the true surface, against one bent at a flat surface.
+    const bentFlat = refract(V.negate(), vec3(0.0, 1.0, 0.0), 0.752);
+    const bent = refract(V.negate(), N, 0.752);
+    const shift = bent.xz.div(max(bent.y.negate(), 0.4)).sub(bentFlat.xz.div(max(bentFlat.y.negate(), 0.4))).mul(depth);
+    const seen = wp.sub(V.mul(depth.div(max(V.y, 0.16))));
+    const clipA = cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(seen, 1.0)));
+    const clipB = cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(seen.x.add(shift.x), seen.y, seen.z.add(shift.y), 1.0)));
+    const offset = clipB.xy.div(clipB.w).sub(clipA.xy.div(clipA.w)).mul(vec2(0.5, -0.5));
+    // no look reaches past the edge of the picture: there is nothing there to see
+    const edge = min(screenUV, vec2(1).sub(screenUV)), room = smoothstep(0, 0.16, min(edge.x, edge.y));
+    // only the bed bends: a duck or a post standing before the water would leave a second, shifted outline in it
+    const back = behind(), straight = back.straight.toVar(), bentLook = back.at(screenUV.add(clamp(offset, vec2(-0.03), vec2(0.03)).mul(room))).toVar();
+    const below = mix(straight.rgb, bentLook.rgb, step(max(straight.a, bentLook.a), 0.62));
 
-    const tileUv = fract(p.add(vec2(N.x, N.z).mul(0.14)).mul(2.5));
-    const grout = smoothstep(0.03, 0.07, tileUv.x)
-      .mul(smoothstep(0.03, 0.07, tileUv.y))
-      .mul(smoothstep(0.03, 0.07, float(1.0).sub(tileUv.x)))
-      .mul(smoothstep(0.03, 0.07, float(1.0).sub(tileUv.y)));
-    baseWater.mulAssign(mix(0.84, 1.05, grout));
+    // Water takes the red first and gives back its own colour with depth.
+    const path = depth.div(max(bentFlat.y.negate(), 0.66));
+    const through = exp(vec3(1.05, 0.16, 0.13).mul(path).negate());
+    const bodyLight = clamp(uBrightness, 0.4, 1.4).mul(mix(float(0.16), float(1.0), day));
+    const body = mix(vec3(0.004, 0.088, 0.104), vec3(0.006, 0.108, 0.098), isGrotto).mul(bodyLight);
+    const color = below.mul(through).add(body.mul(float(1.0).sub(exp(path.mul(-0.9))))).toVar();
 
+    // Bath salts dye what is seen through it and cloud it a little; starlight salts glow.
     const minMix = clamp(uMineralStrength, 0.0, 1.0);
     const bio = clamp(uBiolum, 0.0, 1.0);
     If(minMix.greaterThan(0.01), () => {
-      const fizz = vnoise2(p.mul(5.8).add(vec2(uTime.mul(0.55), uTime.mul(-0.42))));
-      const fizzBand = smoothstep(0.68, 0.92, fizz).mul(minMix).mul(0.14);
-      const spaBody = mix(uMineralColor.mul(float(0.55).add(depthBand.mul(0.42))), vec3(0.006, 0.016, 0.085), bio.mul(0.88));
-      baseWater.assign(mix(baseWater, spaBody, minMix.mul(0.84)));
-      baseWater.addAssign(mix(uMineralColor, vec3(0.06, 0.65, 1.0), bio).mul(0.75).mul(fizzBand));
+      const swirl = vnoise2(p.mul(1.1).add(poolSlope(p.mul(0.5), uTime.mul(0.3)).mul(1.6)).add(vec2(uTime.mul(0.10), uTime.mul(-0.07))));
+      const dye = mix(uMineralColor.div(max(uMineralColor.r, max(uMineralColor.g, uMineralColor.b))), vec3(0.03, 0.22, 0.75), bio.mul(0.88)).toVar();
+      const dyed = dye.mul(dot(color, vec3(0.20, 0.62, 0.18)).mul(2.3)), milk = mix(dye, vec3(1.0), 0.10).mul(mix(float(0.07), float(0.62), day));
+      color.assign(mix(color, mix(dyed, milk, clamp(float(0.30).add(swirl.mul(0.42)), 0.0, 0.7)), minMix));
+      // points of light, each winking in its own time, none thinner than a pixel
+      const cell = floor(p.mul(7.0)), luck = hash21(cell), spot = cell.add(hash22(cell.add(7.3)).mul(0.7).add(0.15)).div(7.0);
+      const size = max(float(0.011), length(fwidth(p)).mul(0.8)), wink = pow(sin(uTime.mul(luck.mul(1.6).add(0.7)).add(luck.mul(90.0))).mul(0.5).add(0.5), 3.0);
+      const star = exp(length(p.sub(spot)).div(size).pow(2.0).negate()).mul(wink).mul(step(0.35, luck)).mul(min(float(0.011).div(size).pow(2.0).mul(2.0), 1.0));
+      color.addAssign(vec3(0.16, 0.95, 1.40).mul(star.mul(1.6).add(smoothstep(0.55, 0.95, swirl).mul(0.05))).mul(bio));
     });
 
-    const causticsRaw = causticFilament(p.mul(0.72).add(vec2(N.x, N.z).mul(0.18)), uTime);
-    const celCaustics = smoothstep(0.32, 0.44, causticsRaw).mul(0.62).add(smoothstep(0.68, 0.77, causticsRaw).mul(0.68));
-    const baseCausticTint = mix(vec3(0.36, 0.94, 0.88), vec3(0.18, 0.86, 0.84), uNight);
-    const bioCausticTint = vec3(0.08, 0.96, 1.32);
-    const mineralCaustic = mix(uMineralColor.mul(1.65).add(vec3(0.08, 0.04, 0.06)), bioCausticTint, bio);
-    const causticTint = mix(baseCausticTint, mineralCaustic, minMix.mul(0.82));
-    const causticGain = float(0.30).add(float(1.0).sub(uNight).mul(0.22)).add(bio.mul(0.48));
-    const causticLight = causticTint.mul(celCaustics).mul(causticGain).mul(clamp(uBrightness, 0.55, 1.4));
-
-    const warmBounce = vec3(0.0).toVar();
-    const lamps = [vec3(2.8, 5.0, -2.5), vec3(9.4, 4.6, -2.2), vec3(-8.5, 2.8, 3.0)];
-    for (const lp of lamps) {
-      const toLamp = lp.sub(wp);
-      const ld = length(toLamp);
-      const lDir = toLamp.div(max(ld, 0.1));
-      const hLamp = normalize(lDir.add(V));
-      const sp = pow(max(dot(N, hLamp), 0.0), 76.0).div(float(1.0).add(ld.mul(ld).mul(0.032)));
-      const spCel = smoothstep(0.18, 0.28, sp).mul(0.78).add(sp.mul(0.48));
-      warmBounce.addAssign(vec3(1.25, 0.66, 0.18).mul(spCel).mul(float(0.46).add(uNight.mul(0.92))));
-    }
-    warmBounce.addAssign(vec3(0.95, 0.40, 0.08).mul(smoothstep(1.5, -5.5, p.x)).mul(float(0.06).add(uNight.mul(0.09))));
-
-    const specRaw = pow(max(dot(N, H), 0.0), 180.0);
-    const specSharp = smoothstep(0.28, 0.36, specRaw).mul(0.88).add(specRaw.mul(0.55)).mul(float(0.95).add(float(1.0).sub(uNight).mul(0.45)));
-    const specBroad = pow(max(dot(N, H), 0.0), 36.0).mul(0.12);
-    const glintNoise = vnoise2(p.mul(11.5).add(vec2(uTime.mul(1.2), uTime.mul(-0.9))));
-    const starGlint = smoothstep(0.72, 0.92, glintNoise).mul(pow(max(dot(N, H), 0.0), 28.0)).mul(1.45);
-    const specTint = mix(vec3(1.0, 0.94, 0.78), vec3(0.68, 0.88, 1.0), uNight);
-
+    // What it mirrors: the sky, and at a low angle the dark parapet and pots round the pool.
+    const ndotv = max(dot(N, V), 0.0);
+    const fres = float(0.035).add(float(0.965).mul(pow(clamp(float(1.0).sub(ndotv), 0.0, 1.0), 4.4)));
     const R = reflect(V.negate(), N);
-    const envRefl = mix(uHorizonColor.mul(0.78), uSkyColor.mul(0.84), smoothstep(0.0, 0.56, max(R.y, 0.0)));
+    const up = max(R.y, 0.06);
+    const sky = mix(uHorizonColor, uSkyColor, smoothstep(0.02, 0.7, up)).mul(mix(1.0, 0.85, uNight)).toVar();
+    const wall = mix(vec3(0.030, 0.046, 0.042), vec3(0.008, 0.012, 0.016), uNight);
+    sky.assign(mix(wall, sky, smoothstep(0.10, 0.34, up).mul(0.92).add(0.08)));
+    // ... or, where there is one, the true mirror at the pool's height, pulled about by the ripples
+    if (mirrors) {
+      // a slope moves the reflection up and down more than sideways, the more so the lower one looks; steep ripples no longer
+      // add to it, and between two of them the picture is drawn out into a streak
+      const lean = cameraViewMatrix.mul(vec4(N.x, 0, N.z, 0)).xy, tilt = lean.div(length(lean).mul(5).add(1)).mul(vec2(V.y.mul(-0.9).sub(0.08), -0.9)).toVar(), at = screenUV.flipX().add(tilt).toVar();
+      const spread = fwidth(at.y).max(0.0008).mul(1.5).add(length(tilt).mul(0.42)).min(0.07).toVar(), blur = log2(max(length(fwidth(at)).mul(screenSize.y).mul(0.5), 1)).max(spread.mul(46)).max(1.7).min(5).toVar();
+      If(inPool.greaterThan(0.5), () => {
+        const sum = vec3(0).toVar();
+        for (const [k, w] of [[-1, 0.2], [-0.45, 0.25], [0, 0.1], [0.45, 0.25], [1, 0.2]]) { const q = clamp(at.add(vec2(0, spread.mul(k))), 0.001, 0.999); sum.addAssign(mix(mirrors.upper.sample(q).level(blur).rgb, mirrors.lower.sample(q).level(blur).rgb, isGrotto).mul(w)); }
+        sky.assign(sum);
+      });
+    }
+    color.assign(mix(color, sky, clamp(fres, 0.0, 0.92)));
 
-    const celWake = smoothstep(0.12, 0.25, wakeFoam).mul(0.34).add(clamp(wakeFoam, 0.0, 0.18));
-    const wakeCol = mix(mix(vec3(0.86, 0.98, 0.96), uMineralColor.mul(1.5).add(vec3(0.35, 0.30, 0.32)), minMix.mul(0.65)), vec3(0.16, 1.25, 1.55), bio);
-
-    const bodyCol = baseWater.add(causticLight).add(warmBounce);
-    const color = mix(bodyCol, envRefl, clamp(fres.mul(0.92).add(0.04), 0.04, 0.42)).toVar();
-    color.addAssign(specTint.mul(specSharp.add(specBroad).add(starGlint)));
-    color.addAssign(wakeCol.mul(clamp(celWake, 0.0, 0.48)));
-    If(bio.greaterThan(0.02), () => {
-      const starCell = vnoise2(p.mul(14.0).add(vec2(uTime.mul(0.3), uTime.mul(0.2))));
-      const bioSpark = smoothstep(0.76, 0.94, starCell).mul(bio).mul(1.15);
-      color.addAssign(vec3(0.22, 1.05, 1.42).mul(bioSpark));
+    // The hanging lamps, mirrored: each a bright ring of glass round its bulb, pulled about by the ripples.
+    if (uLamps) If(uNight.greaterThan(0.05).and(R.y.greaterThan(0.12)).and(isGrotto.lessThan(0.5)), () => {
+      const seenLamps = vec3(0.0).toVar();
+      Loop(lamps.length, ({ i }) => {
+        const lamp = uLamps.element(i), up = lamp.y.sub(wp.y), hit = wp.xz.add(R.xz.mul(up.div(R.y)));
+        const d = length(hit.sub(lamp.xz)).div(max(lamp.w, 0.01)), soft = clamp(up.mul(length(fwidth(N.xz))).div(max(lamp.w, 0.01)), 0.22, 0.6);
+        // the wider a rough patch of water spreads it, the fainter
+        const wide = soft.add(1.0), bulb = soft.add(0.24);
+        seenLamps.addAssign(vec3(0.75, 0.38, 0.11).div(wide.mul(wide)).mul(float(1.0).sub(smoothstep(float(1.0).sub(soft), wide, d)))
+          .add(vec3(1.0, 0.66, 0.28).div(bulb.mul(bulb)).mul(float(1.0).sub(smoothstep(0.10, bulb, d)))).mul(step(0.01, lamp.w)));
+      });
+      color.addAssign(seenLamps.mul(fres).mul(uNight));
     });
+    // The sun's glitter.
+    const ndoth = max(dot(N, normalize(V.add(L))), 0.0);
+    const glitter = pow(ndoth, 900.0).mul(5.0).add(pow(ndoth, 90.0).mul(0.10));
+    color.addAssign(mix(vec3(1.0, 0.95, 0.84), vec3(0.34, 0.44, 0.56), uNight).mul(glitter).mul(mix(0.55, 1.0, near)));
 
-    const baseAlpha = mix(0.66, 0.90, clamp(fres.mul(1.6).add(clamp(celWake, 0.0, 0.24)), 0.0, 1.0));
-    const alpha = mix(baseAlpha, float(0.92), clamp(minMix.mul(0.68).add(bio.mul(0.22)), 0.0, 0.92));
-    return vec4(color, alpha);
+    const foam = smoothstep(0.10, 0.26, wakeFoam).mul(0.22).add(clamp(wakeFoam, 0.0, 0.16));
+    const foamCol = mix(mix(vec3(0.80, 0.92, 0.90), uMineralColor.mul(1.5).add(vec3(0.35, 0.30, 0.32)), minMix.mul(0.65)), vec3(0.16, 1.25, 1.55), bio);
+    color.assign(mix(color, foamCol.mul(mix(0.35, 1.0, day)), clamp(foam, 0.0, 0.36)));
+    return color;
   });
 
-  const waterRes = evalWater();
-  mat.colorNode = waterRes.rgb;
-  mat.opacityNode = waterRes.a;
+  mat.colorNode = evalWater();
 
   return { material: mat, uniforms };
 }
 
-const fbm3 = Fn(([pIn]) => {
-  const p = pIn.toVar();
-  const s = float(0.0).toVar();
-  const a = float(0.55).toVar();
-  Loop({ start: 0, end: 3, name: 'oct' }, () => {
-    s.addAssign(a.mul(gn3(p)));
-    p.assign(p.mul(2.08).add(vec3(13.7, -5.1, 9.2)));
-    a.mulAssign(0.48);
-  });
-  return s;
-}).setLayout({
-  name: 'fbm3',
-  type: 'float',
-  inputs: [{ name: 'pIn', type: 'vec3' }],
-});
-
-const flameSheets = Fn(([p]) => {
-  const r1 = float(1.0).sub(abs(gn3(p)));
-  const r2 = float(1.0).sub(abs(gn3(p.mul(2.25).add(vec3(4.3, -2.1, 7.8)))));
-  return pow(clamp(r1, 0.0, 1.0), 2.45).mul(0.66).add(pow(clamp(r2, 0.0, 1.0), 2.65).mul(0.34));
-}).setLayout({
-  name: 'flameSheets',
-  type: 'float',
-  inputs: [{ name: 'p', type: 'vec3' }],
-});
-
-const bbSoot = Fn(([T]) => {
-  const x = clamp(T.sub(900.0).div(1400.0), 0.0, 1.0);
-  const rad = pow(x, 2.75).mul(4.2).add(x.mul(0.06));
-  const c0 = vec3(1.00, 0.025, 0.000);
-  const c1 = vec3(1.00, 0.105, 0.001);
-  const c2 = vec3(1.00, 0.320, 0.010);
-  const c3 = vec3(1.00, 0.780, 0.240);
-  const tint = vec3(0.0).toVar();
-  If(x.lessThan(0.36), () => {
-    tint.assign(mix(c0, c1, x.div(0.36)));
-  }).ElseIf(x.lessThan(0.76), () => {
-    tint.assign(mix(c1, c2, x.sub(0.36).div(0.40)));
-  }).Else(() => {
-    tint.assign(mix(c2, c3, x.sub(0.76).div(0.24)));
-  });
-  return tint.mul(rad);
-}).setLayout({
-  name: 'bbSoot',
-  type: 'vec3',
-  inputs: [{ name: 'T', type: 'float' }],
-});
-
-const cameraTonemap = Fn(([c]) => {
-  const k = float(0.045);
-  const kn = float(0.62);
-  const cc = max(c, vec3(0.0));
-  const ex = max(cc.sub(kn), vec3(0.0));
-  const keep = float(1.0).sub(k.mul(2.0));
-  const mEx = vec3(
-    ex.x.mul(keep).add(ex.y.mul(k)).add(ex.z.mul(k)),
-    ex.x.mul(k).add(ex.y.mul(keep)).add(ex.z.mul(k)),
-    ex.x.mul(k).add(ex.y.mul(k)).add(ex.z.mul(keep))
-  );
-  const v = cc.sub(ex).add(mEx);
-  const rolled = vec3(kn).add(vec3(float(1.0).sub(kn)).mul(vec3(1.0).sub(exp(v.sub(kn).negate().div(float(1.0).sub(kn))))));
-  const mapped = mix(rolled, v, step(v, vec3(kn)));
-  return clamp(mapped, 0.0, 1.0).mul(1.35);
-}).setLayout({
-  name: 'cameraTonemap',
-  type: 'vec3',
-  inputs: [{ name: 'c', type: 'vec3' }],
-});
-
-export function createProceduralFireNodeMaterial() {
-  const uTime = uniform(0.0);
-  const uFireSize = uniform(1.0);
-  const uStoke = uniform(0.0);
-  const uPop = uniform(0.0);
-  const uGust = uniform(new THREE.Vector2(0, 0));
-  const uCamLocal = uniform(new THREE.Vector3(0, 0, 2));
-  const uDetail = uniform(0.0);
-
-  const uniforms = { uTime, uFireSize, uStoke, uPop, uGust, uCamLocal, uDetail };
-
-  const sampleFlame = Fn(([p]) => {
-    const out = vec3(0.0).toVar();
-    const h = clamp(p.y.add(0.5), 0.0, 1.0);
-    const sizeK = clamp(uFireSize.add(uStoke.mul(0.28)).add(uPop.mul(0.16)), 0.35, 1.48);
-    const hScaled = h.div(max(sizeK, 0.35));
-    const pxz = vec2(p.x, p.z);
-    const inBounds = hScaled.lessThanEqual(1.02).and(dot(pxz, pxz).lessThanEqual(0.24));
-
-    If(inBounds, () => {
-      const puff = float(1.0).add(sin(uTime.mul(11.4).add(p.x.mul(5.0))).mul(0.12)).add(cos(uTime.mul(18.1).sub(p.z.mul(5.0))).mul(0.07));
-      const lean = uGust.mul(h.mul(h).mul(0.52)).add(vec2(sin(uTime.mul(2.1)), cos(uTime.mul(1.7))).mul(h.mul(h).mul(0.045)));
-      const qxz = pxz.sub(lean);
-      const q = vec3(qxz.x, p.y, qxz.y);
-      const maxEnvR = mix(0.46, 0.32, clamp(hScaled, 0.0, 1.0));
-
-      If(dot(qxz, qxz).lessThanEqual(maxEnvR.mul(maxEnvR)), () => {
-        const rise = float(1.85).add(uStoke.mul(0.85)).mul(float(0.50).add(smoothstep(0.0, 0.90, h).mul(1.55)));
-        const ph = uTime.div(0.65);
-        const f0 = fract(ph);
-        const f1 = fract(ph.add(0.5));
-        const w0 = float(1.0).sub(abs(f0.mul(2.0).sub(1.0)));
-        const o0 = vec3(0.37, 0.0, 0.61).mul(floor(ph));
-        const o1 = vec3(0.71, 0.0, 0.29).mul(floor(ph.add(0.5)));
-
-        const turbEnv = smoothstep(0.03, 0.38, h);
-        const sPos0 = q.mul(vec3(7.4, 2.0, 7.4)).sub(vec3(0.0, rise.mul(f0).mul(2.3), 0.0)).add(o0);
-        const sPos1 = q.mul(vec3(7.4, 2.0, 7.4)).sub(vec3(0.0, rise.mul(f1).mul(2.3), 0.0)).add(o1);
-
-        const w1 = float(1.0).sub(w0);
-        const curlX = gn3(sPos0.mul(0.72).add(vec3(5.2, 0.0, 1.3))).mul(w0).add(gn3(sPos1.mul(0.72).add(vec3(5.2, 0.0, 1.3))).mul(w1));
-        const curlZ = gn3(sPos0.mul(0.72).add(vec3(1.7, 3.1, 8.4))).mul(w0).add(gn3(sPos1.mul(0.72).add(vec3(1.7, 3.1, 8.4))).mul(w1));
-        const xz = qxz.add(vec2(curlX, curlZ).mul(turbEnv.mul(0.195).add(0.025)));
-
-        const hClamped = clamp(hScaled, 0.0, 1.0);
-        const plumeR = mix(0.28, 0.10, pow(hClamped, 0.74)).mul(puff);
-        const field = exp(dot(xz, xz).negate().div(max(plumeR.mul(plumeR), 0.001))).mul(0.88).toVar();
-        const rad = mix(0.24, 0.085, pow(hClamped, 0.68));
-        const rT = mix(0.095, 0.032, pow(hClamped, 0.60));
-        const invRT2 = float(1.0).div(max(rT.mul(rT), 0.0004));
-
-        Loop({ start: 0, end: 6, name: 'k' }, ({ k }) => {
-          const fk = float(k);
-          const ang = fk.mul(1.0472).add(0.35).add(sin(uTime.mul(3.1).add(fk.mul(2.3))).mul(0.26));
-          const tc = vec2(cos(ang), sin(ang)).mul(rad);
-          const diff = xz.sub(tc);
-          const d2 = dot(diff, diff).mul(invRT2);
-          const peakH = float(0.60).add(float(0.5).add(sin(fk.mul(3.7).add(uTime.mul(3.8))).mul(0.5)).mul(0.40));
-          const hMask = float(1.0).sub(smoothstep(peakH.mul(0.50), peakH, hScaled));
-          field.assign(max(field, exp(d2.mul(-1.55)).mul(hMask).mul(1.12)));
-        });
-
-        const baseFade = smoothstep(0.0, 0.04, h);
-        const topFade = float(1.0).sub(smoothstep(0.45, 0.98, hScaled));
-        const edgeBox = float(1.0).sub(smoothstep(0.42, 0.495, max(abs(p.x), abs(p.z))));
-        const envMask = field.mul(baseFade).mul(topFade).mul(edgeBox);
-
-        // Skip the 10-call flameSheets + fbm3 evaluation when envMask cannot reach rawFuel >= 0.24
-        If(envMask.greaterThan(0.11), () => {
-          const rMix = mix(flameSheets(sPos1), flameSheets(sPos0), w0);
-          const fMix = mix(fbm3(sPos1.mul(0.62)), fbm3(sPos0.mul(0.62)), w0);
-          const sheetMod = mix(float(0.70).add(rMix.mul(0.48)), rMix.mul(1.52).add(fMix.mul(0.36)), turbEnv);
-
-          const rawFuel = envMask.mul(sheetMod);
-          const soot = smoothstep(0.32, 0.58, rawFuel);
-          const hotCore = smoothstep(0.60, 0.96, rawFuel).mul(float(1.0).sub(smoothstep(0.10, 0.42, hScaled)));
-          const T = mix(920.0, 1660.0, smoothstep(0.32, 0.86, rawFuel)).add(hotCore.mul(560.0)).add(uStoke.mul(95.0)).add(uPop.mul(80.0));
-          const blueZone = smoothstep(0.01, 0.04, h).mul(float(1.0).sub(smoothstep(0.06, 0.12, h)));
-          const blueChem = blueZone.mul(smoothstep(0.24, 0.46, rawFuel)).mul(exp(soot.mul(-3.0)));
-          out.assign(vec3(soot, T, blueChem));
-        });
-      });
-    });
-
-    return out;
-  });
-
-  const mat = new THREE.MeshBasicNodeMaterial({
-    name: 'M_Procedural_Fire_TSL',
-    transparent: true,
-    depthWrite: false,
-    depthTest: true,
-    blending: THREE.AdditiveBlending,
-    side: THREE.BackSide,
-  });
-
-  mat.colorNode = Fn(() => {
-    const ro = uCamLocal;
-    const rd = normalize(positionLocal.sub(uCamLocal));
-    const invD = vec3(1.0).div(rd.add(vec3(1e-6)));
-    const t0 = vec3(-0.5).sub(ro).mul(invD);
-    const t1 = vec3(0.5).sub(ro).mul(invD);
-    const tMin = min(t0, t1);
-    const tMax = max(t0, t1);
-    const tNear = max(max(max(tMin.x, tMin.y), tMin.z), 0.0);
-    const tFar = min(min(tMax.x, tMax.y), tMax.z);
-    If(tFar.lessThanEqual(tNear), () => { Discard(); });
-
-    const stepsF = mix(float(14.0), float(24.0), step(0.5, uDetail));
-    const stepsI = int(stepsF);
-    const ds = tFar.sub(tNear).div(stepsF);
-    const px = vec2(viewportCoordinate.x, viewportCoordinate.y).add(fract(uTime.mul(13.0)).mul(97.0));
-    const jitter = fract(float(52.9829189).mul(fract(dot(px, vec2(0.06711056, 0.00583715)))));
-    const t = tNear.add(ds.mul(jitter)).toVar();
-
-    const accum = vec3(0.0).toVar();
-    const transmittance = float(1.0).toVar();
-
-    Loop({ start: 0, end: 24, name: 'stepIdx' }, ({ stepIdx }) => {
-      If(int(stepIdx).greaterThanEqual(stepsI).or(transmittance.lessThan(0.02)), () => {
-        Break();
-      });
-      const p = ro.add(rd.mul(t));
-      const sf = sampleFlame(p);
-      const soot = sf.x;
-      const T = sf.y;
-      const blueChem = sf.z;
-      If(soot.greaterThan(0.01).or(blueChem.greaterThan(0.005)), () => {
-        const emit = bbSoot(T).mul(soot.mul(9.8)).add(vec3(0.12, 0.30, 1.0).mul(blueChem).mul(2.2));
-        const sigmaT = soot.mul(7.2).add(0.001);
-        const atten = exp(sigmaT.negate().mul(ds));
-        const w = float(1.0).sub(atten).div(sigmaT);
-        accum.addAssign(emit.mul(transmittance).mul(w));
-        transmittance.mulAssign(atten);
-      });
-      t.addAssign(ds);
-    });
-
-    const alpha = clamp(float(1.0).sub(transmittance), 0.0, 0.99);
-    If(alpha.lessThan(0.02), () => { Discard(); });
-    const linearFlame = accum.mul(1.12).div(max(alpha, 0.24));
-    const outRgb = cameraTonemap(linearFlame);
-    return outRgb.mul(pow(alpha, 0.88));
-  })();
-
-  return { material: mat, uniforms };
-}
-
-const cloudFbm = Fn(([pIn]) => {
+/** Heaped cloud, 0..1: broad masses with ever smaller round billows on them. */
+const cloudHeap = Fn(([pIn]) => {
   const p = pIn.toVar();
   const v = float(0.0).toVar();
   const a = float(0.5).toVar();
-  Loop(4, () => {
-    v.addAssign(a.mul(vnoise2(p)));
-    p.assign(p.mul(2.06).add(vec2(7.3, 11.4)));
+  Loop(5, () => {
+    const n = vnoise2(p);
+    v.addAssign(a.mul(mix(n, float(1.0).sub(abs(n.mul(2.0).sub(1.0))), 0.35)));
+    p.assign(vec2(p.x.mul(1.62).sub(p.y.mul(1.24)), p.x.mul(1.24).add(p.y.mul(1.62))).add(vec2(7.3, 11.4)));
     a.mulAssign(0.5);
   });
   return v;
-});
+}).setLayout({ name: 'cloudHeap', type: 'float', inputs: [{ name: 'pIn', type: 'vec2' }] });
 
 export function createSkyDomeNodeMaterial() {
-  const uSky = uniform(new THREE.Color(0x0b1628));
-  const uHaze = uniform(new THREE.Color(0x1f3652));
-  const uSunDir = uniform(new THREE.Vector3(0.5, 0.3, -0.7).normalize());
-  const uSunTint = uniform(new THREE.Color(0xffb570));
-  const uNight = uniform(0.4);
-  const uOvercast = uniform(0.0);
+  const clouds = createCloudSky();
+  const { uSky, uHaze, uSunDir, uSunTint, uNight, uOvercast } = clouds.uniforms;
   const uTime = uniform(0.0);
   const uAuroraBoost = uniform(0.0);
 
@@ -772,32 +490,29 @@ export function createSkyDomeNodeMaterial() {
   mat.colorNode = Fn(() => {
     const dir = normalize(positionLocal);
     const elev = clamp(dir.y, 0.0, 1.0);
-    const horizonBand = pow(float(1.0).sub(elev), 2.55);
-    const col = mix(uSky, uHaze, horizonBand).toVar();
+    const horizonBand = exp(elev.mul(-5.2));
+    const col = mix(uSky.mul(float(1.0).sub(elev.mul(0.22))), hazeToward(uniforms, dir), horizonBand.mul(0.94)).toVar();
 
     const sunDir = normalize(uSunDir);
+    // sundown: between the apricot and the blue lies a band of pale gold, then one of thin green
+    const setting = clamp(float(1.0).sub(sunDir.y.mul(2.1)), 0.0, 1.0).mul(float(1.0).sub(uNight)).mul(dot(dir.xz, sunDir.xz).mul(0.35).add(0.65));
+    const gold = elev.sub(0.17).div(0.13), jade = elev.sub(0.36).div(0.17);
+    col.addAssign(vec3(0.420, 0.235, 0.075).mul(exp(gold.mul(gold).negate())).add(vec3(0.045, 0.110, 0.095).mul(exp(jade.mul(jade).negate()))).mul(setting));
     const sunDot = max(dot(dir, sunDir), 0.0);
     const sunGlow = pow(sunDot, 10.0).mul(0.52).add(pow(sunDot, 180.0).mul(1.35));
     const sunDisc = smoothstep(0.9978, 0.9992, sunDot).mul(2.1);
     const twilight = clamp(float(1.0).sub(abs(sunDir.y).mul(2.1)), 0.0, 1.0);
     col.addAssign(uSunTint.mul(sunGlow.add(sunDisc)).mul(float(0.52).add(twilight.mul(0.52))).mul(float(1.0).sub(uOvercast.mul(0.68))));
 
-    If(dir.y.greaterThan(0.02), () => {
-      const cloudUv = vec2(dir.x, dir.z).div(dir.y.add(0.24)).mul(1.42).add(vec2(uTime.mul(0.008), uTime.mul(-0.005)));
-      const c = cloudFbm(cloudUv);
-      const cov = mix(0.54, 0.34, uOvercast);
-      const cloudMask = smoothstep(cov, cov.add(0.26), c)
-        .mul(smoothstep(0.02, 0.22, dir.y))
-        .mul(float(1.0).sub(smoothstep(0.65, 0.98, dir.y)));
-      const rimEdge = smoothstep(cov, cov.add(0.14), c).mul(float(1.0).sub(smoothstep(cov.add(0.14), cov.add(0.32), c)));
-      const cloudDay = mix(uHaze.mul(1.22).add(0.18), uSunTint.mul(1.25), pow(sunDot, 3.0).mul(0.72))
-        .add(uSunTint.mul(rimEdge).mul(float(0.45).add(twilight.mul(0.55))));
-      const cloudNight = uHaze.mul(0.85).add(vec3(0.04, 0.07, 0.12));
-      const cloudCol = mix(cloudDay, cloudNight, uNight);
-      col.assign(mix(col, cloudCol, cloudMask.mul(float(0.50).add(uOvercast.mul(0.30)))));
+    // high thin streaks
+    If(dir.y.greaterThan(0.06), () => {
+      const high = vec2(dir.x, dir.z).div(dir.y.add(0.15)).mul(0.92).add(vec2(uTime.mul(0.0012), uTime.mul(-0.0008)));
+      const wisp = vnoise2(vec2(high.x.mul(0.9).add(high.y.mul(0.5)), high.y.mul(3.6).sub(high.x.mul(1.9))).add(cloudHeap(high.mul(0.7)).mul(2.2)));
+      const bright = mix(vec3(1.08, 1.07, 1.05), uSunTint.mul(1.35), twilight.mul(0.8));
+      col.assign(mix(col, mix(bright, uHaze, 0.35), smoothstep(0.55, 0.95, wisp).mul(0.20).mul(smoothstep(0.10, 0.45, dir.y)).mul(float(1.0).sub(uNight))));
     });
 
-    const auroraAmt = smoothstep(0.34, 0.78, uNight).mul(float(0.58).add(uAuroraBoost.mul(0.75))).mul(float(1.0).sub(uOvercast.mul(0.75)));
+    const auroraAmt = smoothstep(0.34, 0.78, uNight).mul(float(0.16).add(uAuroraBoost.mul(1.0))).mul(float(1.0).sub(uOvercast.mul(0.75)));
     If(auroraAmt.greaterThan(0.02).and(dir.y.greaterThan(0.06)), () => {
       const aCoord = vec2(dir.x.mul(3.4).add(sin(dir.z.mul(2.6).add(uTime.mul(0.22))).mul(0.85)), dir.y.mul(2.4));
       const waveA = sin(aCoord.x.mul(2.3).add(uTime.mul(0.42))).mul(0.5).add(0.5);
@@ -811,39 +526,50 @@ export function createSkyDomeNodeMaterial() {
 
     If(uNight.greaterThan(0.14).and(dir.y.greaterThan(0.05)).and(uOvercast.lessThan(0.75)), () => {
       const mwDist = abs(dir.x.mul(0.65).add(dir.z.mul(0.35)).sub(dir.y.mul(0.42)));
-      const mwBand = exp(mwDist.mul(mwDist).mul(-12.0)).mul(smoothstep(0.08, 0.42, dir.y)).mul(smoothstep(0.30, 0.80, uNight));
-      col.addAssign(vec3(0.16, 0.24, 0.44).mul(mwBand).mul(0.45));
+      const mwBand = exp(mwDist.mul(mwDist).mul(-16.0)).mul(smoothstep(0.08, 0.42, dir.y)).mul(smoothstep(0.30, 0.80, uNight));
+      const mwDust = cloudHeap(vec2(dir.x.sub(dir.z), dir.y).mul(5.5));
+      col.addAssign(vec3(0.13, 0.17, 0.27).mul(mwBand).mul(smoothstep(0.28, 0.72, mwDust)).mul(0.42).mul(float(1.0).sub(uOvercast)));
 
-      const cell = floor(dir.mul(185.0));
+      // Stars: one at a random spot in some cells of a grid through the sky, a round point never thinner than a pixel;
+      // most are faint, a few bright.
+      const grid = dir.mul(78.0);
+      const cell = floor(grid);
       const h = hash31(cell);
-      If(h.greaterThan(0.989), () => {
-        const twinkle = float(0.58).add(sin(uTime.mul(float(1.8).add(fract(h.mul(91.7)).mul(3.2))).add(h.mul(60.0))).mul(0.42));
-        const mask = smoothstep(0.05, 0.28, dir.y).mul(smoothstep(0.14, 0.68, uNight)).mul(float(1.0).sub(uOvercast));
-        const starTint = mix(vec3(0.84, 0.92, 1.0), vec3(1.0, 0.90, 0.74), fract(h.mul(43.1)));
-        col.addAssign(starTint.mul(twinkle).mul(mask).mul(1.18));
+      If(h.greaterThan(0.90), () => {
+        const at = normalize(cell.add(hash33(cell).mul(0.6).add(0.2)));
+        const pixel = length(fwidth(dir));
+        const size = max(float(0.0011), pixel.mul(0.75));
+        const point = float(1.0).sub(smoothstep(size.mul(0.35), size, length(dir.sub(at))));
+        const power = pow(fract(h.mul(417.3)), 7.0).mul(2.1).add(0.13);
+        const twinkle = float(0.82).add(sin(uTime.mul(float(1.3).add(fract(h.mul(91.7)).mul(2.6))).add(h.mul(600.0))).mul(0.18));
+        const mask = smoothstep(0.03, 0.30, dir.y).mul(smoothstep(0.14, 0.68, uNight)).mul(float(1.0).sub(uOvercast));
+        const starTint = mix(vec3(0.78, 0.88, 1.0), vec3(1.0, 0.86, 0.68), fract(h.mul(43.1)));
+        col.addAssign(starTint.mul(point).mul(power).mul(twinkle).mul(mask));
       });
     });
 
+    col.assign(clouds.over(col, dir));
     const overcastCol = mix(vec3(0.42, 0.49, 0.56), vec3(0.06, 0.10, 0.16), uNight);
     col.assign(mix(col, overcastCol, uOvercast.mul(0.42)));
     return col;
   })();
 
-  return { material: mat, uniforms };
+  return { material: mat, uniforms, clouds };
 }
 
-const islandFootprintDist = Fn(([xz]) => {
-  const qUp = abs(xz.sub(vec2(-0.5, -2.8))).sub(vec2(18.6, 10.6));
-  const dUp = length(max(qUp, vec2(0.0))).add(min(max(qUp.x, qUp.y), 0.0));
-  const qLo = abs(xz.sub(vec2(0.0, 13.4))).sub(vec2(15.2, 6.4));
-  const dLo = length(max(qLo, vec2(0.0))).add(min(max(qLo.x, qLo.y), 0.0));
-  const h = clamp(float(0.5).add(dLo.sub(dUp).mul(0.5).div(2.2)), 0.0, 1.0);
-  return mix(dLo, dUp, h).sub(h.mul(float(1.0).sub(h)).mul(2.2));
-});
+/** The sea's swell: [rad/m along x, along z, rad/s, phase, metres] of each wave. */
+const SWELL = [[0.12, 0.04, 0.92, 0, 0.15], [-0.05, 0.16, -0.74, Math.PI / 2, 0.13], [0.09, -0.11, 1.24, 0, 0.08]];
+/** How high the sea stands at (x, z), within 70 m of the middle: what floats there goes by it. */
+export const seaLevel = (x, z, t) => SWELL.reduce((y, [kx, kz, w, ph, high]) => y + Math.sin(x * kx + z * kz + t * w + ph) * high, -4.15);
 
-export function createCoastalOceanNodeMaterial() {
+/** `shore`: how far each point of the sea is from the rocks ({ texture, uvAt }); open water without it. `clouds`: the sky's,
+ * mirrored in it. */
+export function createCoastalOceanNodeMaterial({ shore = null, clouds = null, posts = [] } = {}) {
+  const waves = createSeaWaves(), land = { sun: null }; // land.sun: the light whose shadows fall on the sea, once it has drawn them
+  const uPosts = posts.length ? uniformArray(posts.map((p) => new THREE.Vector4(...p))) : null;
   const uSea = uniform(new THREE.Color(0x0c344c));
   const uShallow = uniform(new THREE.Color(0x1e6b6e));
+  const uSky = uniform(new THREE.Color(0x0b1628));
   const uHaze = uniform(new THREE.Color(0x1f3652));
   const uSunDir = uniform(new THREE.Vector3(0.5, 0.3, -0.7).normalize());
   const uSunTint = uniform(new THREE.Color(0xffb570));
@@ -852,18 +578,16 @@ export function createCoastalOceanNodeMaterial() {
   const uTime = uniform(0.0);
   const uAuroraBoost = uniform(0.0);
 
-  const uniforms = { uSea, uShallow, uHaze, uSunDir, uSunTint, uNight, uOvercast, uTime, uAuroraBoost };
+  const uniforms = { uSea, uShallow, uSky, uHaze, uSunDir, uSunTint, uNight, uOvercast, uTime, uAuroraBoost };
   const mat = new THREE.MeshBasicNodeMaterial({
     name: 'M_Sanctuary_CoastalOcean_TSL',
-    fog: false,
   });
 
   mat.positionNode = Fn(() => {
     const wp = positionWorld;
-    const w1 = sin(wp.x.mul(0.12).add(wp.z.mul(0.04)).add(uTime.mul(0.92))).mul(0.15);
-    const w2 = cos(wp.z.mul(0.16).sub(wp.x.mul(0.05)).sub(uTime.mul(0.74))).mul(0.13);
-    const w3 = sin(wp.x.mul(0.09).sub(wp.z.mul(0.11)).add(uTime.mul(1.24))).mul(0.08);
-    return positionLocal.add(vec3(0.0, w1.add(w2).add(w3), 0.0));
+    const swell = SWELL.map(([x, z, w, ph, high]) => sin(wp.x.mul(x).add(wp.z.mul(z)).add(uTime.mul(w)).add(ph)).mul(high)).reduce((a, b) => a.add(b));
+    const near = float(1.0).sub(smoothstep(70.0, 240.0, length(wp.xz))); // the horizon is a straight line
+    return positionLocal.add(vec3(0.0, swell.mul(near), 0.0));
   })();
 
   mat.colorNode = Fn(() => {
@@ -878,61 +602,123 @@ export function createCoastalOceanNodeMaterial() {
       .sub(sin(wp.z.mul(0.16).sub(wp.x.mul(0.05)).sub(uTime.mul(0.74))).mul(0.16 * 0.13))
       .sub(cos(wp.x.mul(0.09).sub(wp.z.mul(0.11)).add(uTime.mul(1.24))).mul(0.11 * 0.08));
 
-    const n1 = vnoise2(xz.mul(0.42).add(vec2(uTime.mul(0.48), uTime.mul(-0.34))));
+    // The sea's own chop, stronger under the gusts that wander across the bay.
+    const pixel = length(fwidth(xz)).add(0.0001);
     const n2 = vnoise2(xz.mul(1.15).sub(vec2(uTime.mul(0.62), uTime.mul(0.51))));
-    const n3 = sin(xz.x.mul(0.65).add(xz.y.mul(0.38)).add(uTime.mul(1.85))).mul(0.5).add(0.5);
-    const microX = n1.sub(0.5).mul(0.14).add(n2.sub(0.5).mul(0.09)).add(n3.sub(0.5).mul(0.05));
-    const microZ = n2.sub(0.5).mul(0.14).sub(n1.sub(0.5).mul(0.09));
-    const N = normalize(vec3(dx.negate().add(microX), 1.0, dz.negate().add(microZ)));
+    const gust = vnoise2(xz.mul(0.035).add(vec2(uTime.mul(0.05), uTime.mul(0.03)))).mul(0.75).add(vnoise2(xz.mul(0.011)).mul(0.5)).add(0.42).toVar();
+    const chop = waves.slopes(xz).toVar();
+    const slope = vec2(dx, dz).add(chop.xy.mul(gust)).toVar();
+    const N = normalize(vec3(slope.x.negate(), 1.0, slope.y.negate()));
+    const rough = chop.w.mul(gust).mul(gust).toVar(), spread = rough.sqrt().toVar();
 
-    const shoreD = islandFootprintDist(xz);
-    const rockJitter = vnoise2(xz.mul(0.28)).sub(0.5).mul(1.4);
-    const sd = shoreD.add(rockJitter);
+    const stone = shore ? texture(shore.texture, shore.uvAt(xz)).r.toVar() : float(40.0);
+    const sd = stone.add(vnoise2(xz.mul(0.28)).sub(0.5).mul(0.9)).toVar();
 
-    const shallowBand = float(1.0).sub(smoothstep(0.0, 11.0, max(0.0, sd)));
-    const waterCol = mix(uSea, uShallow, shallowBand.mul(0.44)).toVar();
+    const shallowBand = float(1.0).sub(smoothstep(0.0, 11.0, max(0.0, sd))).toVar();
+    // what comes back up out of the water: next to nothing from the deep, more off the island's shelf; less under a low sun
+    const lit = smoothstep(-0.1, 0.6, uSunDir.y).mul(0.6).add(0.4).toVar();
+    const shelf = uShallow.mul(lit).toVar();
+    // under the pier and the arches little light goes in, and little comes back
+    const open = shore ? share(skyAt(wp, vec3(0, 1, 0), 0.5), vec3(0, 1, 0)).toVar() : float(1), sunny = float(1).toVar();
+    if (land.sun?.shadow.map) {
+      const inSun = lightShadowMatrix(land.sun).mul(vec4(wp.add(vec3(chop.x, 0, chop.y).mul(0.9)), 1)).xyz.toVar(), within = step(abs(inSun.x.sub(0.5)).max(abs(inSun.y.sub(0.5))), 0.499).mul(step(inSun.z, 1));
+      sunny.assign(mix(float(1), texture(land.sun.shadow.map.depthTexture, vec2(inSun.x, inSun.y.oneMinus())).compare(inSun.z).r, within));
+    }
+    shelf.mulAssign(sunny.mul(0.62).add(0.38).mul(open.mul(0.85).add(0.15)));
+    // the bed shows through: weed and rock in dark patches on pale sand, wandering as the surface tilts
+    If(shallowBand.greaterThan(0), () => {
+      const bedAt = xz.sub(V.xz.div(max(V.y, 0.3)).mul(0.9)).add(slope.mul(0.8)), weed = smoothstep(0.42, 0.62, vnoise2(bedAt.mul(0.42)).mul(0.65).add(vnoise2(bedAt.mul(1.35)).mul(0.35))).mul(smoothstep(0.12, 0.5, V.y));
+      shelf.mulAssign(mix(vec3(1), vec3(0.30, 0.36, 0.40), weed.mul(shallowBand)));
+    });
+    const waterCol = mix(uSea.mul(vec3(1.2, 0.52, 0.56)).mul(lit).mul(open.mul(0.7).add(0.3)).add(vec3(0.001, 0.003, 0.004)), shelf, shallowBand.mul(0.36)).toVar();
 
     const crest = smoothstep(0.08, 0.34, wp.y.add(4.15));
-    waterCol.addAssign(uShallow.mul(crest).mul(float(0.22).sub(uNight.mul(0.12))));
+    waterCol.addAssign(shelf.mul(crest).mul(float(0.14).sub(uNight.mul(0.06))));
 
-    const fresnel = float(0.03).add(float(0.97).mul(pow(float(1.0).sub(max(dot(N, V), 0.0)), 4.2)));
-    const reflCol = mix(uHaze.mul(float(0.92).sub(uNight.mul(0.18))), uSea.mul(1.25), 0.18);
-    waterCol.assign(mix(waterCol, reflCol, clamp(fresnel.mul(0.74), 0.05, 0.78)));
+    // a facet turned from the eye is hidden behind the wave before it: what shows leans back into sight
+    const nv = dot(N, V), facing = min(nv.add(sqrt(nv.mul(nv).add(0.010))).mul(0.5), 1);
+    // a rough sea turns its facets to the eye: it never quite becomes a mirror toward the horizon
+    const fresnel = float(0.02).add(float(0.98).mul(pow(float(1.0).sub(facing), exp(spread.mul(-2.69)).mul(5.0))).div(pow(spread, 1.5).mul(22.7).add(1.0))).toVar();
+    // (nor does a facet that leans too far mirror the horizon's bright rim: it shows the wave in front, so the look-up eases off)
+    const ry = reflect(V.negate(), N).y, up = ry.add(sqrt(ry.mul(ry).add(0.07))).mul(0.5).add(spread.mul(0.9)).toVar();
+    const reflCol = mix(hazeToward(uniforms, reflect(V.negate(), N)), uSky.mul(0.92), up.add(0.03).div(up.add(0.24)).mul(1.15)).mul(mix(0.92, 0.72, uNight)).toVar();
+    if (clouds) {
+      const R = reflect(V.negate(), N);
+      reflCol.assign(mix(reflCol, clouds.over(reflCol, normalize(vec3(R.x, up.add(0.03), R.z)), float(1).sub(smoothstep(0.05, 0.55, length(R.xz))).mul(3.5).add(5.5)), 0.85));
+    }
+    reflCol.mulAssign(open.mul(0.9).add(0.1));
+    // a rock stands on its own dark image, which the chop breaks up; and where it goes under, its foot shades the water
+    if (shore) If(stone.lessThan(4), () => {
+      const R = reflect(V.negate(), N).toVar(), flat = length(R.xz).max(1e-3), to = R.xz.div(flat), climb = R.y.max(0.02).div(flat), seen = float(0).toVar();
+      for (const far of [0.25, 0.6, 1.1, 1.9, 3.0]) seen.assign(max(seen, float(1).sub(smoothstep(0.02, 0.32, texture(shore.texture, shore.uvAt(xz.add(to.mul(far)))).level(0).r)).mul(float(1).sub(smoothstep(0.45, 1.15, climb.mul(far))))));
+      reflCol.assign(mix(reflCol, vec3(0.085, 0.080, 0.072).mul(uSky.r.add(uSky.g).add(uSky.b).mul(0.5)), seen.mul(0.85)));
+      waterCol.mulAssign(float(1).sub(float(1).sub(smoothstep(0.0, 0.55, stone)).mul(0.55)));
+    });
+    // light coming up through the back of a wave
+    waterCol.addAssign(shelf.mul(clamp(chop.z.mul(0.16).add(0.04), 0.0, 0.3)).mul(mix(0.55, 0.12, uNight)));
+    waterCol.assign(mix(waterCol, reflCol, fresnel.div(fresnel.mul(0.35).add(1.0))));
 
     const L = normalize(uSunDir);
     const H = normalize(L.add(V));
-    const specTight = pow(max(dot(N, H), 0.0), 210.0).mul(2.35);
-    const specWide = pow(max(dot(N, H), 0.0), 32.0).mul(0.32);
-    const glitterPath = smoothstep(0.58, 0.92, n2).mul(pow(max(dot(N, H), 0.0), 56.0)).mul(1.65);
-    waterCol.addAssign(uSunTint.mul(specTight.add(specWide).add(glitterPath)).mul(float(1.0).sub(uNight.mul(0.32))).mul(float(1.0).sub(uOvercast.mul(0.72))));
+    const h2 = max(dot(N, H), 0.05).pow(2.0), lobe = rough.mul(0.5).add(0.0011);
+    const glitter = exp(float(1.0).sub(h2).div(h2).div(lobe.mul(-2.0))).mul(float(0.0040).div(lobe)).mul(n2.mul(0.7).add(0.6));
+    const sheen = pow(max(dot(N, H), 0.0), 60.0).mul(0.07);
+    waterCol.addAssign(uSunTint.mul(sunny).mul(glitter.add(sheen)).mul(float(1.0).sub(uNight.mul(0.32))).mul(float(1.0).sub(uOvercast.mul(0.72))));
 
-    const seaAurora = smoothstep(0.38, 0.80, uNight).mul(float(0.32).add(uAuroraBoost.mul(0.55))).mul(float(1.0).sub(uOvercast.mul(0.75)));
+    const seaAurora = smoothstep(0.38, 0.80, uNight).mul(float(0.08).add(uAuroraBoost.mul(0.8))).mul(float(1.0).sub(uOvercast.mul(0.75)));
     If(seaAurora.greaterThan(0.02), () => {
       const aWave = sin(xz.x.mul(0.08).add(uTime.mul(0.55))).mul(0.5).add(0.5);
       const aTint = mix(vec3(0.06, 0.62, 0.48), vec3(0.36, 0.16, 0.68), aWave);
       waterCol.addAssign(aTint.mul(fresnel).mul(seaAurora).mul(0.45));
     });
 
-    const foamNoise = vnoise2(xz.mul(1.85).add(vec2(uTime.mul(0.32), uTime.mul(-0.26)))).mul(0.60)
-      .add(vnoise2(xz.mul(4.6).sub(vec2(uTime.mul(0.52), uTime.mul(0.44)))).mul(0.40));
-    const waveBand1 = sin(sd.mul(3.4).sub(uTime.mul(2.15))).mul(0.5).add(0.5);
-    const tightEdge = float(1.0).sub(smoothstep(-0.15, 1.45, sd)).mul(smoothstep(-1.0, 0.10, sd));
-    const lacyFoam = smoothstep(0.54, 0.84, foamNoise.add(tightEdge.mul(0.36)).add(waveBand1.mul(0.16))).mul(tightEdge);
-    const foamCol = mix(vec3(0.76, 0.86, 0.90), uHaze.mul(1.12).add(0.10), float(0.45).add(uNight.mul(0.35)));
-    waterCol.assign(mix(waterCol, foamCol, clamp(lacyFoam.mul(0.46), 0.0, 0.46)));
+    // The pier's lantern: its light on the water (W/m2 on a flat patch), thrown back by the facets that happen to face it.
+    const toLamp = vec3(-2.62, -0.05, 22.46).sub(wp), lampD2 = dot(toLamp, toLamp), lampL = toLamp.div(lampD2.sqrt());
+    const lamplight = vec3(1.0, 0.515, 0.107).mul(uNight.mul(20.0)).mul(max(dot(N, lampL), 0.0)).div(lampD2).toVar();
+    const lampH = normalize(lampL.add(V)), lh2 = max(dot(N, lampH), 0.05).pow(2.0), facets = lobe.mul(2.0);
+    const lampF = float(0.02).add(float(0.98).mul(pow(float(1.0).sub(clamp(dot(V, lampH), 0.0, 1.0)), 5.0)));
+    waterCol.addAssign(lamplight.mul(exp(float(1.0).sub(lh2).div(lh2).div(facets.negate())).div(facets.mul(lh2).mul(lh2).mul(Math.PI))).mul(lampF).div(max(facing, 0.12).mul(4.0)));
+    waterCol.addAssign(shelf.mul(lamplight).mul(shallowBand.mul(0.8).add(0.2).div(Math.PI)));
 
-    const pierDist = length(xz.sub(vec2(-2.62, 22.42)));
-    const pierShimmer = exp(pierDist.mul(-0.32)).mul(float(0.45).add(n2.mul(0.55))).mul(float(0.35).add(uNight.mul(0.75)));
-    waterCol.addAssign(vec3(1.0, 0.68, 0.28).mul(pierShimmer).mul(0.42));
+    // Broken water round the rock. Waves run in and break one after another; each leaves its foam behind it, which opens into
+    // a net of holes and thins away before the next one comes. At the stone itself the water never quite clears.
+    const reach = float(1.0).sub(smoothstep(0.3, 5.6, sd)).toVar();
+    const wash = vec2(sin(uTime.mul(0.72).add(xz.y.mul(0.5))), cos(uTime.mul(0.61).add(xz.x.mul(0.5)))).mul(0.16); // it is dragged to and fro as it goes
+    const f1 = waves.foam(xz.add(wash).add(slope.mul(0.5)).add(uTime.mul(0.05))), f2 = waves.foam(vec2(xz.x.mul(0.62).sub(xz.y.mul(0.78)), xz.x.mul(0.78).add(xz.y.mul(0.62))).mul(1.73).sub(wash.mul(1.3)).add(slope.mul(0.4)));
+    const lasting = f1.r.mul(0.62).add(f2.r.mul(0.38)).toVar(), bubbles = f1.g.mul(0.5).add(f2.g.mul(0.5)), torn = lasting.sub(0.5);
+    const foam = float(0).toVar(), thick = float(0).toVar();
+    If(sd.lessThan(5.7), () => { // (further out there is none)
+      const beat = fract(sd.mul(0.27).add(uTime.mul(0.115)).add(vnoise2(xz.mul(0.17)).mul(1.9)).add(vnoise2(xz.mul(0.9)).mul(0.22)).add(torn.mul(0.16))).toVar(); // 0 as a wave passes, 1 just before the next
+      const spent = exp(beat.mul(-2.6)).mul(smoothstep(0.0, 0.10, beat)).toVar();
+      const collar = float(1.0).sub(smoothstep(0.0, 0.85, min(sd, stone.add(0.12)).add(sin(uTime.mul(0.9).add(vnoise2(xz.mul(0.5)).mul(6.0))).mul(0.22)))).toVar();
+      const much = reach.mul(spent.mul(0.70).add(0.20)).mul(vnoise2(xz.mul(0.23).add(3.7)).mul(0.9).add(0.55)).add(collar.mul(0.42)).toVar();
+      foam.assign(smoothstep(0.0, 0.34, lasting.sub(float(0.94).sub(much))).mul(smoothstep(0.0, 0.05, much))); thick.assign(smoothstep(0.12, 0.55, lasting.sub(float(0.94).sub(much))));
+      // under and round it the water is pale with the air beaten into it
+      waterCol.addAssign(shelf.mul(smoothstep(0.10, 0.80, much)).mul(lasting.mul(0.9).add(0.12)).mul(0.62));
+    });
+    const foamCol = mix(vec3(0.84, 0.92, 0.94), uHaze.mul(0.34).add(0.02), uNight.mul(0.92)).mul(mix(0.62, 1.0, thick)).mul(bubbles.mul(0.34).add(0.78)).mul(dot(N, L).mul(0.35).add(0.72).min(1.0)).mul(sunny.mul(0.5).add(0.5)).mul(open.mul(0.92).add(0.08)).add(lamplight.mul(0.8 / Math.PI));
+    waterCol.assign(mix(waterCol, foamCol, clamp(foam.mul(thick.mul(0.34).add(0.58)).mul(open.mul(0.5).add(0.5)), 0.0, 0.93)));
+
+    // the pier's piles standing in it: each mirrored in broken pieces toward the eye, dark where it goes on below, a lap of
+    // foam about it that the swell lifts and lets go
+    if (uPosts) If(wp.x.sub(-3.8).abs().lessThan(4.5).and(wp.z.greaterThan(18.5)).and(wp.z.lessThan(27.5)), () => {
+      const toEye = V.xz.div(length(V.xz).max(1e-3)), stand = float(0).toVar(), lap = float(0).toVar();
+      Loop(posts.length, ({ i }) => {
+        const post = uPosts.element(i), d = xz.sub(post.xy.add(vec2(post.w.mul(wp.y.add(4.15)), 0))), near = dot(d, toEye), aside = d.x.mul(toEye.y).sub(d.y.mul(toEye.x)).add(chop.x.sub(chop.y).mul(near.mul(0.55).add(0.12)));
+        stand.assign(max(stand, float(1).sub(smoothstep(post.z.mul(0.85), post.z.mul(1.25).add(near.max(0).mul(0.03)), abs(aside))).mul(smoothstep(-0.02, 0.02, near)).mul(float(1).sub(smoothstep(0.3, 2.6, near)))));
+        const ring = length(d).sub(post.z), beat = sin(uTime.mul(1.5).add(post.x.mul(3)).add(post.y)).mul(0.5).add(0.5), ragged = vnoise2(xz.mul(13).add(uTime.mul(0.5))).mul(0.10);
+        lap.assign(max(lap, float(1).sub(smoothstep(0.0, 0.035, ring.sub(ragged).abs())).mul(0.75).add(float(1).sub(smoothstep(0.0, 0.05, ring.sub(ragged).sub(beat.mul(0.16)).sub(0.10).abs())).mul(beat.oneMinus()).mul(0.5))));
+      });
+      waterCol.mulAssign(float(1).sub(stand.mul(0.80)));
+      waterCol.assign(mix(waterCol, foamCol, lap.mul(0.62).mul(smoothstep(0.25, 0.6, lasting))));
+    });
 
     const camDist = length(xz.sub(vec2(cameraPosition.x, cameraPosition.z)));
-    const fogStart = mix(72.0, 42.0, uOvercast);
-    const fogEnd = mix(310.0, 195.0, uOvercast);
-    const fogF = smoothstep(fogStart, fogEnd, camDist);
-    waterCol.assign(mix(waterCol, uHaze, fogF));
+    const fogF = smoothstep(mix(90.0, 42.0, uOvercast), mix(380.0, 195.0, uOvercast), camDist).mul(mix(0.74, 1.0, uOvercast));
+    waterCol.assign(mix(waterCol, hazeToward(uniforms, V.negate()), fogF));
 
     return waterCol;
   })();
 
-  return { material: mat, uniforms };
+  return { material: mat, uniforms, waves, land };
 }

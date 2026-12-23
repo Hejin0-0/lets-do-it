@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { UPPER_FLOATS, GROTTO_FLOATS } from './physics.js';
 
 const MOVE_CODES = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD',
@@ -13,6 +14,20 @@ function isEditableTarget(el) {
   }
   const tag = String(el.tagName || '').toUpperCase();
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+}
+
+/** Keeps the eye out of the pool toys and above the water and the paving, wherever an orbit or a ride carries it. */
+export function keepClear(eye) {
+  const floor = eye.z < 7.4 ? 0.04 : eye.z < 19.6 ? -2.04 : -3.8;
+  if (eye.y < floor) eye.y = floor;
+  for (const [floats, top] of [[UPPER_FLOATS, 1.05], [GROTTO_FLOATS, -1.2]]) {
+    if (eye.y > top) continue;
+    for (const f of floats) {
+      const dx = eye.x - f.bx, dz = eye.z + f.by, d = Math.hypot(dx, dz), clear = f.r + 0.2;
+      if (d < clear) { const k = d > 1e-4 ? clear / d : 0; eye.x = f.bx + (k ? dx * k : clear); eye.z = -f.by + dz * k; }
+    }
+  }
+  return eye;
 }
 
 export function createSanctuaryCameraRig({

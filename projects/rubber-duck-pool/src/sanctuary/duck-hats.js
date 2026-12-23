@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { DESIGNS, HATS } from '../pool/ducks.js';
-import { patchGouacheMaterial } from './stylized-look.js';
+import { weatherMaterial } from './stylized-look.js';
 
 export { DESIGNS, HATS };
 
@@ -17,21 +17,18 @@ export function getSignatureHatForDesign(designId) {
   return SIGNATURE_HATS[designId] || null;
 }
 
-const texLoader = new THREE.TextureLoader();
-const atlasCache = new Map();
 const mergedHatGeoCache = new Map();
 let sharedHatMat = null;
 let sharedPropBladeGeo = null;
 
 function getSharedHatMat() {
   if (!sharedHatMat) {
-    sharedHatMat = new THREE.MeshStandardMaterial({
+    sharedHatMat = weatherMaterial(new THREE.MeshStandardMaterial({
       name: 'M_Duck_Accessory_Toon',
       vertexColors: true,
       roughness: 0.56,
       metalness: 0.06,
-    });
-    patchGouacheMaterial(sharedHatMat, { strength: 0.84, rim: 0.48, specPop: 0.25 });
+    }), { toy: true });
   }
   return sharedHatMat;
 }
@@ -170,64 +167,6 @@ function getPropellerBladeGeo() {
     b2.dispose();
   }
   return sharedPropBladeGeo;
-}
-
-/**
- * Load & cache one of the 24 official duck WebP atlases from public/ducks/<id>.webp.
- * Blender glTF UVs use V-down, so flipY MUST be false.
- */
-export function loadDuckAtlas(designId, assetUrlFn) {
-  if (atlasCache.has(designId)) return atlasCache.get(designId);
-  const url = assetUrlFn ? assetUrlFn(`./ducks/${designId}.webp`) : `./ducks/${designId}.webp`;
-  const tex = texLoader.load(url);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.flipY = false;
-  tex.anisotropy = 4;
-  atlasCache.set(designId, tex);
-  return tex;
-}
-
-export function getDesignByIdOrIndex(idOrIndex) {
-  if (typeof idOrIndex === 'number') {
-    return DESIGNS[((idOrIndex % DESIGNS.length) + DESIGNS.length) % DESIGNS.length];
-  }
-  return (
-    DESIGNS.find((d) => d.id === idOrIndex || d.id.endsWith(`-${idOrIndex}`)) ||
-    DESIGNS[0]
-  );
-}
-
-/**
- * Apply any of the 24 official duck WebP atlases onto a cloned sanctuary duck root.
- */
-export function applyOfficialDuckDesign(duckRoot, idOrIndex, assetUrlFn) {
-  const design = getDesignByIdOrIndex(idOrIndex);
-  const tex = loadDuckAtlas(design.id, assetUrlFn);
-  const isGlowing = design.id === '24-lantern' || design.id === '19-moon' || design.id === '05-lightning';
-
-  duckRoot.traverse((ch) => {
-    if (!ch.isMesh || !ch.material) return;
-    const arr = Array.isArray(ch.material) ? ch.material : [ch.material];
-    const mapped = arr.map((orig) => {
-      const nm = `${ch.name} ${orig.name || ''}`.toLowerCase();
-      if (nm.includes('eye') || nm.includes('sphere') || nm.includes('beak') || nm.includes('crown')) {
-        return orig;
-      }
-      const m = orig.clone();
-      m.map = tex;
-      m.color.setHex(0xffffff);
-      m.roughness = design.id === '13-teapot' || design.id === '23-mosaic' ? 0.16 : 0.28;
-      m.metalness = design.id === '11-crown' || design.id === '21-magnet' ? 0.22 : 0.04;
-      if (isGlowing && m.emissive) {
-        m.emissive.setHex(design.id === '24-lantern' ? 0xffc66e : design.id === '19-moon' ? 0x99b8ff : 0x5ad6ff);
-        m.emissiveIntensity = 0.22;
-      }
-      m.needsUpdate = true;
-      return m;
-    });
-    ch.material = Array.isArray(ch.material) ? mapped : mapped[0];
-  });
-  return design;
 }
 
 /**

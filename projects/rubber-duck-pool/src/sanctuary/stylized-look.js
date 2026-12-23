@@ -1,36 +1,42 @@
 import * as THREE from 'three/webgpu';
 import {
-  Fn,
-  uniform,
-  float,
-  vec3,
-  vec4,
-  positionLocal,
-  positionWorld,
-  normalLocal,
-  normalWorldGeometry,
-  normalView,
-  positionViewDirection,
-  cameraPosition,
-  modelWorldMatrixInverse,
-  uv,
-  sin,
-  cos,
-  dot,
-  max,
-  pow,
-  mix,
-  smoothstep,
-  saturate,
-  normalize,
-  texture,
-  materialColor,
-  materialEmissive,
-  vertexColor,
+  Fn, uniform, float, vec3, vec4, abs, positionLocal, positionWorld, normalLocal, normalWorldGeometry, normalWorld,
+  normalViewGeometry, cameraPosition, modelWorldMatrixInverse, sin, dot, max, mix, smoothstep, step, saturate,
+  normalize, positionWorldDirection, reflect, texture, materialColor, materialEmissive, vertexColor, length, fwidth, uniformArray, vec2, diffuseColor,
+  If,
 } from 'three/tsl';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { noise } from './noise.js';
+import { rainOn } from './weather-fx.js';
+import { share, skyAt } from './skylight.js';
 
-export const INK_OUTLINE_HEX = 0x38261b;
+/** The wall sconces, stair lights and stone lanterns: too many to be lights of the scene, so the masonry round them adds
+ * up what they throw on it. xyz: where the flame is; w: how strong, 0 for an empty place. */
+export const smallLamps = Array.from({ length: 80 }, () => new THREE.Vector4(0, -99, 0, 0));
+const uSmallLamps = uniformArray(smallLamps);
+// The plan in squares: each lists the lamps (up to eight) that reach into it, so a wall asks only its neighbours.
+const PLAN = { x: -21, z: -15, size: 2.5, nx: 17, nz: 16 }, LAMP_REACH = 2.89;
+const lampSquares = Array.from({ length: PLAN.nx * PLAN.nz * 2 }, () => new THREE.Vector4(-1, -1, -1, -1)), uLampSquares = uniformArray(lampSquares);
+/** Call when smallLamps has changed. */
+export function sortSmallLamps() {
+  for (let c = 0; c < PLAN.nx * PLAN.nz; c++) {
+    const x = PLAN.x + (c % PLAN.nx) * PLAN.size, z = PLAN.z + Math.floor(c / PLAN.nx) * PLAN.size;
+    const near = smallLamps.map((l, i) => ({ i, w: l.w, d: Math.hypot(Math.max(x - l.x, 0, l.x - x - PLAN.size), Math.max(z - l.z, 0, l.z - z - PLAN.size)) })).filter((l) => l.w > 0 && l.d < LAMP_REACH).sort((a, b) => a.d - b.d);
+    for (let k = 0; k < 8; k++) lampSquares[c * 2 + (k >> 2)].setComponent(k & 3, near[k]?.i ?? -1);
+  }
+}
+export const lampPools = Fn(() => {
+  const sum = float(0).toVar(), at = positionWorld.xz.sub(vec2(PLAN.x, PLAN.z)).div(PLAN.size).floor().toVar();
+  If(uStylizedNight.greaterThan(0.01).and(at.x.greaterThanEqual(0)).and(at.y.greaterThanEqual(0)).and(at.x.lessThan(PLAN.nx)).and(at.y.lessThan(PLAN.nz)), () => {
+    const square = at.y.mul(PLAN.nx).add(at.x).mul(2).toInt().toVar();
+    for (const row of [0, 1]) { const ids = uLampSquares.element(square.add(row)).toVar(); for (const k of ['x', 'y', 'z', 'w']) If(ids[k].greaterThanEqual(0), () => {
+      const lamp = uSmallLamps.element(ids[k].toInt()), to = lamp.xyz.sub(positionWorld), d2 = dot(to, to).add(0.012).toVar();
+      const facing = saturate(dot(normalWorld, to).div(d2.sqrt()).mul(0.85).add(0.15)), reach = saturate(float(1).sub(d2.mul(0.12)));
+      sum.addAssign(lamp.w.mul(facing).mul(reach.mul(reach)).div(d2));
+    }); }
+  });
+  return sum.mul(smoothstep(0, 0.2, uStylizedNight));
+});
+
 export const STICKER_OUTLINE_HEX = 0xffffff;
 
 const SKIP_STYLIZE_PATTERNS = [
@@ -57,29 +63,19 @@ const SKIP_STYLIZE_PATTERNS = [
   'eye',
 ];
 
-const HERO_OUTLINE_NODES = [
-  'L05_Pool_Toys_Inflatables_Lanterns',
-  'L05_Terracotta_Pots_Trunks',
-  'L05_Sanctuary_Vignette_Props',
-  'UI_Station_WatercolorAtelier',
-  'L06_Coastal_Pier_Deck',
-  'L06_Coastal_Pier_Lantern',
-];
-
-let sharedInkOutlineMat = null;
-let sharedArchOutlineMat = null;
-let sharedCheekGeo = null;
-let sharedCheekMat = null;
 let sharedMoleGeo = null;
 let sharedMoleMat = null;
-const stylizedMatCache = new WeakMap();
+const weatheredMats = new WeakMap();
 const smoothOutlineGeoCache = new WeakMap();
-const uStylizedSunDir = uniform(new THREE.Vector3(0.45, 0.72, -0.52).normalize());
-const uStylizedNight = uniform(0.5);
+export const uStylizedNight = uniform(0.5);
+export const uStylizedWet = uniform(0.25); // how full the paving's puddles are: dry in the sun, brimming in the rain
 
-export function setStylizedSunDir(x, y, z, night = null) {
-  uStylizedSunDir.value.set(x, y, z).normalize();
-  if (Number.isFinite(night)) uStylizedNight.value = Math.max(0, Math.min(1, night));
+export function setStylizedWet(wet) {
+  uStylizedWet.value = wet;
+}
+
+export function setStylizedNight(night) {
+  uStylizedNight.value = Math.max(0, Math.min(1, night));
 }
 
 function getSmoothOutlineGeometry(srcGeo, maxThickness = 0.055) {
@@ -289,7 +285,7 @@ function createOutlineNodeMaterial(hex, thickness, { shakeable = false, opacity 
   const uTime = uniform(0.0);
 
   const mat = new THREE.MeshBasicNodeMaterial({
-    name: shakeable ? 'M_Sticker_Outline' : 'M_Gouache_Ink_Outline',
+    name: 'M_Sticker_Outline',
     side: THREE.BackSide,
     transparent: opacity < 0.99,
     depthWrite: true,
@@ -313,53 +309,8 @@ function createOutlineNodeMaterial(hex, thickness, { shakeable = false, opacity 
   return mat;
 }
 
-function getDuckInkMat() {
-  if (!sharedInkOutlineMat) {
-    // Duck local coordinates are pre-0.38 scale, so 0.036 local ~= 0.0137 m crisp dark-brown ink line.
-    sharedInkOutlineMat = createOutlineNodeMaterial(INK_OUTLINE_HEX, 0.036);
-  }
-  return sharedInkOutlineMat;
-}
-
-function getArchInkMat() {
-  if (!sharedArchOutlineMat) {
-    sharedArchOutlineMat = createOutlineNodeMaterial(INK_OUTLINE_HEX, 0.016);
-  }
-  return sharedArchOutlineMat;
-}
-
 function createStickerOutlineMat() {
   return createOutlineNodeMaterial(STICKER_OUTLINE_HEX, 0.048, { shakeable: true });
-}
-
-function getCheekBlushAssets() {
-  if (!sharedCheekGeo) {
-    const left = new THREE.SphereGeometry(0.056, 10, 8);
-    left.scale(1.18, 0.62, 0.34);
-    left.translate(-0.178, 0.695, 0.214);
-    const right = new THREE.SphereGeometry(0.056, 10, 8);
-    right.scale(1.18, 0.62, 0.34);
-    right.translate(0.178, 0.695, 0.214);
-    const gL = left.index ? left.toNonIndexed() : left;
-    const gR = right.index ? right.toNonIndexed() : right;
-    sharedCheekGeo = mergeGeometries([gL, gR], false);
-    left.dispose();
-    right.dispose();
-    if (gL !== left) gL.dispose();
-    if (gR !== right) gR.dispose();
-  }
-  if (!sharedCheekMat) {
-    sharedCheekMat = new THREE.MeshBasicMaterial({
-      name: 'M_Duck_Cheek_Blush',
-      color: 0xff7c86,
-      transparent: true,
-      opacity: 0.52,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-    });
-  }
-  return { geo: sharedCheekGeo, mat: sharedCheekMat };
 }
 
 function getBeautyMarkAssets() {
@@ -417,206 +368,170 @@ function copyStandardPropsToNode(src, dst) {
   dst.envMapIntensity = src.envMapIntensity ?? 1.0;
 }
 
-export function patchGouacheMaterial(
-  mat,
-  { strength = 0.72, rim = 0.36, specPop = 0.0, moss = 0.0, warmShadow = false, cyclesExterior = false, wetPuddle = false } = {}
-) {
+/** Moss at this point: its colour, and how much of it there is (w). It settles on what faces up, in patches with ragged
+ * edges and stray cushions round them; a patch is cushions crowded together, dark between, fuzzed at the tips. */
+export const mossGrowth = Fn(() => {
+  const p = positionWorld;
+  const up = smoothstep(0.45, 0.92, normalize(normalWorldGeometry).y);
+  const pixel = length(fwidth(p));
+  const near = float(1.0).sub(smoothstep(0.004, 0.016, pixel)), mid = float(1.0).sub(smoothstep(0.014, 0.05, pixel));
+  // cushions of every size run into one another; from afar only their mean is left
+  const swell = noise(p.mul(8.5)).mul(0.42).add(noise(p.mul(21.0).add(4.0)).mul(0.30)).add(noise(p.mul(47.0).add(8.0)).mul(0.16));
+  const cushion = saturate(swell.mul(mid).add(0.58)).toVar();
+  const patch = noise(p.mul(1.15)).mul(0.75).add(noise(p.mul(4.1).add(9.0)).mul(0.42));
+  const depth = patch.add(up.mul(0.40)).add(cushion.sub(0.55).mul(0.55)).sub(0.36).toVar(); // how thick it lies
+  const cover = smoothstep(0.0, 0.05, depth).mul(up);
+  const fuzz = noise(p.mul(230.0)).mul(0.30).add(noise(p.mul(96.0)).mul(0.24)).mul(near);
+  const lit = smoothstep(0.22, 0.95, cushion.add(fuzz)).mul(smoothstep(-0.02, 0.24, depth).mul(0.65).add(0.35));
+  const hue = smoothstep(-0.35, 0.4, noise(p.mul(0.63).add(31.0)));
+  const deep = vec3(0.012, 0.024, 0.007), tip = mix(vec3(0.052, 0.096, 0.018), vec3(0.118, 0.136, 0.026), hue);
+  return vec4(mix(deep, tip, lit), cover);
+});
+
+/** Metres between a surface and where it looks up its shadow. */
+export const SHADOW_SKIN = 0.025;
+/** Where the sun (by night the moon) stands; the page keeps it. */
+export const uSunDir = uniform(new THREE.Vector3(0, 1, 0));
+
+/** How much of the bath house's own lamp gets to where this is: all of it in the room and just round its paper walls, and
+ * beyond them only what the doorway lets by, under the curtain. */
+const fromTheRoom = Fn(([lamp]) => {
+  const p = positionWorld, inside = float(1).sub(smoothstep(2.98, 3.25, abs(p.x.add(14.325)))).mul(float(1).sub(smoothstep(5.86, 6.12, abs(p.z.add(3.175)))));
+  const at = mix(lamp, p, saturate(float(2.72).sub(lamp.z).div(max(p.z.sub(lamp.z), 0.01)))); // where the ray meets the front wall
+  const door = smoothstep(-15.66, -15.52, at.x).mul(float(1).sub(smoothstep(-13.12, -12.98, at.x))).mul(float(1).sub(smoothstep(1.55, 1.85, at.y))).mul(step(0.40, at.y));
+  return max(inside, door.mul(step(2.6, p.z)));
+});
+
+/** Works a lamp out only where its light arrives. The first light (the sun) is worked out everywhere, and with it all that the
+ * others share. */
+export function whereItReaches(model) {
+  const direct = model.direct.bind(model); let first = true;
+  model.direct = (light, builder) => {
+    if (first) { first = false; direct(light, builder); return; }
+    const { room } = light.lightNode.light.userData, lightColor = (room ? light.lightColor.mul(fromTheRoom(room)) : light.lightColor).toVar();
+    If(max(lightColor.r, max(lightColor.g, lightColor.b)).greaterThan(1e-4), () => { direct({ ...light, lightColor }, builder); });
+  };
+  return model;
+}
+
+/** Bumps cannot catch a lamp that is behind the surface itself: light fades out where the smooth surface turns from it. */
+export class GroundedLighting extends THREE.PhysicalLightingModel {
+  direct(light, builder) {
+    const lightColor = light.lightColor.mul(smoothstep(0.0, 0.12, dot(normalViewGeometry, light.lightDirection)));
+    super.direct({ ...light, lightColor }, builder);
+  }
+  // under the bath house's roof no sky is mirrored: what comes back is its own paper and cedar
+  indirect(builder) {
+    const q = positionWorld.add(normalWorldGeometry.mul(0.08)), x = abs(q.x.add(14.325));
+    const rise = float(1).sub(x.div(5.1)), inside = step(x, 2.98).mul(step(abs(q.z.add(3.175)), 5.86)).mul(step(0.45, q.y)).mul(step(q.y, rise.mul(rise).mul(0.48).add(rise.mul(0.52)).mul(2.95).add(3.12)));
+    // by day it comes low through the paper and is lost among the rafters; by night the lamps leave the corners dark
+    const room = mix(vec3(0.56, 0.52, 0.455), vec3(0.40, 0.27, 0.155), uStylizedNight).mul(mix(float(1), float(0.42), smoothstep(2.2, 5.0, q.y)));
+    const { radiance, irradiance, iblIrradiance } = builder.context, sky = skyAt(positionWorld, normalWorldGeometry).toVar(), from = share(sky, normalWorld), back = share(sky, reflect(positionWorldDirection, normalWorld));
+    for (const [light, much] of [[radiance, back], [iblIrradiance, from], [irradiance, from]]) light.assign(mix(light.mul(much), room.mul(dot(light, vec3(0.3, 0.5, 0.2))), inside));
+    super.indirect(builder);
+  }
+}
+
+/** How dirty this is (0 to 1): broad stains, and on what stands upright the runs that rain leaves down it. */
+export const soiling = Fn(() => {
+  const p = positionWorld, upright = float(1.0).sub(smoothstep(0.35, 0.75, abs(normalWorldGeometry.y)));
+  const near = float(1.0).sub(smoothstep(0.02, 0.09, length(fwidth(p))));
+  const stains = noise(p.mul(1.3)).mul(0.62).add(noise(p.mul(4.7).add(7.0)).mul(0.38));
+  const runs = noise(vec3(p.x.mul(11.0), p.y.mul(0.7), p.z.mul(11.0))).mul(upright).mul(near);
+  return smoothstep(-0.25, 0.62, stains.add(runs.mul(0.55)));
+});
+
+/** Turns a loaded material into one that weathers. It is lit by the sun, the lamps and its surroundings only.
+ * toy: moulded vinyl, glossy under a thin clear skin; masonry: takes the small lamps' light; moss: how much grows on it. */
+export function weatherMaterial(mat, { toy = false, moss = 0, masonry = moss > 0 } = {}) {
   if (!mat || !mat.isMeshStandardMaterial) return null;
-  if (mat.userData?.gouacheStylized && mat.isNodeMaterial) return mat;
-  if (stylizedMatCache.has(mat)) return stylizedMatCache.get(mat);
+  if (mat.userData?.weathered && mat.isNodeMaterial) return mat;
+  if (weatheredMats.has(mat)) return weatheredMats.get(mat);
 
-  const nodeMat = mat.isNodeMaterial ? mat : new THREE.MeshStandardNodeMaterial();
-  if (nodeMat !== mat) {
-    copyStandardPropsToNode(mat, nodeMat);
+  const nodeMat = mat.isNodeMaterial ? mat : toy ? new THREE.MeshPhysicalNodeMaterial() : new THREE.MeshStandardNodeMaterial();
+  if (nodeMat !== mat) copyStandardPropsToNode(mat, nodeMat);
+  const metal = nodeMat.metalness >= 0.75;
+  if (nodeMat.side !== THREE.DoubleSide) {
+    nodeMat.setupLightingModel = () => whereItReaches(new GroundedLighting(toy));
+    // three lifts the shadow lookup off the surface along its bumped normal, which drew islands of false shadow on rough
+    // stone: lift it along the smooth one
+    nodeMat.receivedShadowPositionNode = positionWorld.add(normalWorldGeometry.sub(normalWorld).mul(SHADOW_SKIN));
   }
+  if (nodeMat.aoMap) nodeMat.aoMapIntensity = 0.8;
 
-  if (cyclesExterior) {
-    if (nodeMat.aoMap) {
-      nodeMat.aoMapIntensity = Math.max(nodeMat.aoMapIntensity ?? 1.0, 1.28);
-    }
-    nodeMat.envMapIntensity = Math.max(nodeMat.envMapIntensity ?? 1.0, wetPuddle ? 1.18 : 1.05);
-  } else {
-    // Monograph Ch. 08 Lookdev Spheres: Soft Vinyl 0.55, Painted Hinoki Wood 0.78, Mossy Stone 0.88
-    if (typeof nodeMat.roughness === 'number') {
-      nodeMat.roughness = Math.max(nodeMat.roughness, specPop > 0 ? 0.55 : moss > 0 ? 0.86 : 0.68);
-    }
-    if (typeof nodeMat.metalness === 'number' && nodeMat.metalness < 0.75) {
-      nodeMat.metalness = nodeMat.metalness * 0.30;
-    }
-  }
-
-  const uRim = uniform(rim);
-  const uMoss = uniform(moss);
-  const uBounce = uniform(warmShadow ? new THREE.Color(0x52311d) : new THREE.Color(0x213a4d));
-  const uRimTint = uniform(new THREE.Color(1.16, 0.94, 0.68));
-
-  const evalWetMask = wetPuddle
-    ? Fn(() => {
-        const p = positionWorld;
-        const upMask = smoothstep(0.75, 0.94, normalize(normalWorldGeometry).y);
-        const w1 = sin(p.x.mul(0.46).add(cos(p.z.mul(0.39)).mul(1.8)))
-          .mul(cos(p.z.mul(0.42).sub(sin(p.x.mul(0.33)).mul(1.6))));
-        const w2 = sin(p.x.mul(1.15).sub(p.z.mul(0.95)).add(1.4)).mul(0.32);
-        return upMask.mul(smoothstep(0.18, 0.62, w1.mul(0.55).add(0.45).add(w2)));
-      })
-    : null;
-
-  // materialColor in Three.js TSL already composes material.color * material.map; avoid sampling map twice.
-  nodeMat.colorNode = Fn(() => {
-    const base = nodeMat.vertexColors ? materialColor.rgb.mul(vertexColor().rgb) : materialColor.rgb;
-    const alb = base.toVar();
-    if (evalWetMask) {
-      const wet = evalWetMask();
-      alb.assign(mix(alb, alb.mul(vec3(0.56, 0.54, 0.53)), wet));
-    }
-    if (moss > 0.01) {
-      const gUp = smoothstep(0.64, 0.88, normalize(normalWorldGeometry).y);
-      const gPatch = float(0.5).add(
-        sin(positionWorld.x.mul(2.1).add(cos(positionWorld.z.mul(2.4))))
-          .mul(cos(positionWorld.z.mul(1.9).sub(positionWorld.x.mul(1.3))))
-          .mul(0.5)
-      );
-      const gMossMask = gUp.mul(smoothstep(0.32, 0.72, gPatch)).mul(uMoss);
-      const gMossCol = mix(vec3(0.062, 0.125, 0.036), vec3(0.215, 0.355, 0.078), gPatch);
-      alb.assign(mix(alb, gMossCol, gMossMask));
-    }
-    const lum = dot(alb, vec3(0.299, 0.587, 0.114));
-    return mix(vec3(lum), alb, cyclesExterior ? 1.08 : 1.15);
-  })();
-
-  if (evalWetMask) {
-    const baseR = typeof nodeMat.roughness === 'number' ? nodeMat.roughness : 0.72;
+  // materialColor already holds colour times map
+  const albedo = () => (nodeMat.vertexColors ? materialColor.rgb.mul(vertexColor().rgb) : materialColor.rgb);
+  const rough = nodeMat.roughness;
+  if (toy) {
+    nodeMat.metalness = 0;
+    nodeMat.clearcoat = 0.75;
+    nodeMat.clearcoatRoughness = 0.10;
+    // handled: the skin is scuffed in patches, and scuffs scatter
     nodeMat.roughnessNode = Fn(() => {
-      const wet = evalWetMask();
-      const dryR = nodeMat.roughnessMap ? texture(nodeMat.roughnessMap).g.mul(baseR) : float(baseR);
-      return mix(dryR.clamp(0.42, 0.92), float(0.095), wet);
+      const p = positionLocal, scuff = noise(p.mul(6.0)).mul(0.6).add(noise(p.mul(27.0)).mul(0.4));
+      return saturate(float(0.36).add(scuff.mul(0.12)));
+    })();
+    nodeMat.colorNode = albedo();
+  } else if (metal) {
+    nodeMat.colorNode = Fn(() => albedo().mul(mix(float(1.0), float(0.52), soiling().mul(0.7))))();
+    nodeMat.roughnessNode = Fn(() => {
+      const worn = noise(positionWorld.mul(5.0)).mul(0.6).add(noise(positionWorld.mul(21.0)).mul(0.4));
+      const base = nodeMat.roughnessMap ? texture(nodeMat.roughnessMap).g.mul(rough) : float(Math.max(rough, 0.2));
+      return saturate(base.add(worn.mul(0.18)).add(soiling().mul(0.16)));
+    })();
+  } else {
+    nodeMat.colorNode = Fn(() => {
+      const alb = albedo().toVar();
+      alb.mulAssign(mix(vec3(1.0), vec3(0.50, 0.46, 0.40), soiling().mul(0.62)));
+      if (moss > 0.01) {
+        const grown = mossGrowth().toVar();
+        alb.assign(mix(alb, grown.xyz, grown.w.mul(moss)));
+      }
+      return alb;
+    })();
+    nodeMat.roughnessNode = Fn(() => {
+      const dry = (nodeMat.roughnessMap ? texture(nodeMat.roughnessMap).g.mul(rough) : float(rough)).add(soiling().mul(0.14)).clamp(0.34, 0.98);
+      // stone out in the open is damp more often than not, and rain leaves a film on it
+      return moss > 0.01 ? mix(dry.max(0.74), float(0.34), max(uStylizedWet.mul(0.7), rainOn(positionWorld)).mul(0.7)) : dry;
     })();
   }
+  if (masonry && !metal) nodeMat.emissiveNode = Fn(() => materialEmissive.add(diffuseColor.rgb.mul(vec3(0.318, 0.165, 0.048)).mul(lampPools())))();
 
-  nodeMat.emissiveNode = Fn(() => {
-    const baseE = materialEmissive;
-    const nDotV = saturate(dot(normalize(normalView), normalize(positionViewDirection)));
-    const rimF = pow(float(1.0).sub(nDotV), cyclesExterior ? 3.4 : 2.8);
-    const nDotL = dot(normalize(normalWorldGeometry), normalize(uStylizedSunDir));
-    const sunBand = smoothstep(-0.12, 0.14, nDotL).mul(0.55).add(smoothstep(0.42, 0.68, nDotL).mul(0.45));
-    const shadowMask = float(1.0).sub(smoothstep(-0.22, 0.25, nDotL));
-    const sunScale = cyclesExterior ? 0.028 : 0.065;
-    const floorScale = cyclesExterior ? 0.030 : 0.095;
-    const bounceScale = cyclesExterior ? 0.018 : 0.045;
-    const sunLift = materialColor.rgb
-      .mul(mix(vec3(1.12, 1.04, 0.88), vec3(0.76, 0.88, 1.12), uStylizedNight))
-      .mul(sunBand)
-      .mul(float(sunScale).mul(strength))
-      .mul(float(1.0).sub(uStylizedNight.mul(0.45)));
-    const rimCol = materialColor.rgb.mul(uRimTint).mul(rimF).mul(uRim).mul(cyclesExterior ? 0.20 : 0.28);
-    const ambientFloor = materialColor.rgb
-      .mul(float(floorScale).mul(strength))
-      .add(uBounce.mul(float(bounceScale).add(shadowMask.mul(cyclesExterior ? 0.014 : 0.032))).mul(strength));
-    return baseE.add(sunLift).add(rimCol).add(ambientFloor);
-  })();
-
-  nodeMat.userData.gouacheStylized = true;
-  nodeMat.userData.cyclesExterior = Boolean(cyclesExterior);
-  nodeMat.userData.gouacheParams = { strength, rim, specPop, moss, warmShadow, cyclesExterior, wetPuddle };
+  nodeMat.userData.weathered = true;
   nodeMat.needsUpdate = true;
-  stylizedMatCache.set(mat, nodeMat);
+  weatheredMats.set(mat, nodeMat);
   return nodeMat;
 }
 
-function attachHeroPropOutline(mesh) {
-  if (!mesh || !mesh.isMesh || !mesh.geometry) return null;
-  if (mesh.userData.hasInkOutline) return null;
-  const outline = new THREE.Mesh(mesh.geometry, getArchInkMat());
-  outline.name = `${mesh.name}_InkOutline`;
-  outline.castShadow = false;
-  outline.receiveShadow = false;
-  outline.raycast = () => {};
-  mesh.add(outline);
-  mesh.userData.hasInkOutline = true;
-  return outline;
-}
-
-export function stylizeSanctuaryRoot(root, { attachOutlines = true } = {}) {
-  let stylizedCount = 0;
-  let outlineCount = 0;
-
+/** Weathers every material of a loaded chunk. Returns how many. */
+export function weatherSanctuary(root) {
+  let count = 0;
   root.traverse((obj) => {
     if (!obj.isMesh || !obj.material) return;
-    if (obj.name.endsWith('_InkOutline') || obj.name.endsWith('_StickerOutline')) return;
-
+    if (obj.name.endsWith('_StickerOutline')) return;
     const isDuckMesh = obj.name.includes('DuckBody') || obj.name.includes('DuckBeak') || obj.name.startsWith('TrophyDuck_');
-    const isEyeCatchlight = obj.material.name && obj.material.name.includes('DuckEyeCatchlight');
-    if (isEyeCatchlight) {
+    if (obj.material.name?.includes('DuckEyeCatchlight')) {
       obj.material.emissive?.setHex(0xffffff);
-      obj.material.emissiveIntensity = 1.35;
+      obj.material.emissiveIntensity = 0.6;
       obj.material.color?.setHex(0xffffff);
       obj.material.roughness = 0.08;
       obj.material.needsUpdate = true;
       return;
     }
-
-    const isMulti = Array.isArray(obj.material);
-    const mats = isMulti ? obj.material : [obj.material];
-    let replaced = false;
-    const nextMats = mats.slice();
-
-    for (let i = 0; i < mats.length; i++) {
-      const m = mats[i];
-      if (shouldSkipStylize(obj.name, m)) continue;
+    const next = [obj.material].flat().map((m) => {
+      if (shouldSkipStylize(obj.name, m)) return m;
       const mn = (m.name || '').toLowerCase();
-      const isToy = mn.includes('vinyl') || isDuckMesh || mn.includes('terracotta');
-      const isBrick = mn.includes('brick');
-      const isStone = mn.includes('basalt') || mn.includes('stone_coping') || mn.includes('stone');
-      const isWood = mn.includes('hinoki') || mn.includes('keyaki') || mn.includes('wood') || mn.includes('tatami') || mn.includes('bark') || isBrick;
-      const isCyclesArch =
-        !isToy &&
-        (Boolean(m.aoMap) ||
-          isBrick ||
-          mn.includes('kawara') ||
-          mn.includes('verdigris') ||
-          mn.includes('copper') ||
-          mn.includes('basalt') ||
-          mn.includes('stone_coping') ||
-          mn.includes('hinoki') ||
-          mn.includes('keyaki') ||
-          mn.includes('book_leather'));
-      const nm = patchGouacheMaterial(m, {
-        strength: isDuckMesh ? 0.86 : isToy ? 0.80 : isCyclesArch ? 0.42 : 0.66,
-        rim: isDuckMesh ? 0.56 : isToy ? 0.44 : isCyclesArch ? 0.18 : 0.24,
-        specPop: isDuckMesh || mn.includes('vinyl') ? 0.52 : 0.0,
-        moss: isStone ? (isCyclesArch ? 0.42 : 0.68) : 0.0,
-        warmShadow: isWood || isDuckMesh,
-        cyclesExterior: isCyclesArch,
-        wetPuddle: isBrick,
+      const isStone = mn.includes('basalt') || mn.includes('stone');
+      count += 1;
+      return weatherMaterial(m, {
+        toy: isDuckMesh || mn.includes('vinyl'),
+        moss: isStone ? 0.92 : 0.0,
+        masonry: isStone || mn.includes('brick'),
       });
-      if (nm) {
-        nextMats[i] = nm;
-        replaced = true;
-        stylizedCount += 1;
-      }
-    }
-
-    if (replaced) {
-      obj.material = isMulti ? nextMats : nextMats[0];
-    }
-
-    if (attachOutlines) {
-      let matchesHero = false;
-      let cur = obj;
-      while (cur) {
-        if (cur.name && HERO_OUTLINE_NODES.some((p) => cur.name === p || cur.name.startsWith(p))) {
-          matchesHero = true;
-          break;
-        }
-        cur = cur.parent;
-      }
-      if (matchesHero && !shouldSkipStylize(obj.name, Array.isArray(obj.material) ? obj.material[0] : obj.material)) {
-        if (attachHeroPropOutline(obj)) outlineCount += 1;
-      }
-    }
+    });
+    obj.material = Array.isArray(obj.material) ? next : next[0];
   });
-
-  return { stylizedCount, outlineCount };
+  return count;
 }
 
 export function attachCartoonDuckFeatures(duckRoot, designId = '01-classic') {
@@ -647,11 +562,8 @@ export function attachCartoonDuckFeatures(duckRoot, designId = '01-classic') {
         m.color?.setHex(0xffffff);
         m.needsUpdate = true;
       } else if (!shouldSkipStylize(nm, m)) {
-        const patched = patchGouacheMaterial(m, { strength: 0.86, rim: 0.58, specPop: 0.56, warmShadow: true });
+        const patched = weatherMaterial(m, { toy: true });
         if (patched) {
-          // DuckBody_CleanWeb has micro-cracks and inverted wing-crease faces; DoubleSide keeps the
-          // BackSide outline hull behind those cracks instead of shining through the front surface.
-          if (ch === bodyMesh) patched.side = THREE.DoubleSide;
           nextMats[i] = patched;
           replaced = true;
         }
@@ -660,17 +572,9 @@ export function attachCartoonDuckFeatures(duckRoot, designId = '01-classic') {
     if (replaced) ch.material = isMulti ? nextMats : nextMats[0];
   });
 
-  let inkOutline = null;
   let stickerOutline = null;
   if (bodyMesh && bodyMesh.geometry) {
     const outlineGeo = getSmoothOutlineGeometry(bodyMesh.geometry, 0.055);
-    inkOutline = new THREE.Mesh(outlineGeo, getDuckInkMat());
-    inkOutline.name = `${duckRoot.name}_InkOutline`;
-    inkOutline.castShadow = false;
-    inkOutline.receiveShadow = false;
-    inkOutline.raycast = () => {};
-    bodyMesh.add(inkOutline);
-
     stickerOutline = new THREE.Mesh(outlineGeo, createStickerOutlineMat());
     stickerOutline.name = `${duckRoot.name}_StickerOutline`;
     stickerOutline.visible = false;
@@ -680,16 +584,8 @@ export function attachCartoonDuckFeatures(duckRoot, designId = '01-classic') {
     bodyMesh.add(stickerOutline);
   }
 
-  const { geo: cheekGeo, mat: cheekMat } = getCheekBlushAssets();
-  const cheeks = new THREE.Mesh(cheekGeo, cheekMat);
-  cheeks.name = 'DuckCheekBlush';
-  cheeks.castShadow = false;
-  cheeks.receiveShadow = false;
-  cheeks.raycast = () => {};
-  duckRoot.add(cheeks);
-
   let beautyMark = null;
-  if (designId === '01-classic') {
+  if (designId === '01-classic' && eyeL) { // it belongs under the modelled eye
     const { geo: moleGeo, mat: moleMat } = getBeautyMarkAssets();
     beautyMark = new THREE.Mesh(moleGeo, moleMat);
     beautyMark.name = 'DuckBeautyMark';
@@ -706,9 +602,7 @@ export function attachCartoonDuckFeatures(duckRoot, designId = '01-classic') {
     eyeR,
     eyeLBaseScaleY: eyeL ? eyeL.scale.y : 1,
     eyeRBaseScaleY: eyeR ? eyeR.scale.y : 1,
-    inkOutline,
     stickerOutline,
-    cheeks,
     beautyMark,
     stickerActive: false,
   };
@@ -720,9 +614,6 @@ export function setDuckStickerHighlight(rig, active, shake = 0) {
   if (!rig || !rig.stickerOutline) return;
   rig.stickerActive = Boolean(active);
   rig.stickerOutline.visible = rig.stickerActive;
-  if (rig.inkOutline) {
-    rig.inkOutline.visible = !rig.stickerActive;
-  }
   if (rig.stickerOutline.material?.uniforms?.uShake) {
     rig.stickerOutline.material.uniforms.uShake.value = shake;
   }
@@ -755,66 +646,6 @@ export function updateCartoonDuckRig(rig, {
   rig.eyeR.scale.y = rig.eyeRBaseScaleY * scaleY;
 }
 
-export function createVolumetricSunbeams(scene) {
-  const parts = [];
-  const shafts = [
-    { pos: [-1.5, 4.4, -2.0], rotZ: -0.44, rotY: 0.18, w: 2.8, h: 9.2 },
-    { pos: [3.2, 4.7, -2.5],  rotZ: -0.44, rotY: 0.14, w: 3.4, h: 9.8 },
-    { pos: [7.8, 4.3, -1.6],  rotZ: -0.44, rotY: 0.10, w: 2.5, h: 8.8 },
-  ];
-  for (const s of shafts) {
-    const g = new THREE.PlaneGeometry(s.w, s.h, 1, 1);
-    g.rotateZ(s.rotZ);
-    g.rotateY(s.rotY);
-    g.translate(s.pos[0], s.pos[1], s.pos[2]);
-    const ni = g.index ? g.toNonIndexed() : g;
-    parts.push(ni);
-    if (ni !== g) g.dispose();
-  }
-  const merged = mergeGeometries(parts, false);
-  parts.forEach((p) => p.dispose());
-
-  const uStrength = uniform(0.0);
-  const uTime = uniform(0.0);
-  const uColor = uniform(new THREE.Color(0xffe4a8));
-
-  const mat = new THREE.MeshBasicNodeMaterial({
-    name: 'M_Monograph_GodRays_TSL',
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
-  });
-
-  mat.colorNode = uColor;
-  mat.opacityNode = Fn(() => {
-    const tUv = uv();
-    const across = sin(tUv.x.mul(3.14159265));
-    const along = smoothstep(0.0, 0.25, tUv.y).mul(smoothstep(1.0, 0.15, tUv.y));
-    const shimmer = float(0.85).add(sin(tUv.x.mul(18.0).add(uTime.mul(0.45))).mul(0.15));
-    return across.mul(across).mul(along).mul(shimmer).mul(uStrength).mul(0.18);
-  })();
-
-  const mesh = new THREE.Mesh(merged, mat);
-  mesh.name = 'Monograph_Volumetric_Sunbeams';
-  mesh.frustumCulled = false;
-  mesh.raycast = () => {};
-  scene.add(mesh);
-
-  return {
-    mesh,
-    update(time, simHour, overcast = 0, hidden = false) {
-      uTime.value = time;
-      const h = ((simHour % 24) + 24) % 24;
-      const morning = Math.exp(-Math.pow((h - 8.8) / 2.6, 2));
-      const afternoon = Math.exp(-Math.pow((h - 16.6) / 1.9, 2)) * 0.72;
-      const strength = hidden ? 0 : Math.max(morning, afternoon) * (1 - overcast * 0.8);
-      uStrength.value = strength;
-      mesh.visible = strength > 0.02;
-    },
-  };
-}
-
 export function createHatchEggProp(scene) {
   const group = new THREE.Group();
   group.name = 'Monograph_Hatch_Egg';
@@ -827,7 +658,7 @@ export function createHatchEggProp(scene) {
     metalness: 0.0,
     side: THREE.DoubleSide,
   });
-  const mat = patchGouacheMaterial(baseMat, { strength: 0.84, rim: 0.42, warmShadow: true }) || baseMat;
+  const mat = weatherMaterial(baseMat);
 
   const topHalf = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), mat);
   const botHalf = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 10, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5), mat);

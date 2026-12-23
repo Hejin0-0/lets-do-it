@@ -5,7 +5,6 @@ import { context } from 'three/tsl';
 import {
   createEnvSkyNodeMaterial,
   createSanctuaryWaterNodeMaterial,
-  createProceduralFireNodeMaterial,
   createSkyDomeNodeMaterial,
   createCoastalOceanNodeMaterial,
 } from '../src/sanctuary/tsl-shaders.js';
@@ -14,18 +13,23 @@ import {
   createGpuSanctuaryParticles,
   POOL_WAVE_BOUNDS,
 } from '../src/sanctuary/webgpu-compute.js';
-import { patchGouacheMaterial, stylizeSanctuaryRoot, setStylizedSunDir, attachCartoonDuckFeatures } from '../src/sanctuary/stylized-look.js';
+import { weatherMaterial, weatherSanctuary, attachCartoonDuckFeatures } from '../src/sanctuary/stylized-look.js';
+import { hearthFlame } from '../src/sanctuary/hearth.js';
+import { ashBed, charcoal, kettleIron } from '../src/sanctuary/finishes.js';
 import { createDramaVfx } from '../src/sanctuary/drama-vfx.js';
 import { createSanctuarySpectacleVfx } from '../src/sanctuary/spectacle-vfx.js';
 import { readFileSync } from 'node:fs';
+import { mistFog, createWeatherFx } from '../src/sanctuary/weather-fx.js';
 
 function createNodeShaderBuilderRenderer() {
+  const canvas = {};
   return {
     backend: {
       isWebGPUBackend: true,
       compatibilityMode: false,
       getMaxAnisotropy: () => 1,
       hasFeature: () => false,
+      utils: { getTextureSampleData: () => ({ samples: 1, primarySamples: 1, isMSAA: false }) },
       capabilities: { getUniformBufferLimit: () => 65536 },
     },
     coordinateSystem: THREE.WebGPUCoordinateSystem,
@@ -44,6 +48,7 @@ function createNodeShaderBuilderRenderer() {
     getPixelRatio: () => 1,
     getOutputRenderTarget: () => null,
     getRenderTarget: () => null,
+    getCanvasTarget: () => canvas, // the picture so far is copied from here
     getMRT: () => null,
     getSamples: () => 1,
     getColorBufferType: () => THREE.HalfFloatType,
@@ -112,10 +117,10 @@ test('all sanctuary TSL materials compile as NodeMaterials with expected uniform
   assert.ok(water.uniforms.uMineralStrength);
   assert.equal(water.material.transparent, true);
 
-  const fire = createProceduralFireNodeMaterial();
-  assert.equal(fire.material.isNodeMaterial, true);
-  assert.equal(fire.material.blending, THREE.AdditiveBlending);
-  assert.equal(fire.material.side, THREE.BackSide);
+  const fire = hearthFlame().mesh.material;
+  assert.equal(fire.isNodeMaterial, true);
+  assert.equal(fire.premultipliedAlpha, true); // light added over soot that hides
+  assert.equal(fire.side, THREE.BackSide);
 
   const sky = createSkyDomeNodeMaterial();
   const ocean = createCoastalOceanNodeMaterial();
@@ -125,10 +130,8 @@ test('all sanctuary TSL materials compile as NodeMaterials with expected uniform
 
 test('all sanctuary TSL materials build valid WGSL shaders without nested loop variable shadowing', () => {
   const waveSim = createGpuPoolWaveSim(64);
-  const gouache = patchGouacheMaterial(
-    new THREE.MeshStandardMaterial({ name: 'M_Stone_Test', color: 0x777777, roughness: 0.4 }),
-    { strength: 0.8, rim: 0.4, moss: 0.85, warmShadow: false }
-  );
+  const stone = weatherMaterial(new THREE.MeshStandardMaterial({ name: 'M_Stone_Test', color: 0x777777, roughness: 0.4 }), { moss: 0.85 });
+  const vinyl = weatherMaterial(new THREE.MeshStandardMaterial({ name: 'M_Vinyl_Test', color: 0xf2c138 }), { toy: true });
 
   const duckRoot = new THREE.Group();
   duckRoot.name = 'Duck_WGSL_Test';
@@ -156,11 +159,11 @@ test('all sanctuary TSL materials build valid WGSL shaders without nested loop v
       waveSim,
     }).material],
     ['waterNoWave', createSanctuaryWaterNodeMaterial().material],
-    ['fire', createProceduralFireNodeMaterial().material],
+    ['fire', hearthFlame().mesh.material],
     ['skyDome', createSkyDomeNodeMaterial().material],
     ['coastalOcean', createCoastalOceanNodeMaterial().material],
-    ['gouache', gouache],
-    ['duckInkOutline', duckRig.inkOutline.material],
+    ['stone', stone],
+    ['vinyl', vinyl],
     ['duckStickerOutline', duckRig.stickerOutline.material],
   ];
 
@@ -187,18 +190,22 @@ test('pool water WGSL bilinearly interpolates GPU wave height and continuous gra
   assert.ok(fragWaveReads >= 12, `water fragment shader should read smooth wave height + continuous central-diff gradient (>=12 reads), got ${fragWaveReads}`);
 });
 
-test('procedural fire WGSL emits modular noise functions instead of an inlined monolithic shader', () => {
-  const { material } = createProceduralFireNodeMaterial();
-  const { fragment } = buildMaterialWGSL(material);
-  assert.ok(/fn\s+gn3\s*\(/.test(fragment), 'fire WGSL should emit a shared gn3 helper function');
-  assert.ok(fragment.length < 22000, `fire WGSL fragment shader should stay compact (<22 KB), got ${fragment.length} bytes`);
+test('the hearth builds its shaders', () => {
+  const stuff = new THREE.BufferAttribute(new Float32Array(24 * 4), 4);
+  for (const mat of [charcoal(0, 0), ashBed(0, 0), kettleIron([0, 0, 0])]) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1).setAttribute('stuff', stuff), mat), builder = new THREE.WGSLNodeBuilder(mesh, createNodeShaderBuilderRenderer());
+    builder.camera = new THREE.PerspectiveCamera();
+    builder.scene = new THREE.Scene().add(mesh);
+    builder.build();
+    assert.match(builder.fragmentShader, /@fragment/, mat.name);
+  }
 });
 
-test('pool water WGSL emits modular caustic and noise helpers instead of an inlined monolithic shader', () => {
+test('pool water WGSL shares the pool waves as one helper instead of an inlined monolithic shader', () => {
   const waveSim = createGpuPoolWaveSim(96);
   const { material } = createSanctuaryWaterNodeMaterial({ waveSim });
   const { fragment } = buildMaterialWGSL(material);
-  assert.ok(/fn\s+voronoiRidge\s*\(/.test(fragment), 'water WGSL should emit a shared voronoiRidge helper function');
+  assert.ok(/fn\s+poolSlope\s*\(/.test(fragment), 'water WGSL should emit the shared poolSlope helper function');
   assert.ok(fragment.length < 24000, `water WGSL fragment shader should stay compact (<24 KB), got ${fragment.length} bytes`);
 });
 
@@ -238,30 +245,19 @@ test('WebGPU compute atmospheric particles initialize deterministically and crea
   assert.equal(pA.computeNode.isComputeNode, true);
   assert.deepEqual(Array.from(pA.posAttr.array.slice(0, 12)), Array.from(pB.posAttr.array.slice(0, 12)));
   pA.updateUniforms(0.016, 1.0, 0.5, 0.2, { tempSteam: 1.28, mineralColor: [0.9, 0.4, 0.6], mineralStrength: 0.9 });
-  setStylizedSunDir(0.5, 0.7, -0.4, 0.3);
 });
 
-test('patchGouacheMaterial returns a MeshStandardNodeMaterial preserving albedo/roughness and World-Normal-Y moss', () => {
-  const src = new THREE.MeshStandardMaterial({
-    name: 'M_Stone_Basalt',
-    color: 0x777777,
-    roughness: 0.4,
-    metalness: 0.2,
-  });
-  const nodeMat = patchGouacheMaterial(src, { strength: 0.8, rim: 0.4, moss: 0.85, warmShadow: false });
-  assert.equal(nodeMat.isNodeMaterial, true);
-  assert.equal(nodeMat.userData.gouacheStylized, true);
-  assert.ok(nodeMat.roughness >= 0.86);
-  assert.ok(nodeMat.colorNode);
-  assert.ok(nodeMat.emissiveNode);
-
-  const root = new THREE.Group();
-  const stone = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), src);
-  stone.name = 'L01_Pool_Wall_Stone';
-  root.add(stone);
-  stylizeSanctuaryRoot(root);
-  assert.equal(stone.material.isNodeMaterial, true);
-  assert.equal(stone.material.userData.gouacheStylized, true);
+test('weathering keeps what a stone is and does not weather it twice', () => {
+  const src = new THREE.MeshStandardMaterial({ name: 'M_Stone_Basalt', color: 0x777777, roughness: 0.4, metalness: 0.2 });
+  const stone = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), src), root = new THREE.Group().add(stone);
+  weatherSanctuary(root);
+  const mat = stone.material;
+  assert.equal(mat.isNodeMaterial, true);
+  assert.equal(mat.color.getHex(), 0x777777);
+  assert.equal(mat.roughness, 0.4);
+  assert.ok(mat.colorNode && mat.roughnessNode && mat.emissiveNode);
+  weatherSanctuary(root);
+  assert.equal(stone.material, mat);
 });
 
 test('per-instance colored InstancedMeshes allocate instanceColor before first WebGPU pipeline compile', () => {
@@ -272,7 +268,6 @@ test('per-instance colored InstancedMeshes allocate instanceColor before first W
   const names = [
     'DramaMotes',
     'NocturnalDuckHalos',
-    'WeatherParticles',
     'VFX_Mineral_Surface_Props',
   ];
   for (const name of names) {
@@ -301,4 +296,23 @@ test('per-instance colored InstancedMeshes allocate instanceColor before first W
     /const sparkMesh = new THREE\.InstancedMesh\([^)]+\);\s*sparkMesh\.setColorAt\(/,
     'sparkMesh must initialize instanceColor immediately after construction'
   );
+});
+
+test('the weather and the floating bath things build their shaders', () => {
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0xffffff, 0.01);
+  scene.fogNode = mistFog(scene.fog);
+  createWeatherFx(scene);
+  createSanctuarySpectacleVfx(scene, 1968);
+  const meshes = [];
+  scene.traverse((o) => { if (/^(Rain_|Drifting_|VFX_Mineral)|^$/.test(o.name) && o.isMesh && o.material.isNodeMaterial) meshes.push(o); });
+  assert.ok(meshes.length >= 5);
+  for (const mesh of meshes) {
+    const builder = new THREE.WGSLNodeBuilder(mesh, createNodeShaderBuilderRenderer());
+    builder.camera = new THREE.PerspectiveCamera();
+    builder.scene = scene;
+    builder.fogNode = scene.fogNode;
+    builder.build();
+    assert.match(builder.fragmentShader, /@fragment/, mesh.name);
+  }
 });

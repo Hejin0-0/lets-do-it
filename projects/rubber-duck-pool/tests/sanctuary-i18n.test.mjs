@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import ko from '../src/sanctuary/i18n/ko.json' with { type: 'json' };
 import en from '../src/sanctuary/i18n/en.json' with { type: 'json' };
@@ -142,4 +143,13 @@ test('visible UI strings, photo filter ids, and stamped postcard text avoid thir
   for (const text of stampedTexts) {
     assert.doesNotMatch(text, forbidden, `saved postcard stamped text "${text}" must not contain third-party brand names`);
   }
+});
+
+test('the page speaks English until its reader chooses otherwise, and every tip in it has its words', () => {
+  assert.equal(createI18n().getLang(), 'en');
+  const page = readFileSync(new URL('../sanctuary.html', import.meta.url), 'utf8');
+  assert.match(page, /<html lang="en">/);
+  assert.doesNotMatch(page, /[가-힣]/, 'the page is written in English; the other languages come from i18n/');
+  for (const [, key] of page.matchAll(/data-(?:tip|name)="([^"]+)"/g)) assert.notEqual(translate('en', key), key, `no words for ${key}`);
+  for (const key of flattenKeys(en).filter((k) => k !== 'lang.ko')) assert.doesNotMatch(translate('en', key), /[가-힣]/, `${key} is Korean in the English dictionary`);
 });

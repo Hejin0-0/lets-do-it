@@ -20,10 +20,10 @@ const POSTIT_SIZE = 512;
 const FLIP_DURATION_SEC = 0.56;
 
 export const BOOK_TAB_DEFS = [
-  { id: 'ducks',        label: '러버덕', sub: 'DUCKS',  i18nKey: 'book.tabs.catalog' },
-  { id: 'atelier',      label: '내작품', sub: 'WORK',   i18nKey: 'book.tabs.atelier' },
-  { id: 'collectibles', label: '표류물', sub: 'SEA',    i18nKey: 'book.tabs.sea' },
-  { id: 'stamps',       label: '스탬프', sub: 'SEALS',  i18nKey: 'book.tabs.secrets' },
+  { id: 'ducks',        sub: 'DUCKS',  i18nKey: 'book.tabs.catalog' },
+  { id: 'atelier',      sub: 'WORK',   i18nKey: 'book.tabs.atelier' },
+  { id: 'collectibles', sub: 'SEA',    i18nKey: 'book.tabs.sea' },
+  { id: 'stamps',       sub: 'SEALS',  i18nKey: 'book.tabs.secrets' },
 ];
 
 const UNEXPECTED_DUCK_SPECS = DESIGNS.slice(12).map((d, idx) => ({
@@ -135,7 +135,6 @@ const SANCTUARY_DUCK_SPECS = [
   {
     folio: 'FOLIO I · ANAS CLASSICUS',
     stamp: 'CONFIDENTIAL',
-    postit: ['개체 특징:', '수온 38°C 이상에서만 활성', '동판 슬라이드 집중 출몰', '서식지: Upper Conservatory'],
     entries: [
       { designIdx: 0, code: 'No. 01', label: '오리 No. 01 클래식', name: 'No. 01 클래식', hex: '#f2c138',
         trait: '수온 38°C 이상에서만 활성 · 기준 표본(0.38m)', habitat: 'Upper Conservatory 에메랄드 온천탕' },
@@ -150,7 +149,6 @@ const SANCTUARY_DUCK_SPECS = [
   {
     folio: 'FOLIO II · HYDRO-CIRCULATIO',
     stamp: 'FIELD LOG',
-    postit: ['순환 계측 메모:', '구리 슬라이드 -> 소용돌이', '유리 사이펀 기포 상승', '1주회 약 56초 유지'],
     entries: [
       { designIdx: 4, code: 'No. 05', label: '오리 No. 05 라이트닝', name: 'No. 05 라이트닝', hex: '#39b8ff',
         trait: '동측 취수로 고속 통과 · 사이펀 흡입구 선호', habitat: 'East Intake Channel · 유리 사이펀' },
@@ -165,7 +163,6 @@ const SANCTUARY_DUCK_SPECS = [
   {
     folio: 'FOLIO III · REX THERMARUM',
     stamp: 'RESTRICTED',
-    postit: ['희귀 개체 소견:', '크라운 덕은 도코노마', '히노끼 유자탕 중앙 좌정', '성소 수호 개체로 지정'],
     entries: [
       { designIdx: 8,  code: 'No. 09', label: '오리 No. 09 타이거', name: 'No. 09 타이거', hex: '#e57e2a',
         trait: '구리 슬라이드 급커브 역동 질주 개체', habitat: 'Copper Spiral Slide · 하부 수조' },
@@ -236,7 +233,7 @@ export function buildBookSpreads({ logbook, loop, secrets = null, graph = null, 
       ? [reqHeader, ...activeReqs.map((r) => `${r.title} (+${r.rewardShells}🐚)`)]
       : secretHint
         ? [cue.secretHeading, secretHint, `${unlockedSecretIds.size} / ${SANCTUARY_SECRETS.length} ${translate(lang, 'book.stamps.unlocked')}`]
-        : spec.postit;
+        : [translate(lang, 'secret.allFound')];
     spreads.push({
       tab: 'ducks',
       subIdx: i,
@@ -698,7 +695,7 @@ function drawCircularArchiveSeal(ctx, x, y) {
   ctx.restore();
 }
 
-function drawBlueSuanboSeal(ctx, x, y, angleDeg = 9) {
+function drawBlueSuanboSeal(ctx, lang, x, y, angleDeg = 9) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate((angleDeg * Math.PI) / 180);
@@ -728,7 +725,7 @@ function drawBlueSuanboSeal(ctx, x, y, angleDeg = 9) {
   ctx.font = '900 18px "Apple SD Gothic Neo", "Noto Sans KR", serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('수안보', 0, 14);
+  ctx.fillText(translate(lang, 'quirk.seal'), 0, 14, 84);
   ctx.font = '700 11px "Courier New", monospace';
   ctx.fillText('38.4°C', 0, 32);
   ctx.restore();
@@ -778,15 +775,15 @@ function drawCrimsonWaxSeal(ctx, x, y) {
   ctx.restore();
 }
 
-function drawCustomPageStamps(ctx, stamps = []) {
+function drawCustomPageStamps(ctx, lang, stamps = []) {
   for (let i = 0; i < stamps.length; i++) {
     const st = stamps[i];
     const sx = st.u * PAGE_W;
     const sy = st.v * PAGE_H;
     if (st.kind === 'suanbo') {
-      drawBlueSuanboSeal(ctx, sx, sy, st.angleDeg || 8);
+      drawBlueSuanboSeal(ctx, lang, sx, sy, st.angleDeg || 8);
     } else if (st.kind === 'temp384') {
-      drawCrimsonRubberStamp(ctx, '38.4°C 극비', sx, sy, st.angleDeg || -11);
+      drawCrimsonRubberStamp(ctx, translate(lang, 'quirk.stampSecret'), sx, sy, st.angleDeg || -11);
     } else {
       drawCrimsonRubberStamp(ctx, 'CONFIDENTIAL', sx, sy, st.angleDeg || -14);
     }
@@ -1257,15 +1254,15 @@ export function createDiegeticBook3D({
       ctx.font = '700 30px "Apple SD Gothic Neo", serif';
       ctx.textAlign = 'center';
       ctx.fillText(
-        active ? `ATELIER #${String(active.seq).padStart(2, '0')} · ${active.name}` : 'ATELIER · 수채화 러버덕 습작',
+        active ? `ATELIER #${String(active.seq).padStart(2, '0')} · ${active.name}` : translate(currentLang, 'book.atelier.studies'),
         PAGE_W * 0.5, 962,
       );
       ctx.font = '500 22px "Apple SD Gothic Neo", serif';
       ctx.fillStyle = 'rgba(42, 36, 28, 0.78)';
       ctx.fillText(
         active
-          ? '수채화 이젤에서 직접 채색해 성소 순환 수로에 합류시킨 표본'
-          : '수채화 이젤에서 그림을 그린 뒤 「풀에 띄우기」로 등록하세요',
+          ? translate(currentLang, 'book.atelier.painted')
+          : translate(currentLang, 'book.atelier.paintOne'),
         PAGE_W * 0.5, 1008,
       );
       ctx.restore();
@@ -1320,7 +1317,7 @@ export function createDiegeticBook3D({
         if (u.seen) {
           lActions.push({
             id: `design:${u.id}`,
-            label: `${u.name} 함께 타기`,
+            label: translate(currentLang, 'book.atelier.rideWith', { name: u.name }),
             u0: (x - 8) / PAGE_W,
             u1: (x + 360) / PAGE_W,
             v0: (y - 36) / PAGE_H,
@@ -1353,7 +1350,7 @@ export function createDiegeticBook3D({
     if (spread.tab === 'ducks' || spread.tab === 'collectibles') {
       drawCrimsonWaxSeal(ctx, PAGE_W - 148, PAGE_H - 160);
     }
-    if (quirks) drawCustomPageStamps(ctx, quirks.getPageStamps(idx, 'left'));
+    if (quirks) drawCustomPageStamps(ctx, currentLang, quirks.getPageStamps(idx, 'left'));
     if (recordActions) leftActionRects = lActions;
   }
 
@@ -1591,9 +1588,9 @@ export function createDiegeticBook3D({
 
     // Layer 3 Stamped Decals: Tilted Crimson `CONFIDENTIAL`, Blue Circular `수안보 도장` & Circular Archive Seal!
     drawCrimsonRubberStamp(ctx, spread.stamp || 'CONFIDENTIAL', 330, PAGE_H - 224, -14);
-    drawBlueSuanboSeal(ctx, 578, PAGE_H - 216, 11);
+    drawBlueSuanboSeal(ctx, currentLang, 578, PAGE_H - 216, 11);
     drawCircularArchiveSeal(ctx, PAGE_W - 178, PAGE_H - 210);
-    if (quirks) drawCustomPageStamps(ctx, quirks.getPageStamps(idx, 'right'));
+    if (quirks) drawCustomPageStamps(ctx, currentLang, quirks.getPageStamps(idx, 'right'));
 
     if (idx < totalSpreads - 1) {
       drawHandwrittenCue(ctx, (CUE_LABELS[currentLang] || CUE_LABELS.ko).next, PAGE_W - 320, PAGE_H - 122, -7);
@@ -1654,7 +1651,7 @@ export function createDiegeticBook3D({
       ctx.strokeRect(4, 4, 120, 248);
 
       // Upright vertical stacked characters cleanly centered in the 1:2 portrait 3D tab
-      const rawLbl = def.i18nKey ? translate(currentLang, def.i18nKey) : def.label;
+      const rawLbl = translate(currentLang, def.i18nKey);
       ctx.fillStyle = active ? '#fcf4df' : '#1b130a';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -1799,10 +1796,10 @@ export function createDiegeticBook3D({
     const tabIdx = tabs.indexOf(obj);
     if (tabIdx >= 0) {
       const def = BOOK_TAB_DEFS[tabIdx];
-      return { kind: 'tab', tabId: def.id, label: `📑 ${def.label} 섹션으로 넘기기` };
+      return { kind: 'tab', tabId: def.id, label: translate(currentLang, 'book.turn.tab', { name: translate(currentLang, def.i18nKey) }) };
     }
     if (obj === postIt) {
-      return { kind: 'postit', label: '📝 현장 조사 메모 (우측 페이지 클릭: 다음 장)' };
+      return { kind: 'postit', label: translate(currentLang, 'book.turn.note') };
     }
     if (obj === rightPage) {
       if (stampMode && hit.uv) {
@@ -1819,8 +1816,8 @@ export function createDiegeticBook3D({
       }
       const nextNum = cachedBook.spreads[spreadIdx + 1]?.rightPageNum;
       return spreadIdx < cachedBook.spreads.length - 1
-        ? { kind: 'next', label: `다음 페이지로 넘기기 (p.${String(nextNum).padStart(2, '0')}) →` }
-        : { kind: 'end', label: '도감 마지막 장' };
+        ? { kind: 'next', label: translate(currentLang, 'book.turn.next', { page: String(nextNum).padStart(2, '0') }) }
+        : { kind: 'end', label: translate(currentLang, 'book.turn.last') };
     }
     if (obj === leftPage) {
       if (stampMode && hit.uv) {
@@ -1834,8 +1831,8 @@ export function createDiegeticBook3D({
       }
       const prevNum = cachedBook.spreads[spreadIdx - 1]?.leftPageNum;
       return spreadIdx > 0
-        ? { kind: 'prev', label: `← 이전 페이지로 넘기기 (p.${String(prevNum).padStart(2, '0')})` }
-        : { kind: 'start', label: '도감 첫 장' };
+        ? { kind: 'prev', label: translate(currentLang, 'book.turn.prev', { page: String(prevNum).padStart(2, '0') }) }
+        : { kind: 'start', label: translate(currentLang, 'book.turn.first') };
     }
     return null;
   }
