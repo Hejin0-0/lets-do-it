@@ -1,27 +1,22 @@
 import * as THREE from 'three/webgpu';
 import {
-  pass,
-  Fn,
-  uniform,
-  float,
-  vec2,
-  vec3,
-  vec4,
-  screenUV,
-  length,
-  smoothstep,
-  mix,
-  dot,
+  pass, Fn, uniform, float, vec2, vec3, vec4, screenUV, screenSize, perspectiveDepthToViewZ, length, smoothstep, mix,
+  dot, color, luminance, texture, lights, normalize, pow, exp, getViewPosition,
 } from 'three/tsl';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
+import { clearOfFloats, launchFloats } from './floats.js';
+import { furnish } from './furnish.js';
+import { FLOCK, duckling, hatchFlock, playerOf, recast, swimmerAt, wearPainting } from './flock.js';
+import { createSurroundings, shareMirrors, stillMirror, sunlitAir, EYE_ONLY, FAR, SHADE } from './surroundings.js';
+import { chooseDetail, simplifierReady } from './lod.js';
 
 import {
   createEnvSkyNodeMaterial,
   createSanctuaryWaterNodeMaterial,
-  createProceduralFireNodeMaterial,
 } from './tsl-shaders.js';
 import {
   createGpuPoolWaveSim,
@@ -46,7 +41,7 @@ import { composePolaroidDataUrl } from './polaroid.js';
 import { sampleSanctuaryCircuit, CIRCUIT_LAP_SECONDS } from './circulation.js';
 import { createSanctuaryPhysics } from './physics.js';
 import { createOceanBackdrop } from './ocean-backdrop.js';
-import { applyOfficialDuckDesign, attachDuckHat, updateDuckHats, getSignatureHatForDesign, setDuckHatTilt } from './duck-hats.js';
+import { attachDuckHat, updateDuckHats, getSignatureHatForDesign, setDuckHatTilt } from './duck-hats.js';
 import { createAmbientAudio } from './ambient-audio.js';
 import { createSecretTracker, SANCTUARY_SECRETS } from './secrets.js';
 import { createI18n, SUPPORTED_LANGS } from './i18n.js';
@@ -54,19 +49,35 @@ import { createSanctuaryGraph, GUITAR_CHORDS, FISHING_BAITS, SHELL_SHOP_ITEMS } 
 import { createDramaEngine } from './drama-engine.js';
 import { createDramaVfx } from './drama-vfx.js';
 import { createWeatherSystem, WEATHER_MODES } from './weather.js';
-import { createSanctuaryCameraRig } from './camera-rig.js';
+import { createWeatherFx, mistFog } from './weather-fx.js';
+import { createSanctuaryCameraRig, keepClear } from './camera-rig.js';
 import { createLogbookSync } from './logbook-sync.js';
 import { createQuirksEngine } from './quirks-engine.js';
 import { runChunkedBoot } from './chunk-boot.js';
 import {
-  stylizeSanctuaryRoot,
-  setStylizedSunDir,
+  weatherSanctuary,
+  uSunDir,
+  setStylizedNight,
+  setStylizedWet,
   attachCartoonDuckFeatures,
   setDuckStickerHighlight,
   updateCartoonDuckRig,
-  createVolumetricSunbeams,
   createHatchEggProp,
+  uStylizedNight,
+  SHADOW_SKIN,
+  smallLamps,
+  sortSmallLamps,
 } from './stylized-look.js';
+import { noise } from './noise.js';
+import { applyScans, createScanLoader } from './scan-surfaces.js';
+import { dressSlide, flowSlide } from './terrace.js';
+import { softRings, dressWaterworks, tickWaterworks } from './waterworks.js';
+import { growFoliage } from './foliage.js';
+import { createPoolLight } from './pool-light.js';
+import { clearDraft, raiseEstate } from './estate.js';
+import { hearthFlame } from './hearth.js';
+import { bakeSkylight } from './skylight.js';
+import { breathe } from './finishes.js';
 import {
   createDuckPoseController,
   MONOGRAPH_CAMERA_SCRIPTS,
@@ -138,38 +149,27 @@ const CAMERA_PRESETS = {
 };
 
 const DUCK_CATALOG_META = {
-  classic:   { name: '클래식 덕',   hex: '#f2c138' },
-  mint:      { name: '민트 덕',     hex: '#68d8b6' },
-  cherry:    { name: '체리 덕',     hex: '#df4a5b' },
-  daisy:     { name: '데이지 덕',   hex: '#f7ecc2' },
-  lightning: { name: '라이트닝 덕', hex: '#39b8ff' },
-  cow:       { name: '카우 덕',     hex: '#e8e4da' },
-  heart:     { name: '하트 덕',     hex: '#f47da8' },
-  stars:     { name: '스타즈 덕',   hex: '#2f4587' },
-  tiger:     { name: '타이거 덕',   hex: '#e57e2a' },
-  lavender:  { name: '라벤더 덕',   hex: '#9d7cd8' },
-  crown:     { name: '크라운 덕',   hex: '#f4c842' },
-  prism:     { name: '프리즘 덕',   hex: '#7ae8ff' },
-};
-
-const STAGE_LABELS = {
-  upper_pool:     '상부 에메랄드 풀',
-  slide:          '구리 슬라이드 하강',
-  grotto:         '하부 소용돌이 동굴',
-  intake_channel: '동측 취수로',
-  siphon_lift:    '유리 사이펀 상승',
-  return_tube:    '상부 유리 리턴 튜브',
-  flamingo:       '플라밍고 튜브',
-  upper_swim:     '상부 온실 풀',
+  classic:   { hex: '#f2c138' },
+  mint:      { hex: '#68d8b6' },
+  cherry:    { hex: '#df4a5b' },
+  daisy:     { hex: '#f7ecc2' },
+  lightning: { hex: '#39b8ff' },
+  cow:       { hex: '#e8e4da' },
+  heart:     { hex: '#f47da8' },
+  stars:     { hex: '#2f4587' },
+  tiger:     { hex: '#e57e2a' },
+  lavender:  { hex: '#9d7cd8' },
+  crown:     { hex: '#f4c842' },
+  prism:     { hex: '#7ae8ff' },
 };
 
 const BUCKET_VARIETIES = [
-  { id: 'classic',  name: '클래식', hex: '#f2c138' },
-  { id: 'mint',     name: '민트',   hex: '#68d8b6' },
-  { id: 'cherry',   name: '체리',   hex: '#df4a5b' },
-  { id: 'daisy',    name: '데이지', hex: '#f7ecc2' },
-  { id: 'tiger',    name: '타이거', hex: '#e57e2a' },
-  { id: 'lavender', name: '라벤더', hex: '#9d7cd8' },
+  { id: 'classic',  hex: '#f2c138' },
+  { id: 'mint',     hex: '#68d8b6' },
+  { id: 'cherry',   hex: '#df4a5b' },
+  { id: 'daisy',    hex: '#f7ecc2' },
+  { id: 'tiger',    hex: '#e57e2a' },
+  { id: 'lavender', hex: '#9d7cd8' },
 ];
 
 // =========================================================================
@@ -183,7 +183,7 @@ const sharedLogbook = createLogbook(storage);
 const logbookSync = createLogbookSync({ logbook: sharedLogbook });
 const sanctuaryGraph = createSanctuaryGraph({ store: storage, seed: 8842 });
 const dramaEngine = createDramaEngine({ store: storage });
-const i18n = createI18n('ko', storage, new URLSearchParams(location.search).get('lang'));
+const i18n = createI18n('en', storage, new URLSearchParams(location.search).get('lang'));
 const secretTracker = createSecretTracker(storage);
 const ambientAudio = createAmbientAudio();
 // as on the first map, the sound starts on the first touch or key (before the touch's own handlers, so they are
@@ -209,7 +209,7 @@ let photoMode = false;
 const reducedMotion = typeof window.matchMedia === 'function'
   ? window.matchMedia('(prefers-reduced-motion: reduce)')
   : null;
-let stylizedOutlineCount = 0;
+let weatheredMaterialCount = 0;
 let hoveredDuckEntry = null;
 let hoverDuckTimer = 0;
 let hoverBurpFired = false;
@@ -222,7 +222,7 @@ const cutinSubEl = document.getElementById('cutin-sub');
 const subliminalEl = document.getElementById('subliminal-flash');
 const subliminalTextEl = document.getElementById('subliminal-text');
 
-function triggerCartoonCutin(title, sub = '', stampText = '수안보 극비 승인', durationMs = 1450) {
+function triggerCartoonCutin(title, sub = '', stampText = i18n.t('quirk.stampApproved'), durationMs = 1450) {
   if (!cutinEl || photoMode) return false;
   if (cutinStampEl) cutinStampEl.textContent = stampText;
   if (cutinTitleEl) cutinTitleEl.textContent = title;
@@ -262,8 +262,6 @@ function syncValveUi() {
 const DUCK_ID_BY_KEY = Object.fromEntries(
   DESIGNS.map((d) => [d.id.replace(/^\d+-/, ''), d.id])
 );
-const WEARABLE_HAT_IDS = ['party', 'tophat', 'crown', 'shades', 'bowtie', 'flower', 'pirate', 'propeller'];
-const UNEXPECTED_SHOWCASE_IDS = ['14-terrarium', '15-citrus', '16-cloud', '18-ramen', '20-radio', '21-magnet', '22-snow-globe', '23-mosaic'];
 
 const toastEl = document.getElementById('sanctuary-toast');
 let toastTimer = null;
@@ -347,7 +345,6 @@ const envTexCache = {};
 
 let rendererReady = false;
 let isWebGPUBackend = false;
-let twilightEnvTex = null;
 
 function getSanctuaryEnv(r, key) {
   if (!rendererReady) return null;
@@ -366,6 +363,8 @@ function getSanctuaryEnv(r, key) {
   return rt.texture;
 }
 
+const skyKey = () => (lastNight < 0.28 ? 'day' : lastNight < 0.72 ? 'dusk' : 'night');
+
 const canvas = document.getElementById('gl') || document.getElementById('studio-canvas');
 const hoverTip = document.getElementById('hover-tip');
 
@@ -374,10 +373,12 @@ const forceWebGL = new URLSearchParams(window.location.search).get('forceWebGL')
 const renderer = new THREE.WebGPURenderer({
   canvas,
   antialias: true,
+  alpha: false, // the scene's alpha says what lies under water, not what the page shows through
   powerPreference: 'high-performance',
   forceWebGL,
 });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
+let fineness = 1.35; // pixels drawn per CSS pixel at most; keepPace() lowers it where the machine cannot keep up
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, fineness));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.98;
@@ -386,40 +387,23 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 
 const scene = new THREE.Scene();
-const BG_DEFAULT = new THREE.Color(0x16263d);
-const BG_CAMPFIRE = new THREE.Color(0x020306);
-scene.background = BG_DEFAULT;
+scene.background = new THREE.Color(0x16263d);
 scene.fog = new THREE.FogExp2(0x16263d, 0.0);
+scene.fogNode = mistFog(scene.fog);
 
-let activeEnvKey = 'dusk';
 scene.environmentIntensity = 0.76;
 
 const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.08, 900);
 camera.position.copy(CAMERA_PRESETS.hero.pos);
+camera.layers.enable(EYE_ONLY);
+// the pools and the wet paving round them lie at about the same height on each terrace
+const mirrors = {
+  upper: stillMirror(scene, camera, -0.05, new THREE.Sphere(new THREE.Vector3(0, 0, -3), 19)),
+  lower: stillMirror(scene, camera, -2.14, new THREE.Sphere(new THREE.Vector3(0, -2.1, 13.4), 16)),
+};
+let mirrorFrame = 0;
+const surroundings = createSurroundings(renderer, scene, () => getSanctuaryEnv(renderer, skyKey()), () => [floats?.group]);
 
-const renderPipeline = new THREE.RenderPipeline(renderer);
-const scenePass = pass(scene, camera);
-const scenePassColor = scenePass.getTextureNode('output');
-const bloomPass = bloom(scenePassColor, 0.17, 0.46, 0.95);
-const uGradeNight = uniform(0.5);
-const uVignette = uniform(0.16);
-const uFilterTint = uniform(new THREE.Color(1.0, 1.0, 1.0));
-const uFilterSat = uniform(1.05);
-const uFilterContrast = uniform(1.0);
-renderPipeline.outputNode = Fn(() => {
-  const combined = scenePassColor.add(bloomPass);
-  const rgb = combined.rgb;
-  const lum = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
-  const hiTint = mix(vec3(1.03, 1.01, 0.96), vec3(0.95, 0.99, 1.05), uGradeNight);
-  const shTint = mix(vec3(0.98, 1.01, 1.03), vec3(0.94, 0.98, 1.06), uGradeNight);
-  const baseGraded = rgb.mul(mix(shTint, hiTint, smoothstep(0.18, 0.78, lum)));
-  const satLum = dot(baseGraded, vec3(0.2126, 0.7152, 0.0722));
-  const satCol = mix(vec3(satLum), baseGraded, uFilterSat);
-  const filmCol = satCol.sub(0.5).mul(uFilterContrast).add(0.5).max(vec3(0.0)).mul(uFilterTint);
-  const dist = length(screenUV.sub(vec2(0.5, 0.5)));
-  const vig = float(1.0).sub(smoothstep(0.48, 0.98, dist).mul(uVignette));
-  return vec4(filmCol.mul(vig), combined.a);
-})();
 let lastSceneDrawCalls = 0;
 let lastSceneTriangles = 0;
 let lastComputeFrameCalls = 0;
@@ -427,11 +411,13 @@ let totalComputeCalls = 0;
 let bloomEnabled = true;
 
 const gpuWaveSim = createGpuPoolWaveSim(96);
-const gpuParticles = createGpuSanctuaryParticles(scene, 1536, 1968);
+const gpuParticles = createGpuSanctuaryParticles(scene, 420, 1968);
 
 const oceanBackdrop = createOceanBackdrop(scene);
-const dramaVfx = createDramaVfx(scene);
+const poolLight = createPoolLight();
+const dramaVfx = createDramaVfx(scene, { shine: poolLight.shine() });
 const spectacleVfx = createSanctuarySpectacleVfx(scene, 1968);
+const weatherFx = createWeatherFx(scene);
 const bookDetailObjs = [];
 const BOOK_DESK_WORLD = b2t(-9.12, -5.10, 0.98);
 
@@ -444,13 +430,16 @@ controls.maxDistance = 68;
 controls.target.copy(CAMERA_PRESETS.hero.target);
 controls.update();
 
+const _brickBounce = new THREE.Color(0.62, 0.36, 0.25);
 const hemiLight = new THREE.HemisphereLight(0x5a88c8, 0x0c141c, 0.36);
 scene.add(hemiLight);
 
 const moonDir = new THREE.DirectionalLight(0x9bc0f8, 0.96);
 moonDir.position.copy(b2t(-20, -18, 30));
 moonDir.castShadow = true;
-moonDir.shadow.mapSize.set(2048, 2048);
+moonDir.shadow.autoUpdate = false; // three would draw it again for every mirror: applyDaylight asks for it on every other frame
+moonDir.shadow.mapSize.set(4096, 4096);
+for (const layer of [EYE_ONLY, FAR, SHADE]) moonDir.shadow.camera.layers.enable(layer); // or it would see only what the camera drawn first sees, which may be a mirror's
 moonDir.shadow.camera.near = 6;
 moonDir.shadow.camera.far = 78;
 const sc = 22;
@@ -459,8 +448,68 @@ moonDir.shadow.camera.right = sc;
 moonDir.shadow.camera.top = sc;
 moonDir.shadow.camera.bottom = -sc;
 moonDir.shadow.bias = -0.0005;
-moonDir.shadow.normalBias = 0.025;
+moonDir.shadow.normalBias = SHADOW_SKIN;
+// Nine blended taps in a fixed square: three's own filter turns five taps by a noise, which shows as a fine mesh up close.
+moonDir.shadow.filterNode = Fn(({ depthTexture, shadowCoord }) => {
+  const texel = 1 / moonDir.shadow.mapSize.x, sum = float(0).toVar();
+  for (const y of [-1, 0, 1]) for (const x of [-1, 0, 1]) {
+    sum.addAssign(texture(depthTexture, shadowCoord.xy.add(vec2(x, y).mul(texel * 1.3))).compare(shadowCoord.z).mul((2 - Math.abs(x)) * (2 - Math.abs(y)) / 16));
+  }
+  return sum;
+});
 scene.add(moonDir);
+
+const renderPipeline = new THREE.RenderPipeline(renderer);
+const scenePass = pass(scene, camera);
+const scenePassColor = scenePass.getTextureNode('output');
+const bloomPass = bloom(scenePassColor, 0.17, 0.46, 0.95);
+// Contact shade: how much of the open sky each corner sees, from the frame's depth, at half size and smoothed.
+const sceneDepth = scenePass.getTextureNode('depth');
+const cameraNear = uniform(camera.near), cameraFar = uniform(camera.far);
+const aoPass = ao(sceneDepth, null, camera);
+aoPass.resolutionScale = 0.5;
+aoPass.radius.value = 0.55;
+aoPass.samples.value = 12;
+const uShafts = uniform(0), uShaftDir = uSunDir, uShaftColor = uniform(new THREE.Color(1, 1, 1));
+const cameraWorldMatrix = uniform(camera.matrixWorld), cameraProjectionMatrixInverse = uniform(camera.projectionMatrixInverse), uAirTime = uniform(0);
+const sunAir = sunlitAir({ depth: sceneDepth, sun: moonDir, toWorld: cameraWorldMatrix, fromClip: cameraProjectionMatrixInverse, eye: uniform(camera.position), time: uAirTime });
+// The grain of both is smoothed over the neighbours at about the same distance, so neither bleeds across an outline.
+const softened = Fn(() => {
+  const shade = aoPass.getTextureNode(), eyeZ = (at) => perspectiveDepthToViewZ(sceneDepth.sample(at).r, cameraNear, cameraFar);
+  const here = eyeZ(screenUV).toVar(), sum = vec2(0).toVar(), weight = float(0).toVar();
+  for (const y of [-3.75, -1.25, 1.25, 3.75]) for (const x of [-3.75, -1.25, 1.25, 3.75]) { // the grain repeats every 10 pixels
+    const at = screenUV.add(vec2(x, y).div(screenSize)), w = float(1.001).sub(eyeZ(at).div(here).sub(1).abs().mul(25)).max(0.001);
+    sum.addAssign(vec2(shade.sample(at).r, sunAir.sample(at).r).mul(w)); weight.addAssign(w);
+  }
+  return sum.div(weight);
+})();
+const uGradeNight = uniform(0.5);
+const uVignette = uniform(0.16);
+const uFilterTint = uniform(new THREE.Color(1.0, 1.0, 1.0));
+const uFilterSat = uniform(1.05);
+const uFilterContrast = uniform(1.0);
+renderPipeline.outputNode = Fn(() => {
+  // light sources keep their glow in a corner; everything else darkens there
+  const lit = smoothstep(0.7, 1.6, dot(scenePassColor.rgb, vec3(0.2126, 0.7152, 0.0722)));
+  const both = softened.toVar(), seen = scenePassColor.rgb.mul(mix(both.x, float(1.0), lit));
+  // Haze in the sun: it hides a little of what is behind it, and glows most toward the sun.
+  const ray = normalize(cameraWorldMatrix.mul(vec4(getViewPosition(screenUV, sceneDepth.r, cameraProjectionMatrixInverse), 0)).xyz);
+  const toward = dot(ray, uShaftDir), phase = float(0.45).div(pow(float(1.36).sub(toward.mul(1.2)), 1.5)).add(0.28);
+  const shaft = float(1).sub(exp(both.y.mul(uShafts).negate()));
+  const rgb = seen.mul(float(1).sub(shaft.mul(0.5))).add(uShaftColor.mul(shaft.mul(phase))).add(bloomPass.rgb);
+  const lum = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+  const hiTint = mix(vec3(1.03, 1.01, 0.96), vec3(0.95, 0.99, 1.05), uGradeNight);
+  const shTint = mix(vec3(0.98, 1.01, 1.03), vec3(0.94, 0.98, 1.06), uGradeNight);
+  const baseGraded = rgb.mul(mix(shTint, hiTint, smoothstep(0.18, 0.78, lum)));
+  const satLum = dot(baseGraded, vec3(0.2126, 0.7152, 0.0722));
+  // in the dark the eye loses colour
+  const dim = float(1).sub(smoothstep(0.01, 0.12, satLum)).mul(uGradeNight), nightSight = mix(baseGraded, vec3(satLum).mul(vec3(0.90, 0.98, 1.14)), dim.mul(0.16));
+  const satCol = mix(vec3(satLum), nightSight, uFilterSat);
+  const filmCol = satCol.sub(0.5).mul(uFilterContrast).add(0.5).max(vec3(0.0)).mul(uFilterTint);
+  const dist = length(screenUV.sub(vec2(0.5, 0.5)));
+  const vig = float(1.0).sub(smoothstep(0.48, 0.98, dist).mul(uVignette));
+  return vec4(filmCol.mul(vig), 1.0);
+})();
 
 function addPoint(bx, by, bz, color, intensity, distance) {
   const l = new THREE.PointLight(color, intensity, distance, 1.85);
@@ -472,12 +521,14 @@ function addPoint(bx, by, bz, color, intensity, distance) {
 const warmConservatoryLight = addPoint(2.8, 3.0, 5.2, 0xffaa44, 58, 28);
 const warmConservatoryEast  = addPoint(11.6, 2.2, 4.6, 0xffae4e, 34, 20);
 const warmOnsenLight        = addPoint(-14.2, 3.2, 2.6, 0xffb85c, 32, 14);
-const emeraldPoolLight      = addPoint(2.6, -2.0, 0.2, 0x18f5d8, 44, 24);
-const atelierLampLight      = addPoint(3.2, -5.8, 1.85, 0xffd698, 3.6, 6.5);
+warmOnsenLight.userData.room = uniform(warmOnsenLight.position); // its walls stop it
+const emeraldPoolLight      = addPoint(2.6, -2.0, -0.3, 0x18f5d8, 44, 11);
+const atelierLampLight      = addPoint(2.95, -6.75, 2.35, 0xffd698, 3.6, 6.5);
 const bookDeskLampLight     = addPoint(-8.82, -5.24, 1.50, 0xffbe6a, 4.4, 4.8);
-const campfireCoreLight     = addPoint(-8.60, -14.20, -1.60, 0xff5a0c, 22, 10.8);
+const campfireCoreLight     = addPoint(-8.60, -14.20, -1.50, 0xff8a34, 17, 10.8); // a 2000 K fire: orange, not red
 const campfireHandFillLight = addPoint(-7.65, -13.10, -1.30, 0xff9a44, 0.0, 4.2);
 const pierLanternLight      = addPoint(-2.62, -22.46, -0.05, 0xffbe5c, 18, 12.5);
+// The shore lies outside the walls: no lamp on the terraces reaches it.
 
 // Layer 4: Cool forensic investigator overhead SpotLight (#CBE8F5) illuminating the 3D field-log book
 const bookOverheadSpot = new THREE.SpotLight(0xb2dff5, 0.0, 3.6, Math.PI * 0.21, 0.65, 1.4);
@@ -486,13 +537,17 @@ bookOverheadSpot.target.position.copy(b2t(-9.11, -5.10, 0.98));
 scene.add(bookOverheadSpot);
 scene.add(bookOverheadSpot.target);
 
+// Nor does the glow of the upper pool pass through its own rim: it lies below the deck and behind the retaining walls.
+const masonryLights = lights(scene.children.filter((o) => o.isLight && o !== emeraldPoolLight));
+
 let sanctuaryBrightness = 1.0;
 let sanctuaryDuckCap = 36;
 const portalInit = parsePortalQuery(window.location.search);
 let timeMode = portalInit.hour !== null ? 'manual' : 'auto';
 let simHour = portalInit.hour !== null ? portalInit.hour : 18.12;
-let lastNight = 0.55;
+let lastNight = 0.55, shadowTurn = 0;
 let ecoMode = false;
+let paceCheck = 0;
 let slideRides = 0;
 let lastRenderNow = 0;
 const DAY_CYCLE_HOURS_PER_SEC = 24 / 1800; // Full 24h cycle every 30 real minutes
@@ -505,13 +560,35 @@ function formatHourLabel(hour) {
   return `${icon} ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
 }
 
+/** daylight(), with this map's own sunset: the sun goes down over the open sea behind the garden wall, so that its last
+ * light rakes across the terraces; on the shared path it would sink behind the bath house and leave them all in shade. */
+function terraceDaylight(hour) {
+  const dl = daylight(hour), h = ((hour % 24) + 24) % 24;
+  // moonlight has little colour: this map's night is slate, not violet
+  const deep = THREE.MathUtils.smoothstep(dl.night, 0.7, 1), toward = (a, b) => a.map((v, i) => v + (b[i] - v) * deep);
+  dl.sky = toward(dl.sky, [0.0048, 0.0085, 0.0215]); dl.haze = toward(dl.haze, [0.0165, 0.0235, 0.0430]);
+  // by day a honeyed sun against a blue distance
+  const day = THREE.MathUtils.smoothstep(h, 7, 9) * (1 - THREE.MathUtils.smoothstep(h, 15.4, 17.2)), blend = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+  dl.haze = blend(dl.haze, [0.300, 0.560, 0.780], 0.8 * day); dl.tint = blend(dl.tint, [1.0, 0.915, 0.760], day);
+  // at sundown a slate-blue height over an apricot band, not violet over pink
+  const dusk = THREE.MathUtils.smoothstep(h, 16.4, 17.4) * (1 - THREE.MathUtils.smoothstep(h, 18.9, 19.8)), ebb = 1 - 0.78 * dl.night;
+  dl.sky = blend(dl.sky, [0.060 * ebb, 0.150 * ebb, 0.270 * ebb], 0.85 * dusk); dl.haze = blend(dl.haze, [1.000 * ebb, 0.430 * ebb, 0.130 * ebb], 0.85 * dusk);
+  if (h < 12 || h > 18.1) return { ...dl, rake: 1 };
+  const turn = 0.5 * THREE.MathUtils.smoothstep(h, 14.5, 17.4), c = Math.cos(turn), s = Math.sin(turn), [x, y, z] = dl.dir;
+  // rake: how much stronger than its height would make it the low sun is painted, against the shade
+  return { ...dl, dir: [x * c - z * s, y, x * s + z * c], rake: 1 + 0.9 * THREE.MathUtils.smoothstep(h, 15.8, 17.3) };
+}
+
+
+/** Round the hearth it is always night. */
+const skyHour = (hour) => (focusMode === 'campfire' ? 22.5 : hour);
 function applyDaylight(hour, t = 0) {
-  const dl = daylight(hour);
+  const dl = terraceDaylight(skyHour(hour));
   const wx = weatherSystem.getState();
   lastNight = dl.night;
   const ecoMin = sanctuaryEcology.getState().activeMineral;
   const auroraBoost = (ecoMin === 'starlight' ? 0.95 : 0.0) + (lanternFestival.isActive() ? 0.65 : 0.0);
-  oceanBackdrop.update(t, dl, wx.overcast, auroraBoost);
+  oceanBackdrop.update(t, dl, wx.overcast, auroraBoost); oceanBackdrop.shadeSea(moonDir);
 
   // Sync sky/water shader colors, directional sun/moon & weather raindrop ripples
   waterUniforms.uSkyColor.value.setRGB(dl.sky[0], dl.sky[1], dl.sky[2], THREE.LinearSRGBColorSpace);
@@ -519,49 +596,55 @@ function applyDaylight(hour, t = 0) {
   waterUniforms.uMoonDir.value.set(dl.dir[0], Math.max(0.08, dl.dir[1]), dl.dir[2]).normalize();
   waterUniforms.uNight.value = dl.night;
   waterUniforms.uRain.value = wx.rain;
-  setStylizedSunDir(dl.dir[0], Math.max(0.14, dl.dir[1]), dl.dir[2], dl.night);
+  setStylizedNight(dl.night);
+  setStylizedWet(0.46 + 0.3 * dl.night); // swimmers, spray and steam keep the paving wet
   uGradeNight.value = dl.night;
   const fSpec = PHOTO_FILTERS.find((f) => f.id === activePhotoFilter) || PHOTO_FILTERS[0];
   uVignette.value = focusMode === 'campfire' ? 0.30 : (photoMode ? fSpec.vignette * 0.85 : fSpec.vignette);
 
-  if (focusMode !== 'campfire') {
-    const nextEnvKey = dl.night < 0.28 ? 'day' : dl.night < 0.72 ? 'dusk' : 'night';
-    if (rendererReady && !ptActive && activeEnvKey !== nextEnvKey) {
-      activeEnvKey = nextEnvKey;
-      const envTex = getSanctuaryEnv(renderer, activeEnvKey);
-      if (envTex) scene.environment = envTex;
-    }
+  const overcastDim = 1.0 - 0.26 * wx.overcast;
+  // the lamps come on as the sun goes, and earlier under cloud
+  const lamps = THREE.MathUtils.smoothstep(dl.night + 0.12 * wx.overcast, 0.0, 0.2);
+  const lanternGain = (0.06 + lamps * (0.46 + 0.58 * dl.night)) * sanctuaryBrightness;
+  for (const [m, l] of lampMats) m.emissiveIntensity = l.glow * THREE.MathUtils.lerp(l.day, l.lit, lamps);
+  const sunGain = (0.80 + 5.6 * (1 - dl.night)) * (1.0 - 0.94 * wx.overcast) * sanctuaryBrightness;
+  moonDir.position.set(dl.dir[0] * 36, Math.max(11, dl.dir[1] * 38), dl.dir[2] * 36);
+  moonDir.color.setRGB(dl.tint[0], dl.tint[1], dl.tint[2], THREE.LinearSRGBColorSpace);
+  moonDir.intensity = 1.08 * sunGain * dl.rake * (1 + 2.2 * dl.night * dl.night);
+  _openLight.copy(moonDir.color).multiplyScalar(0.22 * moonDir.intensity).add(_hazeLight.setRGB(dl.haze[0], dl.haze[1], dl.haze[2], THREE.LinearSRGBColorSpace));
+  foliage?.update(t, moonDir.position);
+  chooseDetail(camera.position); if ((shadowTurn ^= 1)) moonDir.shadow.needsUpdate = true;
 
-    const overcastDim = 1.0 - 0.26 * wx.overcast;
-    const lanternGain = (0.30 + 0.80 * dl.night + 0.16 * wx.overcast) * sanctuaryBrightness;
-    const sunGain = (0.72 + 0.78 * (1 - dl.night)) * overcastDim * sanctuaryBrightness;
-    moonDir.position.set(dl.dir[0] * 36, Math.max(8, dl.dir[1] * 38), dl.dir[2] * 36);
-    moonDir.color.setRGB(dl.tint[0], dl.tint[1], dl.tint[2], THREE.LinearSRGBColorSpace);
-    moonDir.intensity = 1.08 * sunGain;
+  hemiLight.color.setRGB(
+    Math.min(1, dl.haze[0] * 1.4 + 0.14),
+    Math.min(1, dl.haze[1] * 1.4 + 0.18),
+    Math.min(1, dl.haze[2] * 1.4 + 0.24),
+    THREE.LinearSRGBColorSpace
+  );
+  // from below: what the sunlit brick throws back up, or next to nothing by night
+  hemiLight.groundColor.setRGB(0.004, 0.007, 0.012).lerp(_brickBounce, (1 - dl.night) * (1 - 0.6 * wx.overcast));
+  hemiLight.intensity = 0.10 * (1 + 4 * wx.overcast) * sanctuaryBrightness; // cloud spreads the light out
 
-    hemiLight.color.setRGB(
-      Math.min(1, dl.haze[0] * 1.4 + 0.14),
-      Math.min(1, dl.haze[1] * 1.4 + 0.18),
-      Math.min(1, dl.haze[2] * 1.4 + 0.24),
-      THREE.LinearSRGBColorSpace
-    );
-    hemiLight.intensity = (0.36 + 0.40 * (1 - dl.night)) * sanctuaryBrightness;
+  const lanternBoost = lanternFestival.isActive() ? 24.0 : 0.0;
+  warmConservatoryLight.intensity = 58 * lanternGain + lanternBoost;
+  warmConservatoryEast.intensity = 34 * lanternGain + lanternBoost * 0.65;
+  warmOnsenLight.intensity = 17 * (0.07 + 0.93 * lanternGain) + 15 * (1 - dl.night); // by day the paper lets this much in
+  warmOnsenLight.color.setRGB(1, 0.86 - 0.27 * dl.night, 0.68 - 0.41 * dl.night, THREE.LinearSRGBColorSpace);
+  emeraldPoolLight.intensity = 15 * (0.10 + 0.90 * lamps) * sanctuaryBrightness;
+  pierLanternLight.intensity = 19 * (0.04 + 1.0 * lamps) * sanctuaryBrightness;
+  renderer.toneMappingExposure = (THREE.MathUtils.lerp(0.74, 1.05, dl.night) + 0.22 * THREE.MathUtils.smoothstep(dl.rake, 1, 1.9)) * sanctuaryBrightness;
+  // the low sun leaves the terraces in shade, and the eye opens to it
+  const shade = THREE.MathUtils.smoothstep(dl.rake, 1, 1.9);
+  scene.environmentIntensity = (1.0 + 0.9 * shade + 0.7 * dl.night) * overcastDim;
+  uShaftDir.value.copy(moonDir.position).normalize();
+  uShaftColor.value.copy(moonDir.color).multiplyScalar(0.30 * moonDir.intensity);
+  uShafts.value = (0.008 - 0.003 * THREE.MathUtils.smoothstep(dl.rake, 1, 1.8) + 0.018 * dl.night) * (1 - 0.9 * wx.overcast);
 
-    const lanternBoost = lanternFestival.isActive() ? 24.0 : 0.0;
-    warmConservatoryLight.intensity = 58 * lanternGain + lanternBoost;
-    warmConservatoryEast.intensity = 34 * lanternGain + lanternBoost * 0.65;
-    warmOnsenLight.intensity = 32 * (0.45 + 0.55 * lanternGain);
-    emeraldPoolLight.intensity = 44 * (0.42 + 0.68 * dl.night) * sanctuaryBrightness;
-    pierLanternLight.intensity = 19 * (0.38 + 0.85 * dl.night) * sanctuaryBrightness;
-    renderer.toneMappingExposure = THREE.MathUtils.lerp(1.06, 0.96, dl.night) * sanctuaryBrightness;
-    scene.environmentIntensity = (0.70 + 0.26 * (1 - dl.night)) * overcastDim;
+  // Gentle atmospheric mist/rain haze matched to coastal horizon
+  scene.fog.color.setRGB(dl.haze[0], dl.haze[1], dl.haze[2], THREE.LinearSRGBColorSpace);
+  scene.fog.density = wx.fogDensity;
 
-    // Gentle atmospheric mist/rain haze matched to coastal horizon
-    scene.fog.color.setRGB(dl.haze[0], dl.haze[1], dl.haze[2], THREE.LinearSRGBColorSpace);
-    scene.fog.density = wx.fogDensity;
-
-    bloomPass.strength.value = THREE.MathUtils.lerp(0.12, 0.21, dl.night);
-  }
+  bloomPass.strength.value = THREE.MathUtils.lerp(0.12, 0.21, dl.night);
 
   const timeBtn = document.getElementById('btn-cmp-time');
   const timeVal = document.getElementById('val-time-hour');
@@ -589,8 +672,8 @@ function setTimeHour(hour, mode = 'manual') {
 
 function setEcoMode(on) {
   ecoMode = Boolean(on);
-  const pr = ecoMode ? 1.0 : Math.min(window.devicePixelRatio || 1, 1.35);
-  renderer.setPixelRatio(pr);
+  frameDtRing.length = 0;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, ecoMode ? Math.min(1, fineness) : fineness));
   const btn = document.getElementById('btn-cmp-eco');
   if (btn) {
     btn.classList.toggle('active', ecoMode);
@@ -623,6 +706,8 @@ function applyTranslations() {
   const lang = i18n.getLang();
   document.documentElement.lang = lang;
   const setText = (id, key) => { const el = document.getElementById(id); if (el) el.textContent = i18n.t(key); };
+  for (const el of document.querySelectorAll('[data-tip]')) el.title = i18n.t(el.dataset.tip);
+  for (const el of document.querySelectorAll('[data-name]')) el.setAttribute('aria-label', i18n.t(el.dataset.name));
   setText('btn-exit-focus', 'ui.back');
   setText('lbl-onsen-bright', 'ui.brightness');
   setText('lbl-onsen-ducks', 'ui.duckCount');
@@ -724,6 +809,7 @@ function applyTranslations() {
   for (const list of [interactiveTargets, onsenInteractiveTargets, campfireInteractiveTargets]) {
     for (const item of list) {
       if (roleKey[item.role]) item.label = i18n.t(roleKey[item.role]);
+      if (item.variety) item.label = i18n.t('hover.duckToSkewer', { name: i18n.t(`variety.${item.variety}`) });
     }
   }
   for (const dp of duckPickTargets) {
@@ -743,6 +829,7 @@ function applyTranslations() {
   syncFollowPalBadge?.();
   syncAudioUi();
   syncWcModeBtn();
+  nameTools();
   sanctuaryBook?.setLanguage(lang);
   noticeboard3d?.redraw();
 }
@@ -796,10 +883,8 @@ function duckSqueak(entry, as = 'squeak') {
 
 function applySanctuaryBrightness(val) {
   sanctuaryBrightness = THREE.MathUtils.clamp(val, 0.55, 1.65);
-  if (focusMode !== 'campfire') {
-    waterUniforms.uBrightness.value = sanctuaryBrightness;
-    applyDaylight(simHour, clock ? clock.getElapsedTime() : 0);
-  }
+  waterUniforms.uBrightness.value = sanctuaryBrightness;
+  applyDaylight(simHour, clock ? clock.getElapsedTime() : 0);
   const sl = document.getElementById('sl-onsen-bright');
   const vl = document.getElementById('val-onsen-bright');
   if (sl) sl.value = String(sanctuaryBrightness);
@@ -829,16 +914,18 @@ function toggleOnsenRadio() {
 // 3D WATER RIPPLE RING POOL (FOR DUCK CLICKS & SPLASHDOWNS)
 // =========================================================================
 const RIPPLE_MAX = 14;
-const rippleGeo = new THREE.RingGeometry(0.18, 0.26, 28);
+const rippleGeo = new THREE.CircleGeometry(0.3, 40);
 rippleGeo.rotateX(-Math.PI / 2);
+const rippleShape = softRings();
 const ripplePool = Array.from({ length: RIPPLE_MAX }, () => {
-  const mat = new THREE.MeshBasicMaterial({
-    color: 0xaefaf0,
+  const mat = new THREE.MeshBasicNodeMaterial({
+    color: 0xc4f4ee,
     transparent: true,
     opacity: 0.0,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
+  mat.opacityNode = rippleShape;
   const mesh = new THREE.Mesh(rippleGeo, mat);
   mesh.visible = false;
   scene.add(mesh);
@@ -866,19 +953,9 @@ function spawnWaterRipple(x, y, z, scaleMax = 1.0) {
 // =========================================================================
 const CAMPFIRE_WORLD = b2t(-8.60, -14.20, -2.055);
 const FIRE_CORE_WORLD = new THREE.Vector3(CAMPFIRE_WORLD.x, CAMPFIRE_WORLD.y + 0.34, CAMPFIRE_WORLD.z);
-const cfYawRad = (38 * Math.PI) / 180;
 
-const { material: fireMat, uniforms: fireUniforms } = createProceduralFireNodeMaterial();
-const fireVolumeMesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), fireMat);
-fireVolumeMesh.name = 'Live_ProceduralFire_Volume';
-fireVolumeMesh.scale.set(1.04, 1.44, 1.04);
-fireVolumeMesh.position.set(
-  CAMPFIRE_WORLD.x - Math.cos(cfYawRad) * 0.04,
-  CAMPFIRE_WORLD.y + 0.70,
-  CAMPFIRE_WORLD.z + Math.sin(cfYawRad) * 0.04
-);
-fireVolumeMesh.renderOrder = 10;
-scene.add(fireVolumeMesh);
+const { mesh: flameMesh, uniforms: fireUniforms } = hearthFlame();
+scene.add(flameMesh);
 
 const SPARK_COUNT = 90;
 const streakGeo = new THREE.CylinderGeometry(0.00045, 0.00105, 1.0, 4, 1, false);
@@ -950,7 +1027,10 @@ function addShaderWake(x, z, maxRadius = 1.65, strength = 0.85, dur = 1.25) {
   s.dur = dur;
 }
 
+// Where the conservatory's lamp shades hang, for the water to mirror: middle of the rim, and its radius (0: none).
+const shades = Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 0)); // a new Vector4 has w 1
 let { material: lygiaWaterMat, uniforms: waterUniforms } = createSanctuaryWaterNodeMaterial({
+  lamps: shades,
   moonDir: moonDir.position.clone().normalize(),
   skyColor: new THREE.Color(0x163864),
   horizonColor: new THREE.Color(0x224c72),
@@ -1017,6 +1097,7 @@ function initWatercolorEngine() {
 // =========================================================================
 // STATE: FOCUS MODES, INTERACTIVE PROPS, FOLLOW-DUCK CAM & SPECIAL DUCKS
 // =========================================================================
+const NARROWEST = { book: 1.30, atelier: 1.12, board: 1.15, onsen: 0.95, campfire: 0.80, fishing: 0.80 }; // width over height below which a view needs more room
 let focusMode = null; // null | 'atelier' | 'campfire' | 'onsen' | 'book'
 let followedDuck = null;
 const followOffset = new THREE.Vector3(0, 1.35, -2.6);
@@ -1026,10 +1107,8 @@ const duckPickTargets = [];
 const onsenInteractiveTargets = [];
 const campfireInteractiveTargets = [];
 const duckRoots = [];
-const emberBreathingMats = [];
-const waterStreamTextures = [];
 const onsenIndoorObjs = [];
-const duckTemplateMap = new Map();
+let flock = null; // the ducks' models, by name (flock.js)
 const staticCampfireSkewerObjs = [];
 
 function setStaticCampfireSkewersVisible(visible) {
@@ -1082,26 +1161,6 @@ let cfNextBucketCycle = 0;
 const C_GOLDEN = new THREE.Color(0xc87424);
 const C_CHAR = new THREE.Color(0x2f150a);
 
-function stripCloneDecorations(clone) {
-  const toRemove = [];
-  clone.traverse((ch) => {
-    const nm = ch.name || '';
-    if (
-      nm.endsWith('_InkOutline') ||
-      nm.endsWith('_StickerOutline') ||
-      nm === 'DuckCheekBlush' ||
-      nm === 'DuckBeautyMark' ||
-      nm.startsWith('DuckHat_')
-    ) {
-      toRemove.push(ch);
-    }
-  });
-  for (let i = 0; i < toRemove.length; i++) {
-    toRemove[i].parent?.remove(toRemove[i]);
-  }
-  delete clone.userData.cartoonRig;
-}
-
 function applyToastLookToClone(clone, toastLevel) {
   const lv = THREE.MathUtils.clamp(toastLevel, 0, 1);
   clone.traverse((ch) => {
@@ -1151,10 +1210,8 @@ function rebuildHandheldSkewer(preserveToast = false) {
   const n = skewerList.length;
   for (let i = 0; i < n; i++) {
     const id = skewerList[i];
-    const tpl = duckTemplateMap.get(id) || duckTemplateMap.get('classic');
-    if (!tpl) continue;
-    const clone = tpl.clone(true);
-    stripCloneDecorations(clone);
+    if (!flock) continue;
+    const clone = duckling(flock, playerOf(DUCK_ID_BY_KEY[id]));
     const box = new THREE.Box3().setFromObject(clone);
     const sz = box.getSize(new THREE.Vector3());
     const maxDim = Math.max(sz.x, sz.y, sz.z, 0.01);
@@ -1221,7 +1278,7 @@ function updateRoastReadout() {
   const el = document.getElementById('cf-roast-readout');
   if (!el) return;
   if (!skewerDuckEntries.length) {
-    el.textContent = '빈 꼬치';
+    el.textContent = i18n.t('focus.campfire.emptySkewer');
     cfReleaseBtn?.classList.add('hidden');
     return;
   }
@@ -1229,20 +1286,20 @@ function updateRoastReadout() {
   const pct = Math.round(avg * 100);
   const tier = classifyRoastTier(avg);
   el.textContent = tier === ROAST_TIERS.RAW ? `${pct}%`
-    : tier === ROAST_TIERS.TOASTY ? `노릇 ${pct}%`
-    : tier === ROAST_TIERS.GOLDEN ? `골든 ${pct}%`
-    : `그을림 ${pct}%`;
+    : tier === ROAST_TIERS.TOASTY ? i18n.t('focus.campfire.toasty', { pct })
+    : tier === ROAST_TIERS.GOLDEN ? i18n.t('focus.campfire.golden', { pct })
+    : i18n.t('focus.campfire.charred', { pct });
 
   const unlockRes = sanctuaryLoop.recordRoast(avg, Date.now());
   if (unlockRes.newlyUnlocked) {
     burstSparks(56);
-    showToast(`🔥 특선 해금! 「${unlockRes.newlyUnlocked.name}」을(를) 성소 풀에 띄울 수 있습니다.`);
+    showToast(i18n.t('toast.hearthUnlocked', { name: i18n.t(`duck.${unlockRes.newlyUnlocked.id}`) }));
   }
   if (cfReleaseBtn) {
     const readyUnlock = hearthUnlockForToast(avg);
     cfReleaseBtn.classList.toggle('hidden', !readyUnlock);
-    if (readyUnlock === 'golden_smore') cfReleaseBtn.textContent = '✨ 골든 덕 띄우기';
-    else if (readyUnlock === 'charred_ember') cfReleaseBtn.textContent = '🔥 숯불 덕 띄우기';
+    if (readyUnlock === 'golden_smore') cfReleaseBtn.textContent = i18n.t('focus.campfire.releaseGolden');
+    else if (readyUnlock === 'charred_ember') cfReleaseBtn.textContent = i18n.t('focus.campfire.releaseCharred');
   }
 }
 
@@ -1281,14 +1338,11 @@ function spawnCircuitSpecialDuck({
     }
     return existing;
   }
-  const tpl = duckTemplateMap.get('classic') || duckTemplateMap.values().next().value;
-  if (!tpl) return null;
-
-  const clone = tpl.clone(true);
-  stripCloneDecorations(clone);
+  if (!flock) return null;
+  const clone = duckling(flock, playerOf(designId));
   clone.name = `Duck_Special_${id}`;
   clone.rotation.order = 'YXZ';
-  const baseScale = tpl.scale.clone().multiplyScalar(1.06);
+  const baseScale = new THREE.Vector3(1, 1, 1).multiplyScalar(0.38 * 1.06);
   clone.scale.copy(baseScale);
 
   if (textureDataUrl) {
@@ -1297,31 +1351,12 @@ function spawnCircuitSpecialDuck({
     tex.flipY = true;
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.ClampToEdgeWrapping;
-    clone.traverse((ch) => {
-      if (!ch.isMesh || !ch.material) return;
-      const arr = Array.isArray(ch.material) ? ch.material : [ch.material];
-      const mapped = arr.map((orig) => {
-        const m = orig.clone();
-        const nm = (ch.name + ' ' + (orig.name || '')).toLowerCase();
-        const isBody = nm.includes('body') || (!nm.includes('beak') && !nm.includes('eye') && !nm.includes('sphere'));
-        if (isBody) {
-          m.map = tex;
-          m.color.setHex(0xffffff);
-          m.roughness = 0.34;
-          m.metalness = 0.02;
-          m.needsUpdate = true;
-        }
-        return m;
-      });
-      ch.material = Array.isArray(ch.material) ? mapped : mapped[0];
-    });
-  } else if (designId) {
-    applyOfficialDuckDesign(clone, designId, assetUrl);
+    wearPainting(clone, tex);
   } else if (toastLevel !== null) {
     applyToastLookToClone(clone, toastLevel);
   }
 
-  const resolvedHatId = hatId && hatId !== 'none' ? hatId : (getSignatureHatForDesign(designId) || 'none');
+  const resolvedHatId = hatId || 'none';
   const hatMesh = resolvedHatId !== 'none' ? attachDuckHat(clone, resolvedHatId) : null;
   const cartoonRig = attachCartoonDuckFeatures(clone, designId || 'custom');
   customDuckGroup.add(clone);
@@ -1385,6 +1420,7 @@ function releaseCustomWatercolorDuck() {
   const record = sanctuaryLoop.addCustomDuck({
     dataUrl,
     hex: wcActivePigmentHex,
+    name: `${i18n.t('duck.custom')} #${sanctuaryLoop.stats.customCreated + 1}`,
     timestamp: Date.now(),
   });
   const duckEntry = spawnCircuitSpecialDuck({
@@ -1763,7 +1799,7 @@ function handleFishingAction(forceCatch = false, pump = 0.36) {
       showToast(spLine || i18n.t('fishing.caughtGlass'), 3600);
     }
     if (ci && (ci.rarity === 'rare' || ci.rarity === 'mythic' || ci.cm >= 45)) {
-      triggerCartoonCutin(i18n.t('quirk.cutinRareCatch'), spLine, '수안보 대어');
+      triggerCartoonCutin(i18n.t('quirk.cutinRareCatch'), spLine, i18n.t('quirk.stampBigCatch'));
     }
     syncCompanionExtrasUi();
     sanctuaryBook?.refresh();
@@ -1862,7 +1898,7 @@ function strumCampfireGuitar(chordIdx) {
       spawnGraphDesignDuck(harmony.unlocksDuck, { launchSplash: true, startU: 0.20 });
     }
     showToast(i18n.t('harmony.unlocked', { title: harmony.title, shells: harmony.rewardShells }), 4600);
-    triggerCartoonCutin(i18n.t('quirk.cutinHarmony'), harmony.title, '수안보 합창');
+    triggerCartoonCutin(i18n.t('quirk.cutinHarmony'), harmony.title, i18n.t('quirk.stampChorus'));
     awardCompletedRequests(dramaEngine.recordAction('harmony').completed);
     syncCompanionExtrasUi();
     syncFishingUi();
@@ -1919,6 +1955,7 @@ function tossDuck(entry) {
 }
 
 function dropYuzuInPool(x = 2.6, y = -0.10, z = -1.6) {
+  [x, z] = clearOfFloats(x, y, z);
   dramaVfx.spawnYuzu(x, y, z);
   spawnWaterRipple(x, y, z, 1.75);
   sanctuaryPhysics.applyRadialWave(x, z, 2.4, 0.45);
@@ -1984,7 +2021,7 @@ function crankThermalValve(dir = 1) {
   if (res.resonanceTriggered) {
     ambientAudio.playCue('stare');
     sanctuaryGraph.recordEdge('valve->stare');
-    triggerCartoonCutin(i18n.t('quirk.resonanceCutin'), i18n.t('quirk.resonanceSub'), '38.4°C 극비');
+    triggerCartoonCutin(i18n.t('quirk.resonanceCutin'), i18n.t('quirk.resonanceSub'), i18n.t('quirk.stampSecret'));
   }
   return res;
 }
@@ -2111,7 +2148,6 @@ function glideTo(pos, target, targetFov = 44, durationMs = 680) {
     f0: camera.fov, f1: targetFov,
   };
 }
-const sunbeams = createVolumetricSunbeams(scene);
 const hatchEgg = createHatchEggProp(scene);
 const duckPoses = createDuckPoseController();
 let activeCameraScript = null;
@@ -2249,7 +2285,7 @@ async function togglePathTracer(forceState) {
     ptStatusPill?.classList.add('hidden');
     return;
   }
-  showToast('WebGPU 실시간 하이브리드 렌더러가 활성화되어 있습니다.', 2600);
+  showToast(i18n.t('ui.webgpuOn'), 2600);
 }
 
 document.getElementById('btn-pt-exit')?.addEventListener('click', () => togglePathTracer(false));
@@ -2267,6 +2303,39 @@ const dracoLoader = new DRACOLoader();
 dracoLoader.setDecoderPath(assetUrl('sanctuary/draco/'));
 const loader = new GLTFLoader();
 loader.setDRACOLoader(dracoLoader);
+const loadScans = createScanLoader(assetUrl);
+let scannedSurfaceCount = 0;
+// What the lamps' own surfaces give off, as a share of the authored glow: [by day, lit]. The authored values were tuned
+// for one night view and burned every paper screen to flat white.
+const LAMP_GLOW = [
+  [/Chochin_Glow|Studio_Lamp_Bulb/, 0.05, 0.24],
+  [/Washi/, 0.20, 0.24], [/Shoji_Glow/, 0.06, 0.40, 0xe6dfd0], [/Shoji_Int/, 0.06, 0.42, 0xd9d5ca], [/UW_LED/, 0.02, 0.36],
+];
+const lampMats = new Map(); // material -> { glow, day, lit }
+function collectLamps(root) {
+  root.updateMatrixWorld(true);
+  root.traverse((o) => {
+    for (const m of o.isMesh ? [o.material].flat() : []) {
+      const row = LAMP_GLOW.find(([re]) => re.test(m?.name ?? ''));
+      if (!row || !m.emissive || lampMats.has(m)) continue;
+      lampMats.set(m, { glow: m.emissiveIntensity, day: row[1], lit: row[2] });
+      if (!row[3]) continue;
+      // what the lamp is made of, unlit: a baked glow in its picture shows by night only
+      if (m.map && m.colorNode) m.colorNode = mix(vec3(luminance(m.colorNode.rgb).mul(1.6)).min(1).mul(color(row[3])), m.colorNode.rgb, uStylizedNight);
+      else m.color.setHex(row[3]);
+    }
+  });
+}
+let foliage = null;
+let floats = null; // the pool's inflatables
+let estate = null; // the terraces and buildings, and the lists of what stands on them
+/** Lets the estate's own lanterns light the stone round them. */
+function hangLamps(lamps) {
+  for (const [x, y, z, w] of lamps) { const free = smallLamps.find((l) => !l.w); if (!free) break; free.set(x, y, z, w); }
+  sortSmallLamps();
+}
+const _hazeLight = new THREE.Color();
+const _openLight = new THREE.Color(); // on something white out in the open
 
 const chunkProgressEl = document.getElementById('chunk-progress');
 const chunksLoaded = [];
@@ -2287,9 +2356,10 @@ function loadGlbAsync(relPath) {
 }
 
 function bindSceneNodes(root) {
+  recast(root, flock);
   root.traverse((obj) => {
     if (obj.isMesh) {
-      const isTransparentFx = obj.name.includes('Water') || obj.name.includes('Glass') || obj.name.includes('Smoke') || obj.name.includes('Splash');
+      const isTransparentFx = /Water(?!color)|Glass|Smoke(?!d)|Splash/.test(obj.name);
       const isSmallDetail =
         obj.name.includes('DuckEye') ||
         obj.name.includes('DuckBeak') ||
@@ -2297,7 +2367,7 @@ function bindSceneNodes(root) {
         obj.name.startsWith('Book_') ||
         obj.name.startsWith('TrophyDuck_') ||
         obj.name.startsWith('UI_BucketDuck_');
-      obj.castShadow = !isTransparentFx && !isSmallDetail;
+      obj.castShadow = !isTransparentFx && !isSmallDetail && !obj.userData.level;
       obj.receiveShadow = !isTransparentFx;
 
       if (obj.name.includes('L04_Rippling_Sanctuary_Water')) {
@@ -2320,21 +2390,9 @@ function bindSceneNodes(root) {
           m.transparent = true;
           m.depthWrite = false;
         }
-        if (m.name.includes('Glass') || m.name.includes('Smoke')) {
+        if (/Glass|Smoke(?!d)/.test(m.name)) { // smoked cedar is wood
           m.transparent = true;
           m.depthWrite = false;
-        }
-        if (m.name.includes('Water_Stream')) {
-          m.transparent = true;
-          m.opacity = 0.48;
-          m.roughness = 0.06;
-          m.color.setHex(0x48e0d8);
-          m.depthWrite = false;
-          if (m.map) {
-            m.map.wrapS = THREE.RepeatWrapping;
-            m.map.wrapT = THREE.RepeatWrapping;
-            waterStreamTextures.push(m.map);
-          }
         }
         if (m.name.includes('Watercolor_Canvas')) {
           wcFrontMat = m;
@@ -2441,29 +2499,6 @@ function bindSceneNodes(root) {
       obj.name === 'UI_Campfire_SkewerStand'
     ) {
       interactiveTargets.push({ obj, role: 'campfire', label: i18n.t('hover.campfire') });
-      if (obj.name === 'UI_Station_RoastingCampfire' || obj.name === 'UI_Station_Campfire_Stones') {
-        obj.traverse((ch) => {
-          if (ch.isMesh && ch.material) {
-            const arr = Array.isArray(ch.material) ? ch.material : [ch.material];
-            arr.forEach((m) => {
-              if (!m || !m.name) return;
-              if (m.name.includes('AshGround') || m.name.includes('Kamachi') || m.name.includes('Charred_Log') || m.name.includes('Split_Firewood') || m.name.includes('EndGrain') || m.name.includes('Coal')) {
-                m.envMapIntensity = 0.05;
-                if (m.name.includes('Kamachi')) { m.roughnessMap = null; m.roughness = 0.96; m.needsUpdate = true; }
-                else if (m.name.includes('AshGround')) { m.roughness = Math.max(m.roughness ?? 0.94, 0.96); }
-              } else if (m.name.includes('Stone') || m.name.includes('Hearth_') || m.name.includes('Basalt') || m.name.includes('Pebble')) {
-                m.envMapIntensity = 0.08;
-                m.roughness = Math.max(m.roughness ?? 0.88, 0.90);
-              } else if (m.name.includes('Iron') || m.name.includes('Tetsubin')) {
-                m.envMapIntensity = 0.22;
-              }
-              if (m.name.includes('Charred_Log') || m.name.includes('CoalBed') || m.name.includes('CoalChunk') || m.name.includes('Split_Firewood')) {
-                emberBreathingMats.push({ mat: m, baseEmit: m.emissiveIntensity ?? 3.5 });
-              }
-            });
-          }
-        });
-      }
       if (obj.name === 'UI_Campfire_DuckBucket') {
         campfireInteractiveTargets.push({ obj, role: 'bucket', label: i18n.t('hover.duckBin') });
       } else if (obj.name === 'UI_Campfire_SkewerStand') {
@@ -2473,7 +2508,7 @@ function bindSceneNodes(root) {
 
     if (obj.name.startsWith('UI_BucketDuck_') && (!obj.parent || !obj.parent.name.startsWith('UI_BucketDuck_'))) {
       const match = BUCKET_VARIETIES.find((v) => obj.name.toLowerCase().includes(v.id)) || BUCKET_VARIETIES[0];
-      campfireInteractiveTargets.push({ obj, role: 'bucket_duck', variety: match.id, label: i18n.t('hover.duckToSkewer', { name: match.name }) });
+      campfireInteractiveTargets.push({ obj, role: 'bucket_duck', variety: match.id });
       interactiveTargets.push({ obj, role: 'campfire', label: i18n.t('hover.campfire') });
     }
   });
@@ -2485,8 +2520,11 @@ function bindSceneNodes(root) {
     return 4;
   };
   interactiveTargets.sort((a, b) => rolePriority(a) - rolePriority(b));
-  const styleSummary = stylizeSanctuaryRoot(root);
-  stylizedOutlineCount += styleSummary.outlineCount;
+  weatheredMaterialCount += weatherSanctuary(root);
+  collectLamps(root);
+  dressSlide(root);
+  dressWaterworks(root, scene);
+  poolLight.light(root);
 }
 
 function registerCoreDucks(root) {
@@ -2504,9 +2542,6 @@ function registerCoreDucks(root) {
     const lower = obj.name.toLowerCase();
     const catKey = Object.keys(DUCK_CATALOG_META).find((k) => lower.includes(k)) || 'classic';
     const meta = DUCK_CATALOG_META[catKey];
-    if (!duckTemplateMap.has(catKey)) {
-      duckTemplateMap.set(catKey, obj);
-    }
 
     if (!isPoolDuck) return;
     obj.rotation.order = 'YXZ';
@@ -2517,19 +2552,8 @@ function registerCoreDucks(root) {
     if (obj.name.startsWith('Duck_Upper_')) {
       const idx = upperIdx++;
       const isFlamingoRider = obj.name.includes('_00_');
-      let designId = DUCK_ID_BY_KEY[catKey] || '01-classic';
-      let hex = meta.hex;
-      // Showcase unexpected designs (14..23) across upper pool ducks using official WebP atlases
-      if (!isFlamingoRider && idx >= 4 && idx - 4 < UNEXPECTED_SHOWCASE_IDS.length) {
-        designId = UNEXPECTED_SHOWCASE_IDS[idx - 4];
-        const dSpec = applyOfficialDuckDesign(obj, designId, assetUrl);
-        hex = dSpec?.fx?.colours?.[0] || hex;
-      }
-      const sigHat = getSignatureHatForDesign(designId);
-      const hatId = !isFlamingoRider
-        ? (sigHat || (idx % 3 === 1 ? WEARABLE_HAT_IDS[(idx >> 1) % WEARABLE_HAT_IDS.length] : 'none'))
-        : (sigHat || 'none');
-      const hatMesh = hatId !== 'none' ? attachDuckHat(obj, hatId) : null;
+      const { plays: [designId], hex } = FLOCK[swimmerAt(obj.name)];
+      const hatId = 'none', hatMesh = null; // each came with what it wears
       const cartoonRig = attachCartoonDuckFeatures(obj, designId);
       const dName = i18n.t(`duck.${designId}`);
 
@@ -2565,18 +2589,17 @@ function registerCoreDucks(root) {
       duckRoots.push(entry);
       duckPickTargets.push({ obj, entry, label: i18n.t('ride.rideWith', { name: dName }) });
     } else {
-      circuitObjs.push({ obj, basePos, baseScale, baseYaw, catKey, hex: meta.hex });
+      const { plays: [designId], hex } = FLOCK[swimmerAt(obj.name)] ?? { plays: [DUCK_ID_BY_KEY[catKey] || '01-classic'], hex: meta.hex };
+      circuitObjs.push({ obj, basePos, baseScale, baseYaw, catKey, designId, hex });
     }
   });
 
   const totalCircuit = Math.max(1, circuitObjs.length);
   circuitObjs.forEach((item, idx) => {
     const u0 = idx / totalCircuit;
-    const designId = DUCK_ID_BY_KEY[item.catKey] || '01-classic';
+    const designId = item.designId;
     const dName = i18n.t(`duck.${designId}`);
-    const sigHat = getSignatureHatForDesign(designId);
-    const hatId = sigHat || (idx % 3 === 0 ? WEARABLE_HAT_IDS[idx % WEARABLE_HAT_IDS.length] : 'none');
-    const hatMesh = hatId !== 'none' ? attachDuckHat(item.obj, hatId) : null;
+    const hatId = 'none', hatMesh = null;
     const cartoonRig = attachCartoonDuckFeatures(item.obj, designId);
     const physPose = sanctuaryPhysics.addDuck({
       id: item.obj.name,
@@ -2731,13 +2754,20 @@ async function bootChunkedSanctuary() {
     initRenderer: () => renderer.init(),
     coreSpec: { id: 'core', path: 'sanctuary/chunks/chunk_01_core.glb' },
     restSpecs,
-    loadChunk: (sp) => loadGlbAsync(sp.path),
+    loadChunk: async (sp) => {
+      const [res, scans, hatched] = await Promise.all([loadGlbAsync(sp.path), loadScans(sp.id), sp.id === 'core' ? hatchFlock(loadGlbAsync) : null, simplifierReady]);
+      flock ??= hatched;
+      scannedSurfaceCount += applyScans(res.gltf.scene, scans);
+      return { ...res, scans };
+    },
     onCoreReady: (coreRes) => {
       rendererReady = true;
       isWebGPUBackend = Boolean(renderer.backend?.isWebGPUBackend);
       if (isWebGPUBackend) {
         lygiaWaterMat.dispose();
         const upgraded = createSanctuaryWaterNodeMaterial({
+          lamps: shades,
+          mirrors,
           moonDir: moonDir.position.clone().normalize(),
           skyColor: new THREE.Color(0x163864),
           horizonColor: new THREE.Color(0x224c72),
@@ -2750,25 +2780,33 @@ async function bootChunkedSanctuary() {
       } else if (gpuParticles.mesh.parent) {
         gpuParticles.mesh.parent.remove(gpuParticles.mesh);
       }
-      const initNight = daylight(simHour).night;
-      activeEnvKey = initNight < 0.28 ? 'day' : initNight < 0.72 ? 'dusk' : 'night';
-      twilightEnvTex = getSanctuaryEnv(renderer, activeEnvKey);
-      if (twilightEnvTex) scene.environment = twilightEnvTex;
 
       scene.add(coreRes.gltf.scene);
+      estate = raiseEstate(coreRes.gltf.scene, coreRes.scans, { mirrors: isWebGPUBackend ? mirrors : null, stoneLights: masonryLights, rocks: oceanBackdrop.rocks, shoreLights: lights([hemiLight, moonDir, pierLanternLight]) });
       bindSceneNodes(coreRes.gltf.scene);
+      hangLamps(estate.lot.lamps);
+      estate.lot.shades.forEach((at, i) => shades[i]?.set(...at));
+      foliage = growFoliage(coreRes.gltf.scene, { ...estate.lines, hangs: estate.lot.hangs, posies: estate.lot.posies, bark: coreRes.scans.bark, lamps: scene.children.filter((o) => o.isLight) });
+      floats = launchFloats(coreRes.gltf.scene, scene, uShaftDir);
+      floats.group.add(...estate.lanterns);
+      furnish(coreRes.gltf.scene, scene, uShaftDir, floats.group);
+      if (foliage) scene.add(foliage.group);
+      bakeSkylight(scene);
       registerCoreDucks(coreRes.gltf.scene);
       logbookSync.syncNow(0.6, simHour, duckRoots);
       chunksLoaded.push('core');
       chunkTimings.core = coreRes.ms;
       window.__sanctuaryCoreMs = Math.round(performance.now() - loadT0);
+      surroundings.forget();
       window.__sanctuaryCoreReady = true;
       applyDaylight(simHour, 0);
       if (chunkProgressEl) chunkProgressEl.textContent = 'Chunk 1/4 · Ready';
     },
     onChunkLoaded: (sp, res) => {
+      clearDraft(res.gltf.scene);
       scene.add(res.gltf.scene);
       bindSceneNodes(res.gltf.scene);
+      surroundings.forget();
       if (sp.id === 'book') bindBookChunk(res.gltf.scene);
       if (sp.id === 'stations') rebuildHandheldSkewer(false);
       chunksLoaded.push(sp.id);
@@ -2785,8 +2823,6 @@ async function bootChunkedSanctuary() {
       const flipLeafObj = scene.getObjectByName('Book_FlipLeaf');
       const prevFlipVis = flipLeafObj ? flipLeafObj.visible : false;
       if (flipLeafObj) flipLeafObj.visible = true;
-      moonDir.shadow.autoUpdate = false;
-      moonDir.shadow.needsUpdate = true;
       const compileT0 = performance.now();
       if (shouldUseComposer()) {
         renderPipeline.render();
@@ -3036,7 +3072,7 @@ function gradeCurrentPhoto() {
   return evaluateFieldPhoto({
     framedDucks,
     palPairsInFrame,
-    godRaysActive: Boolean(sunbeams.mesh.visible),
+    godRaysActive: uShafts.value > 0.004,
     mineralActive: ecoSt.mineralStrength > 0.1,
   });
 }
@@ -3295,7 +3331,7 @@ document.querySelectorAll('[data-time-preset]').forEach((btn) => {
     const p = btn.dataset.timePreset;
     if (p === 'auto') setTimeHour(simHour, 'auto');
     else if (p === 'day') setTimeHour(12.5, 'manual');
-    else if (p === 'dusk') setTimeHour(18.2, 'manual');
+    else if (p === 'dusk') setTimeHour(17.5, 'manual');
     else if (p === 'night') setTimeHour(22.8, 'manual');
   });
 });
@@ -3314,6 +3350,7 @@ document.getElementById('sl-onsen-ducks').addEventListener('input', (e) => apply
 document.getElementById('btn-onsen-radio').addEventListener('click', () => toggleOnsenRadio());
 
 let lastCampfireEnterMs = 0;
+const flung = { id: null, until: 0 }; // the duck the player threw last, and until when its hits count
 let heldDuckDrag = null;
 let waterPaintDrag = null;
 const _dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.145);
@@ -3394,18 +3431,7 @@ function enterFocusMode(mode, instant = false) {
   } else if (mode === 'campfire') {
     campfireFocusUI.classList.remove('hidden');
     if (wcEngine && wcRefVisible) wcEngine.setReferenceOpacity(0.96);
-    hemiLight.intensity = 0.14;
-    moonDir.intensity = 0.18;
-    warmConservatoryLight.intensity = 6;
-    warmConservatoryEast.intensity = 4;
-    emeraldPoolLight.intensity = 4;
-    campfireHandFillLight.intensity = 3.2;
-    scene.environmentIntensity = 0.14;
-    scene.background = BG_CAMPFIRE;
-    scene.fog.color.copy(BG_CAMPFIRE);
-    scene.fog.density = 0.115;
-    bloomPass.strength.value = 0.22;
-    oceanBackdrop.group.visible = false;
+    campfireHandFillLight.intensity = 1.0;
 
     cfHandMode = true;
     syncCfModeBtns();
@@ -3462,10 +3488,6 @@ function enterFocusMode(mode, instant = false) {
 }
 
 function restoreFromCampfireMood() {
-  scene.fog.density = 0.0;
-  scene.background = BG_DEFAULT;
-  oceanBackdrop.group.visible = true;
-  scene.environmentIntensity = 0.72;
   campfireHandFillLight.intensity = 0.0;
   handSkewerGroup.visible = false;
   setStaticCampfireSkewersVisible(true);
@@ -3520,7 +3542,7 @@ function syncWcModeBtn() {
   const b = document.getElementById('btn-wc-mode');
   if (!b) return;
   b.classList.toggle('active', wcPaintActive);
-  b.textContent = wcPaintActive ? '🖌️ 그리기' : '🧭 시점';
+  b.textContent = i18n.t(wcPaintActive ? 'focus.atelier.draw' : 'focus.atelier.view');
 }
 
 // 1. Slider Icons
@@ -3538,8 +3560,7 @@ Object.entries(TOOL_ICONS).forEach(([toolId, meta], idx) => {
   btn.type = 'button';
   btn.className = `wc-tool-btn${idx === 0 ? ' active' : ''}`;
   btn.dataset.tool = toolId;
-  btn.title = meta.label;
-  btn.setAttribute('aria-label', meta.label);
+  btn.dataset.tip = btn.dataset.name = `focus.atelier.${meta.label}`;
   btn.innerHTML = meta.svg;
   btn.addEventListener('click', () => {
     const eng = initWatercolorEngine();
@@ -3557,8 +3578,6 @@ BRUSH_PRESETS.forEach((preset, idx) => {
   b.type = 'button';
   b.className = `wc-brush-btn${idx === 0 ? ' active' : ''}`;
   b.dataset.brush = preset.id;
-  b.title = `${vis.ko} (${preset.name}) — ${preset.hint}`;
-  b.setAttribute('aria-label', `${vis.ko} (${preset.name})`);
   b.innerHTML = `
     <span class="wc-brush-head">${vis.toolSvg}</span>
     <span class="wc-brush-stroke">${vis.strokeSvg}</span>
@@ -3572,6 +3591,17 @@ BRUSH_PRESETS.forEach((preset, idx) => {
   });
   wcBrushListEl.appendChild(b);
 });
+
+/** The names on what is built here rather than written in the page: brushes, and the ducks for the skewer. */
+function nameTools() {
+  for (const b of document.querySelectorAll('.wc-brush-btn')) {
+    const preset = BRUSH_PRESETS.find((p) => p.id === b.dataset.brush), name = i18n.getLang() === 'ko' ? `${(BRUSH_VISUALS[preset.id] || BRUSH_VISUALS.round).ko} (${preset.name})` : preset.name;
+    b.title = `${name} — ${preset.hint}`;
+    b.setAttribute('aria-label', name);
+  }
+  for (const b of document.querySelectorAll('.cf-pick-btn')) b.title = i18n.t('focus.campfire.addDuck', { name: i18n.t(`variety.${b.dataset.duck}`) });
+  for (const b of document.querySelectorAll('.cf-slot-btn[data-duck]')) b.title = i18n.t('focus.campfire.removeDuck', { name: i18n.t(`variety.${b.dataset.duck}`) });
+}
 
 // 4. Organic Watercolor Paint-Dab Palette Swatches (dynamically recolor brush strokes!)
 const wcSwatchesEl = document.getElementById('wc-swatches');
@@ -3656,7 +3686,7 @@ function renderCampfireMinimalBar() {
         const v = BUCKET_VARIETIES.find((x) => x.id === skewerList[i]) || BUCKET_VARIETIES[0];
         btn.className = 'cf-slot-btn';
         btn.style.background = v.hex;
-        btn.title = `${v.name} 덕 제거`;
+        btn.dataset.duck = v.id;
         btn.textContent = String(i + 1);
         btn.addEventListener('click', () => removeDuckSlot(i));
       } else {
@@ -3667,6 +3697,7 @@ function renderCampfireMinimalBar() {
       slotsEl.appendChild(btn);
     }
   }
+  nameTools();
   updateRoastReadout();
 }
 
@@ -3676,7 +3707,7 @@ if (picksEl) {
     const b = document.createElement('button');
     b.className = 'cf-pick-btn';
     b.style.background = v.hex;
-    b.title = `${v.name} 덕 꼬치에 추가`;
+    b.dataset.duck = v.id;
     b.addEventListener('click', () => addDuckToSkewer(v.id));
     picksEl.appendChild(b);
   });
@@ -3692,6 +3723,7 @@ cfReleaseBtn?.addEventListener('click', () => releaseRoastedHearthDuck());
 // 3D RAYCAST INTERACTION (STATIONS + ALL LIVE DUCKS!)
 // =========================================================================
 const raycaster = new THREE.Raycaster();
+raycaster.layers.enable(EYE_ONLY);
 const pointer = new THREE.Vector2();
 let pointerDownPos = { x: 0, y: 0 };
 
@@ -3990,6 +4022,7 @@ canvas.addEventListener('pointerup', (ev) => {
       const rel = sanctuaryPhysics.releaseGrabbedDuck(drag.entry.id, drag.vx * throwScale, drag.vz * throwScale);
       const flingSpeed = Math.hypot(drag.vx, drag.vz);
       if (flingSpeed > 2.2) {
+        Object.assign(flung, { id: drag.entry.id, until: clock.getElapsedTime() + 1.5 });
         quirksEngine.triggerHitStop(0.05);
         sanctuaryEcology.beginBowlingShot(drag.entry.id, clock.getElapsedTime());
       }
@@ -4235,8 +4268,6 @@ window.addEventListener('keyup', (e) => {
 // =========================================================================
 const clock = new THREE.Clock();
 let prevT = 0;
-const _invFireMat = new THREE.Matrix4();
-const _camLocal = new THREE.Vector3();
 const _m4 = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
 const _up = new THREE.Vector3(0, 1, 0);
@@ -4254,6 +4285,16 @@ let readoutTick = 0;
 let emoteCooldown = 0;
 let passiveWakeTimer = 0;
 const frameDtRing = [];
+let paceWas = 0;
+/** Draws a little coarser when a second and a half of frames fell short of 57 a second, down to 0.8, for as long as that helps. */
+function keepPace() {
+  if (ecoMode || document.hidden || frameDtRing.length < 90 || fineness <= 0.8 || !(performance.now() > window.__sanctuaryLoadMs + 8000)) return;
+  const pace = [...frameDtRing].sort((a, b) => a - b).slice(0, 87).reduce((sum, ms) => sum + ms, 0) / 87; // but for the odd hitch
+  if (pace < 17.5 || (pace > paceWas * 0.985 && pace < paceWas * 1.1)) return;
+  paceWas = pace; fineness = Math.max(0.8, Math.min(window.devicePixelRatio || 1, fineness) * 0.93);
+  frameDtRing.length = 0;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, fineness));
+}
 
 function shouldUseComposer() {
   return bloomEnabled && !ecoMode && !ptActive && focusMode !== 'book' && focusMode !== 'atelier';
@@ -4373,6 +4414,7 @@ function animate(now) {
   lastRenderNow = now;
   frameDtRing.push(frameMs);
   if (frameDtRing.length > 90) frameDtRing.shift();
+  if (++paceCheck % 30 === 0) keepPace();
 
   const t = clock.getElapsedTime();
   const dt = Math.min(0.05, Math.max(0.001, t - prevT));
@@ -4400,6 +4442,7 @@ function animate(now) {
     simHour = (simHour + dt * DAY_CYCLE_HOURS_PER_SEC) % 24;
   }
   applyDaylight(simHour, t);
+  uAirTime.value = t % 3600;
 
   if (camTween) {
     const u = Math.min(1, (now - camTween.t0) / camTween.dur);
@@ -4410,6 +4453,9 @@ function animate(now) {
     camera.updateProjectionMatrix();
     if (u >= 1) camTween = null;
   }
+  // the views are framed for a wide window: in a narrower one they step back until what they are about fits its width
+  const zoom = Math.min(1, camera.aspect / (NARROWEST[focusMode] ?? 0.72));
+  if (camera.zoom !== zoom) { camera.zoom = Math.abs(zoom - camera.zoom) < 0.002 || dt > 0.5 ? zoom : THREE.MathUtils.damp(camera.zoom, zoom, 7, dt); camera.updateProjectionMatrix(); }
 
   // Track followed duck position delta before updating ducks so user can still freely orbit around it!
   if (followedDuck && !focusMode) {
@@ -4494,7 +4540,7 @@ function animate(now) {
     }
     const p = r.age / r.dur;
     r.mesh.scale.setScalar(0.55 + p * 2.6 * r.scaleMax);
-    r.mat.opacity = (1 - p) * (1 - p) * 0.72;
+    r.mat.opacity = (1 - p) * (1 - p) * 0.72 / Math.sqrt(1 + p * r.scaleMax * 1.4);
   }
 
   // Update live shader concentric wake slots + passive moving-duck wakes
@@ -4523,8 +4569,12 @@ function animate(now) {
   let lastEcoStep = null;
   if (focusMode !== 'campfire') {
     waterUniforms.uTime.value = t;
-    for (let i = 0; i < waterStreamTextures.length; i++) {
-      waterStreamTextures[i].offset.y = -(t * 0.95) % 1.0;
+    flowSlide(t);
+    tickWaterworks(t); estate?.tick(t);
+    floats?.tick(t);
+    if (rendererReady) {
+      poolLight.update(renderer, t, terraceDaylight(simHour), weatherSystem.getState().overcast);
+      if (oceanBackdrop.group.visible) { oceanBackdrop.waves.update(renderer, t); oceanBackdrop.clouds.update(renderer, t, dt); }
     }
 
     const activeYuzus = dramaVfx.getActiveYuzus();
@@ -4598,7 +4648,9 @@ function animate(now) {
       : sanctuaryPhysics.step(dt, t, { night: lastNight, slideSpeedMult: ecoStep.microclimate.slideSpeedMult });
     if (physEvents.length) {
       for (let i = 0; i < physEvents.length; i++) {
-        if (physEvents[i].type === 'collision' && physEvents[i].impulse > 0.36) {
+        const e = physEvents[i];
+        // only a hit the player threw: ducks bump all day, and a freeze for each one reads as a dropped frame
+        if (e.type === 'collision' && e.impulse > 0.36 && t < flung.until && (e.a === flung.id || e.b === flung.id)) {
           quirksEngine.triggerHitStop(0.05);
           break;
         }
@@ -4614,7 +4666,6 @@ function animate(now) {
         dramaVfx.emitEmote(sleeping.obj.position.x, sleeping.obj.position.y, sleeping.obj.position.z, 'sleep');
       }
     }
-    sunbeams.update(t, simHour, wxState.overcast, focusMode === 'campfire' || focusMode === 'onsen' || focusMode === 'book' || focusMode === 'ledger');
     if (activeCameraScript === 'water_pov' && waterPovBasePos && !focusMode && !followedDuck && !camTween) {
       if (camera.position.distanceTo(waterPovBasePos) < 0.25) {
         const bob = sampleWaterPovCameraBob(t);
@@ -4661,7 +4712,8 @@ function animate(now) {
       }
 
       if (d.kind === 'flamingo') {
-        d.obj.position.y = d.basePos.y + Math.sin(t * 1.9 + d.phase) * 0.032 + hopY;
+        d.obj.position.copy(floats.carried(d.basePos));
+        d.obj.position.y += hopY;
         d.obj.rotation.z = Math.sin(t * 1.5 + d.phase) * 0.06 + poseFx.rollOffset;
         d.obj.rotation.x = Math.cos(t * 1.3 + d.phase) * 0.04 + poseFx.pitchOffset;
         d.obj.scale.set(d.baseScale.x * squishX, d.baseScale.y * squishY, d.baseScale.z * squishX);
@@ -4748,8 +4800,9 @@ function animate(now) {
     activeBait: fishNow.activeBait,
     focusMode,
     night: lastNight,
-    weather: wxState,
+    eye: camera.position,
   });
+  weatherFx.update(t, wxState, _openLight, focusMode !== 'campfire' && focusMode !== 'onsen');
 
   // Smoothly carry OrbitControls target & camera along with the followed duck!
   if (followedDuck && !focusMode) {
@@ -4771,6 +4824,7 @@ function animate(now) {
   }
   cameraRig.frame(dt);
   controls.update();
+  if (!focusMode && !camTween) keepClear(camera.position);
 
   const inCampfire = focusMode === 'campfire';
   cfStoke = Math.max(0, cfStoke - dt * 0.42);
@@ -4778,25 +4832,17 @@ function animate(now) {
   cfGustX *= Math.exp(-dt * 1.15);
   cfGustZ *= Math.exp(-dt * 1.15);
 
-  fireVolumeMesh.updateMatrixWorld();
-  _invFireMat.copy(fireVolumeMesh.matrixWorld).invert();
-  _camLocal.copy(camera.position).applyMatrix4(_invFireMat);
-
   fireUniforms.uTime.value = t;
   fireUniforms.uFireSize.value = cfFireSize;
   fireUniforms.uStoke.value = cfStoke;
   fireUniforms.uPop.value = cfPop;
   fireUniforms.uGust.value.set(cfGustX, cfGustZ);
-  fireUniforms.uCamLocal.value.copy(_camLocal);
-  fireUniforms.uDetail.value = inCampfire ? 1.0 : 0.0;
 
   const flicker = 1.0 + 0.12 * Math.sin(t * 10.6) + 0.07 * Math.sin(t * 17.3 + 1.4);
   const fireGain = (0.70 + 0.42 * cfFireSize + 0.55 * cfStoke + 0.42 * cfPop) * flicker;
   const emberBreath = 0.88 + 0.16 * Math.sin(t * 1.9) + 0.50 * cfStoke;
-  campfireCoreLight.intensity = (inCampfire ? 24.0 : 18.0) * fireGain;
-  for (const eb of emberBreathingMats) {
-    eb.mat.emissiveIntensity = eb.baseEmit * emberBreath;
-  }
+  campfireCoreLight.intensity = (inCampfire ? 3.6 : 6.4) * fireGain * THREE.MathUtils.lerp(0.25, 1, lastNight); // the sun outshines it; close by, the eye has got used to it
+  breathe(t, emberBreath);
 
   sparkMesh.visible = inCampfire || camera.position.distanceToSquared(CAMPFIRE_WORLD) < 120;
   if (sparkMesh.visible) {
@@ -4908,7 +4954,7 @@ function animate(now) {
   if (focusMode !== 'campfire') {
     const deskTarget = (focusMode === 'book' || focusMode === 'ledger' ? 1.9 : 4.4) * sanctuaryBrightness;
     bookDeskLampLight.intensity += (deskTarget - bookDeskLampLight.intensity) * (1 - Math.exp(-dt * 6));
-    const atelierTarget = (focusMode === 'atelier' ? 11.5 : 3.4) * sanctuaryBrightness;
+    const atelierTarget = (focusMode === 'atelier' ? 11.5 : 4.2) * (0.3 + 0.7 * lastNight) * sanctuaryBrightness;
     atelierLampLight.intensity += (atelierTarget - atelierLampLight.intensity) * (1 - Math.exp(-dt * 6));
   }
 
@@ -4945,6 +4991,8 @@ function animate(now) {
     totalComputeCalls = renderer.info.compute?.calls ?? totalComputeCalls;
   }
 
+  shareMirrors([mirrors.upper, mirrors.lower], camera, mirrorFrame++);
+  if (window.__sanctuaryCoreReady && !ptActive) surroundings.update({ hour: skyHour(simHour), overcast: wxState.overcast, lamps: lastNight });
   if (shouldUseComposer()) {
     renderPipeline.render();
   } else {
@@ -5229,7 +5277,8 @@ window.__sanctuary = {
     quirksState: quirksEngine.getState(),
     posesState: duckPoses.getState(),
     activeCameraScript,
-    stylizedOutlineCount,
+    weatheredMaterialCount,
+    scannedSurfaceCount,
     classicMoleCount: duckRoots.filter((d) => Boolean(d.cartoonRig?.beautyMark)).length,
     logbookPagesFound: sharedLogbook.pages.filter((p) => p.found).length,
     logbookDesignsSeen: sharedLogbook.designs.filter((d) => d.seen).length,
@@ -5241,7 +5290,7 @@ window.__sanctuary = {
     ecoMode,
     photoMode,
     bloomActive: shouldUseComposer(),
-    activeEnvKey,
+    activeEnvKey: skyKey(),
     weather: weatherSystem.getState(),
     pixelRatio: renderer.getPixelRatio(),
     lang: i18n.getLang(),

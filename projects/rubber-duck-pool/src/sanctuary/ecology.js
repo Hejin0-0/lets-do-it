@@ -2,7 +2,7 @@ export const BATH_MINERALS = Object.freeze([
   {
     id: 'yuzu',
     hex: '#f5be42',
-    rgbLinear: [0.38, 0.17, 0.012],
+    rgbLinear: [0.46, 0.30, 0.010],
     durationSec: 45,
     swirlStrength: 0.9,
     attraction: 0.55,

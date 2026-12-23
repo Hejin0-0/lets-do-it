@@ -33,14 +33,14 @@ const GROTTO = { cx: 0.20, cy: -13.20, r: 3.55 };
 const WEIR = { bx: -0.82, by: -2.55, r: 0.95 };
 const INTAKE = { bx: 2.95, by: -13.20, halfWidth: 1.15 };
 
-const UPPER_FLOATS = [
+export const UPPER_FLOATS = [
   { bx: 3.6, by: 2.2, r: 1.30 },   // flamingo
   { bx: 9.2, by: 4.1, r: 1.15 },   // palm island
   { bx: -1.8, by: 4.4, r: 0.75 },  // swim ring
   { bx: 1.6, by: -1.6, r: 0.75 },  // swim ring
   { bx: 7.6, by: -1.5, r: 0.55 },  // beach ball
 ];
-const GROTTO_FLOATS = [{ bx: 0.2, by: -13.2, r: 1.45 }];
+export const GROTTO_FLOATS = [{ bx: 0.2, by: -13.2, r: 1.45 }];
 
 // The current lane the circuit's upper_pool rail follows, from the return-tube mouth to the slide weir lip.
 const UPPER_LANE = [[7.40, 1.55], [7.05, 2.55], [5.65, 4.85], [1.30, 4.85], [-0.15, 2.25], [-0.32, -0.45], [-0.78, -2.45]];

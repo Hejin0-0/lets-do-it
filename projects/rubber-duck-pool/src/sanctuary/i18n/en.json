@@ -15,7 +15,8 @@
     "pathTracerInit": "Starting the path tracer...",
     "sanctuaryPool": "Sanctuary pool",
     "soundMuted": "🔇 Sound muted (M)",
-    "soundUnmuted": "🔊 Sound on (M)"
+    "soundUnmuted": "🔊 Sound on (M)",
+    "webgpuOn": "The WebGPU renderer is already running."
   },
   "ride": {
     "pet": "🐥 Squeak!",
@@ -238,11 +239,16 @@
       "tools": "Tools",
       "brushKind": "Brush",
       "size": "Brush size",
-      "sizeTitle": "Brush size (Size)",
+      "sizeTitle": "Brush size",
       "water": "Water",
-      "waterTitle": "Water (Water)",
+      "waterTitle": "How wet the brush is",
       "load": "Pigment",
-      "loadTitle": "Pigment load (Load)"
+      "loadTitle": "How much paint it carries",
+      "view": "🧭 View",
+      "toolBrush": "Brush",
+      "toolWater": "Clean water",
+      "toolPen": "Ink pen",
+      "toolLift": "Lift paint off"
     }
   },
   "companion": {
@@ -289,7 +295,11 @@
       "hearthHeading": "Irori Hearth Specials",
       "rideBtn": "Ride Along",
       "empty1": "No watercolor ducks painted yet.",
-      "empty2": "Paint at the easel and press Float It to log one."
+      "empty2": "Paint at the easel and press Float It to log one.",
+      "rideWith": "Ride along with {name}",
+      "studies": "ATELIER · Watercolor duck studies",
+      "painted": "Painted at the easel, then floated into the sanctuary’s waterways",
+      "paintOne": "Paint one at the easel, then press Float it to add it here"
     },
     "stamps": {
       "found": "Found",
@@ -305,6 +315,14 @@
       "hearthLocked": "Toast a skewer golden to fill this page.",
       "secrets": "Quiet secrets tucked around the sanctuary.",
       "secretLocked": "A secret not yet found"
+    },
+    "turn": {
+      "tab": "📑 Turn to {name}",
+      "note": "📝 Field note (click the right page for the next one)",
+      "next": "Next page (p.{page}) →",
+      "prev": "← Previous page (p.{page})",
+      "first": "First page of the guide",
+      "last": "Last page of the guide"
     }
   },
   "toast": {
@@ -334,30 +352,30 @@
     }
   },
   "duck": {
-    "01-classic": "Classic Duck",
-    "02-mint": "Mint Duck",
-    "03-cherry": "Cherry Duck",
-    "04-daisy": "Daisy Duck",
-    "05-lightning": "Lightning Duck",
-    "06-cow": "Cow Duck",
-    "07-heart": "Heart Duck",
-    "08-stars": "Stars Duck",
-    "09-tiger": "Tiger Duck",
-    "10-lavender": "Lavender Duck",
-    "11-crown": "Crown Duck",
-    "12-prism": "Prism Duck",
-    "13-teapot": "Teapot Duck",
-    "14-terrarium": "Terrarium Duck",
-    "15-citrus": "Citrus Duck",
-    "16-cloud": "Cloud Duck",
-    "17-bookbinder": "Bookbinder Duck",
-    "18-ramen": "Ramen Duck",
-    "19-moon": "Moon Duck",
-    "20-radio": "Radio Duck",
-    "21-magnet": "Magnet Duck",
-    "22-snow-globe": "Snow Globe Duck",
-    "23-mosaic": "Mosaic Duck",
-    "24-lantern": "Lantern Duck",
+    "01-classic": "Yuzu Onsen Duck",
+    "02-mint": "Glow Polygon Duck",
+    "03-cherry": "Foil Balloon Duck",
+    "04-daisy": "Crochet Duck",
+    "05-lightning": "Toy Brick Duck",
+    "06-cow": "Crochet Duck",
+    "07-heart": "Foil Balloon Duck",
+    "08-stars": "Snorkel Duck",
+    "09-tiger": "Honeybee Duck",
+    "10-lavender": "Lavender Dino Duck",
+    "11-crown": "Music Box Duck",
+    "12-prism": "Pool Mosaic Duck",
+    "13-teapot": "Music Box Duck",
+    "14-terrarium": "Koi Pond Duck",
+    "15-citrus": "Yuzu Onsen Duck",
+    "16-cloud": "Foil Balloon Duck",
+    "17-bookbinder": "Ship in a Bottle Duck",
+    "18-ramen": "Melon Soda Duck",
+    "19-moon": "Starlight Aurora Duck",
+    "20-radio": "Music Box Duck",
+    "21-magnet": "Toy Brick Duck",
+    "22-snow-globe": "Mini Astronaut Duck",
+    "23-mosaic": "Pool Mosaic Duck",
+    "24-lantern": "Glow Polygon Duck",
     "golden_smore": "Golden S'more Duck",
     "charred_ember": "Charred Ember Duck",
     "custom": "Atelier Watercolor Duck"
@@ -401,7 +419,12 @@
     "sleepBtn": "💤 Nap",
     "poseHatch": "🥚 A spotted egg cracked open — a new duck hatched into the bath!",
     "poseDive": "🤿 Tail up! The duck plunged head-first beneath the emerald water!",
-    "poseSleep": "💤 Drifting into a peaceful 0.4Hz thermal bath nap..."
+    "poseSleep": "💤 Drifting into a peaceful 0.4Hz thermal bath nap...",
+    "seal": "SUANBO",
+    "stampApproved": "SUANBO TOP SECRET",
+    "stampBigCatch": "SUANBO BIG CATCH",
+    "stampChorus": "SUANBO CHORUS",
+    "stampSecret": "38.4°C SECRET"
   },
   "ledger": {
     "title": "Sanctuary Control Ledger",
@@ -423,5 +446,29 @@
     "peelBtn": "🗒️ Peel Note",
     "welcome1": "♨️ Suanbo Sanctuary Open · 37.6°C · Ducks drifting calmly",
     "welcome2": "📘 Left turquoise book: Controls Ledger · Right book: Duck Field Guide"
+  },
+  "tip": {
+    "yuzu": "Toss a fragrant hot-spring yuzu into the upper pool (Y)",
+    "arrival": "How soon the next mystery duck arrives",
+    "fish": "Go to the fishing pier (F)",
+    "lang": "Change language (KO/EN/JA)",
+    "lanterns": "Release 24 sky lanterns (L)",
+    "tower": "Stack three ducks into a tower (T)",
+    "geyser": "Set off the geyser (G, or double-click the water)",
+    "gacha": "Open a mystery duck capsule (K)",
+    "valveDown": "Cool the water by hand (-0.1°C)",
+    "valveUp": "Heat the water by hand (+0.2°C)",
+    "dive": "Plunge head-first under the water",
+    "sleep": "A calm 0.4 Hz nap on the warm water",
+    "chords": "Campfire guitar chords (keys 1–6 · G-D-Em-C harmony)",
+    "chordSeq": "The four-chord song so far"
+  },
+  "variety": {
+    "classic": "Classic",
+    "mint": "Mint",
+    "cherry": "Cherry",
+    "daisy": "Daisy",
+    "tiger": "Tiger",
+    "lavender": "Lavender"
   }
 }

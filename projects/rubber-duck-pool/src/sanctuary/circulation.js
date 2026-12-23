@@ -11,7 +11,7 @@ const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const lerp = (a, b, t) => a + (b - a) * t;
 const b2t = (bx, by, bz) => [bx, bz, -by];
 
-function evalCubic(p0, p1, p2, p3, t) {
+export function evalCubic(p0, p1, p2, p3, t) {
   const mt = 1 - t;
   const a = mt * mt * mt;
   const b = 3 * mt * mt * t;
@@ -68,18 +68,24 @@ const SLIDE_B = [
   b2t(-2.75, -11.65, -1.78),
 ];
 
+/** The copper slide's centre line, two cubic curves end to end. */
+export const SLIDE_CURVES = [SLIDE_A, SLIDE_B];
+
+// Up out of the siphon, over the terrace's edge, in through the glasshouse roof and steeply down to the pool.
 const TUBE_A = [
   b2t(7.75, -13.20, 4.72),
-  b2t(7.75, -12.80, 6.89),
-  b2t(7.75, -7.80, 6.09),
-  b2t(7.65, -4.85, 4.39),
+  b2t(7.75, -13.40, 8.70),
+  b2t(7.75, -7.40, 8.45),
+  b2t(7.66, -2.40, 6.50),
 ];
 const TUBE_B = [
   TUBE_A[3],
-  b2t(7.55, -2.25, 2.89),
-  b2t(7.45, 0.55, 1.79),
+  b2t(7.62, -0.15, 5.64),
+  b2t(7.43, 1.30, 2.70),
   b2t(7.40, 1.55, 0.22),
 ];
+/** The glass return tube's centre line, two cubic curves end to end. */
+export const TUBE_CURVES = [TUBE_A, TUBE_B];
 
 // Upper Pool navigable current lane steering cleanly around Flamingo (3.6, 2.2), Palm Island (9.2, 4.1),
 // Swim Rings (-1.8, 4.4) & (1.6, -1.6), Beach Ball (7.6, -1.5), and Noodles (-2.6, -1.2).

@@ -63,3 +63,24 @@ and `-02.mp3` were `wave/01.mp3` and `02.mp3`; `sfx/water/water-01.mp3` to `-04.
 `sfx/water/water-hand-splash.mp3` and `water-heavy-slosh.mp3` were `pool/hand-splashing-water-in-a-tub.mp3` and
 `pool/heavy-water-sloshing-in-a-large-tub.mp3`; `sfx/ducks/duck-01.mp3` to `-12.mp3` were `rubber-duck/01.mp3` to
 `12.mp3`. Their source and licence are the user's to record here.
+
+## Surface scans
+
+The images in `public/sanctuary/scans` (used by `src/sanctuary/scan-surfaces.js`) are the 1K colour and OpenGL normal
+maps of these scans, resized and saved as WebP on 2026-12-22. All are CC0 1.0 (public domain), so no credit is required.
+
+| Files | Scan | Source |
+|---|---|---|
+| `stone-blocks` | Japanese Stone Wall | https://polyhaven.com/a/japanese_stone_wall |
+| `bark` | Japanese Camphor Bark | https://polyhaven.com/a/japanese_camphor_bark |
+| `soil` | Brown Mud Leaves 01 | https://polyhaven.com/a/brown_mud_leaves_01 |
+| `terracotta` | Red Plaster Weathered | https://polyhaven.com/a/red_plaster_weathered |
+| `stone-plain` | Rock020 | https://ambientcg.com/a/Rock020 |
+| `wood-grain` | Wood051 | https://ambientcg.com/a/Wood051 |
+| `limestone` | Tiles142 | https://ambientcg.com/a/Tiles142 |
+| `ironpaint` | PaintedMetal006 | https://ambientcg.com/a/PaintedMetal006 |
+| `boulder` | Rock Boulder Dry | https://polyhaven.com/a/rock_boulder_dry |
+
+`bark` and the last three are used by `src/sanctuary/finishes.js`: their slope and roughness are packed into one picture, `-relief`.
+
+Licences: https://polyhaven.com/license and https://docs.ambientcg.com/license/

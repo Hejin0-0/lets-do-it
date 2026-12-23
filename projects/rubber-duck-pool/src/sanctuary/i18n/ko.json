@@ -15,7 +15,8 @@
     "pathTracerInit": "Path Tracer 초기화 중...",
     "sanctuaryPool": "성소 풀",
     "soundMuted": "🔇 성소 소리 음소거 (M)",
-    "soundUnmuted": "🔊 성소 소리 켜짐 (M)"
+    "soundUnmuted": "🔊 성소 소리 켜짐 (M)",
+    "webgpuOn": "WebGPU 실시간 하이브리드 렌더러가 활성화되어 있습니다."
   },
   "ride": {
     "pet": "🐥 삑!",
@@ -242,7 +243,12 @@
       "water": "수분량",
       "waterTitle": "수분량 (Water)",
       "load": "물감 농도",
-      "loadTitle": "물감 농도 (Load)"
+      "loadTitle": "물감 농도 (Load)",
+      "view": "🧭 시점",
+      "toolBrush": "붓",
+      "toolWater": "물칠",
+      "toolPen": "펜",
+      "toolLift": "닦아내기"
     }
   },
   "companion": {
@@ -289,7 +295,11 @@
       "hearthHeading": "이로리 화로 해금 개체",
       "rideBtn": "🐥 함께 타기",
       "empty1": "아직 등록된 수채화 러버덕이 없습니다.",
-      "empty2": "이젤에서 채색 후 「풀에 띄우기」를 눌러 보세요."
+      "empty2": "이젤에서 채색 후 「풀에 띄우기」를 눌러 보세요.",
+      "rideWith": "{name} 함께 타기",
+      "studies": "ATELIER · 수채화 러버덕 습작",
+      "painted": "수채화 이젤에서 직접 채색해 성소 순환 수로에 합류시킨 표본",
+      "paintOne": "수채화 이젤에서 그림을 그린 뒤 「풀에 띄우기」로 등록하세요"
     },
     "stamps": {
       "found": "발견",
@@ -305,6 +315,14 @@
       "hearthLocked": "꼬치를 노릇하게 구우면 이 칸이 채워져요.",
       "secrets": "성소 곳곳에 숨은 조용한 비밀들입니다.",
       "secretLocked": "아직 밝혀지지 않은 비밀"
+    },
+    "turn": {
+      "tab": "📑 {name} 섹션으로 넘기기",
+      "note": "📝 현장 조사 메모 (우측 페이지 클릭: 다음 장)",
+      "next": "다음 페이지로 넘기기 (p.{page}) →",
+      "prev": "← 이전 페이지로 넘기기 (p.{page})",
+      "first": "도감 첫 장",
+      "last": "도감 마지막 장"
     }
   },
   "toast": {
@@ -334,30 +352,30 @@
     }
   },
   "duck": {
-    "01-classic": "클래식 덕",
-    "02-mint": "민트 덕",
-    "03-cherry": "체리 덕",
-    "04-daisy": "데이지 덕",
-    "05-lightning": "라이트닝 덕",
-    "06-cow": "카우 덕",
-    "07-heart": "하트 덕",
-    "08-stars": "스타즈 덕",
-    "09-tiger": "타이거 덕",
-    "10-lavender": "라벤더 덕",
-    "11-crown": "크라운 덕",
-    "12-prism": "프리즘 덕",
-    "13-teapot": "티팟 덕",
-    "14-terrarium": "테라리움 덕",
-    "15-citrus": "시트러스 덕",
-    "16-cloud": "구름 덕",
-    "17-bookbinder": "제본가 덕",
-    "18-ramen": "라멘 덕",
-    "19-moon": "달님 덕",
-    "20-radio": "라디오 덕",
-    "21-magnet": "자석 덕",
-    "22-snow-globe": "스노글로브 덕",
-    "23-mosaic": "모자이크 덕",
-    "24-lantern": "랜턴 덕",
+    "01-classic": "유자 온천 덕",
+    "02-mint": "글로우 폴리곤 덕",
+    "03-cherry": "은박 풍선 덕",
+    "04-daisy": "코바늘 인형 덕",
+    "05-lightning": "토이 브릭 덕",
+    "06-cow": "코바늘 인형 덕",
+    "07-heart": "은박 풍선 덕",
+    "08-stars": "스노클 덕",
+    "09-tiger": "꿀벌 덕",
+    "10-lavender": "라벤더 공룡 덕",
+    "11-crown": "태엽 오르골 덕",
+    "12-prism": "풀 모자이크 덕",
+    "13-teapot": "태엽 오르골 덕",
+    "14-terrarium": "비단잉어 연못 덕",
+    "15-citrus": "유자 온천 덕",
+    "16-cloud": "은박 풍선 덕",
+    "17-bookbinder": "유리병 배 덕",
+    "18-ramen": "멜론 소다 덕",
+    "19-moon": "별빛 오로라 덕",
+    "20-radio": "태엽 오르골 덕",
+    "21-magnet": "토이 브릭 덕",
+    "22-snow-globe": "꼬마 우주인 덕",
+    "23-mosaic": "풀 모자이크 덕",
+    "24-lantern": "글로우 폴리곤 덕",
     "golden_smore": "골든 마시멜로 덕",
     "charred_ember": "숯불 바삭 덕",
     "custom": "아틀리에 수채화 덕"
@@ -401,7 +419,12 @@
     "sleepBtn": "💤 낮잠",
     "poseHatch": "🥚 반점 알이 톡 깨지며 새 러버덕이 부화했습니다!",
     "poseDive": "🤿 오리가 꼬리를 치켜세우고 온천수 아래로 풍덩 잠수합니다!",
-    "poseSleep": "💤 오리가 0.4Hz의 느린 호흡으로 평온하게 꾸벅꾸벅 좁니다."
+    "poseSleep": "💤 오리가 0.4Hz의 느린 호흡으로 평온하게 꾸벅꾸벅 좁니다.",
+    "seal": "수안보",
+    "stampApproved": "수안보 극비 승인",
+    "stampBigCatch": "수안보 대어",
+    "stampChorus": "수안보 합창",
+    "stampSecret": "38.4°C 극비"
   },
   "ledger": {
     "title": "성소 관리 수첩",
@@ -423,5 +446,29 @@
     "peelBtn": "🗒️ 선택 메모 떼기",
     "welcome1": "♨️ 수안보 온천 개장 · 수온 37.6°C · 오리들이 자유롭게 유영 중",
     "welcome2": "📘 책상 왼쪽 청록 수첩: 환경·연출 조작 · 오른쪽 도감: 오리 기록"
+  },
+  "tip": {
+    "yuzu": "상부 풀에 향긋한 온천 유자 띄우기 (Y)",
+    "arrival": "다음 미스터리 러버덕 도착 진행도",
+    "fish": "해안 절벽 낚시터로 이동 (F)",
+    "lang": "언어 전환 (KO/EN/JA)",
+    "lanterns": "스카이 랜턴 24등 띄우기 (L)",
+    "tower": "오리 3단 탑 쌓기 (T)",
+    "geyser": "온천 간헐천 분수 (G / 수면 더블클릭)",
+    "gacha": "미스터리 오리 가챠 캡슐 (K)",
+    "valveDown": "수동 감온 (-0.1°C)",
+    "valveUp": "수동 가열 (+0.2°C)",
+    "dive": "물속으로 풍덩 잠수 포즈",
+    "sleep": "평온한 0.4Hz 온천 낮잠 포즈",
+    "chords": "캠프파이어 어쿠스틱 기타 코드 (1~6 키 · G-D-Em-C 하모니)",
+    "chordSeq": "4코드 하모니 진행"
+  },
+  "variety": {
+    "classic": "클래식",
+    "mint": "민트",
+    "cherry": "체리",
+    "daisy": "데이지",
+    "tiger": "타이거",
+    "lavender": "라벤더"
   }
 }

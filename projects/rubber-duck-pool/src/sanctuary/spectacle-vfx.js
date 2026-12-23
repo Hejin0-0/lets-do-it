@@ -1,20 +1,11 @@
 import * as THREE from 'three/webgpu';
 import {
-  Fn,
-  uniform,
-  float,
-  vec2,
-  vec3,
-  uv,
-  sin,
-  cos,
-  length,
-  smoothstep,
-  clamp,
-  mix,
-  positionWorld,
-  cameraPosition,
+  Fn, abs, instanceIndex, texture, uniform, float, vec2, vec3, uv, sin, length, smoothstep, mix, positionWorld,
+  cameraPosition, If, atan, exp, fract, fwidth, materialOpacity, max, positionGeometry, pow, select, sqrt, vec4,
 } from 'three/tsl';
+import { noise } from './noise.js';
+import { createGeyser } from './waterworks.js';
+import { uStylizedNight } from './stylized-look.js';
 
 function createRng(seed) {
   let s = (seed >>> 0) || 1;
@@ -22,6 +13,61 @@ function createRng(seed) {
     s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
     return s / 0x100000000;
   };
+}
+
+/** Soft cloudy noise that repeats without a seam, 0 to 1. */
+function mistTexture(rng, size = 128) {
+  const data = new Uint8Array(size * size), ease = (t) => t * t * (3 - 2 * t);
+  const sum = new Float32Array(size * size);
+  for (let cells = 4, gain = 0.5; cells <= 32; cells *= 2, gain *= 0.5) {
+    const lattice = Float32Array.from({ length: cells * cells }, rng), at = (x, y) => lattice[(y % cells) * cells + (x % cells)];
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const u = (x / size) * cells, v = (y / size) * cells, i = Math.floor(u), j = Math.floor(v), s = ease(u - i), t = ease(v - j);
+      sum[y * size + x] += gain * ((at(i, j) * (1 - s) + at(i + 1, j) * s) * (1 - t) + (at(i, j + 1) * (1 - s) + at(i + 1, j + 1) * s) * t);
+    }
+  }
+  const sorted = [...sum].sort((a, b) => a - b), low = sorted[0], span = sorted[sorted.length - 1] - low;
+  sum.forEach((v, i) => { data[i] = ((v - low) / span) * 255; });
+  const map = new THREE.DataTexture(data, size, size, THREE.RedFormat);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.magFilter = THREE.LinearFilter; map.minFilter = THREE.LinearMipmapLinearFilter; map.generateMipmaps = true;
+  map.needsUpdate = true;
+  return map;
+}
+
+const FLOATING = ['yuzu', 'hinoki', 'sakura', 'starlight'];
+
+/** What floats on each bath, drawn on one disc: yuzu slices, rounds of cypress wood, cherry blossom, points of starlight. */
+function createFloatingBathMaterial() {
+  const uKind = uniform(0);
+  const material = new THREE.MeshBasicNodeMaterial({ name: 'M_Floating_Bath', transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
+  const look = Fn(() => {
+    const q = positionGeometry.xz, r = length(q), turn = atan(q.y, q.x).div(Math.PI * 2), soft = max(fwidth(r), 0.012);
+    const inside = (edge) => float(1).sub(smoothstep(edge.sub(soft), edge.add(soft), r));
+    const out = vec4(0).toVar();
+    If(uKind.lessThan(0.5), () => {
+      // rind, pith, and nine segments of flesh parted by thin skins
+      const s = abs(fract(turn.mul(9)).sub(0.5)), skin = smoothstep(0.03, 0.09, float(0.5).sub(s).mul(r)), flesh = skin.mul(inside(float(0.76))).mul(smoothstep(0.08, 0.14, r));
+      const pulp = mix(vec3(0.90, 0.50, 0.03), vec3(1.0, 0.72, 0.16), noise(vec2(turn.mul(90), r.mul(3))).mul(0.5).add(0.5));
+      out.assign(vec4(mix(mix(vec3(0.95, 0.86, 0.52), pulp, flesh), vec3(0.93, 0.52, 0.02), smoothstep(0.86, 0.90, r)), inside(float(0.97))));
+    }).ElseIf(uKind.lessThan(1.5), () => {
+      const ring = sin(r.add(noise(q.mul(2.2)).mul(0.07)).mul(52)).mul(0.5).add(0.5);
+      out.assign(vec4(mix(mix(vec3(0.66, 0.43, 0.22), vec3(0.42, 0.22, 0.09), ring.mul(0.6)), vec3(0.20, 0.10, 0.045), smoothstep(0.88, 0.92, r)), inside(float(0.97))));
+    }).ElseIf(uKind.lessThan(2.5), () => {
+      const s = abs(fract(turn.mul(5)).sub(0.5)).mul(2); // 0 along a petal's middle, 1 between two petals
+      const edge = float(0.96).mul(sqrt(max(float(1).sub(pow(s, 3.2)), 0.02))).sub(float(1).sub(smoothstep(0.0, 0.16, s)).mul(0.14));
+      const petal = mix(vec3(0.84, 0.24, 0.38), vec3(0.99, 0.74, 0.81), smoothstep(0.08, 0.55, r));
+      const thread = smoothstep(0.62, 0.9, sin(turn.mul(Math.PI * 2 * 15))).mul(float(1).sub(smoothstep(0.26, 0.34, r)));
+      out.assign(vec4(mix(petal, vec3(0.98, 0.80, 0.30), thread), inside(edge)));
+    }).Else(() => {
+      const core = exp(r.mul(r).mul(-160)), halo = exp(r.mul(r).mul(-7)).sub(0.0009).max(0); // a point, and the little it lights of the water
+      out.assign(vec4(mix(vec3(0.16, 0.62, 0.80), vec3(0.85, 1.0, 1.0), core), core.mul(0.9).add(halo.mul(0.16))));
+    });
+    return out;
+  })().toVar();
+  material.colorNode = look.xyz.mul(mix(float(1), select(uKind.greaterThan(2.5), float(1), float(0.18)), uStylizedNight));
+  material.opacityNode = look.w.mul(materialOpacity);
+  return { material, uKind };
 }
 
 export function createSanctuarySpectacleVfx(scene, seed = 1968) {
@@ -37,48 +83,52 @@ export function createSanctuarySpectacleVfx(scene, seed = 1968) {
   const _col = new THREE.Color();
   const _eul = new THREE.Euler();
 
-  // ---- 1. Soft Billowy Volumetric Hot-Spring Steam (36 instanced soft radial cards, 1 draw call) ----
-  const STEAM_COUNT = 36;
+  // ---- 1. Hot-spring steam: tall soft wisps standing on the water, turned to the camera about their own height. The cards
+  // stay put; what rises is the noise that eats them away, so nothing pops in or out ----
+  const STEAM_COUNT = 30;
   const steamData = Array.from({ length: STEAM_COUNT }, (_, i) => {
-    const inGrotto = i >= 26;
+    const inGrotto = i >= 20;
     return {
-      x: inGrotto ? (-1.2 + rng() * 5.8) : (-3.6 + rng() * 13.0),
-      y0: inGrotto ? -2.05 : -0.02,
-      z: inGrotto ? (5.2 + rng() * 4.4) : (-5.2 + rng() * 7.2),
-      hSpan: inGrotto ? 2.1 : 2.6,
-      speed: 0.14 + rng() * 0.14,
-      phase: rng(),
-      sway: 0.35 + rng() * 0.45,
-      size: 1.05 + rng() * 1.15,
+      x: inGrotto ? (-2.6 + rng() * 9.6) : (-1.6 + rng() * 10.6),
+      y: inGrotto ? -2.2 : -0.12,
+      z: inGrotto ? (10.2 + rng() * 5.6) : (-3.9 + rng() * 6.6),
+      w: 1.5 + rng() * 1.5,
+      h: 1.5 + rng() * 1.5,
     };
   });
 
   const uSteamTime = uniform(0.0);
   const uSteamOpacity = uniform(0.22);
   const uSteamTint = uniform(new THREE.Color(0.92, 0.96, 0.98));
+  const mist = mistTexture(rng);
 
-  const steamGeo = new THREE.PlaneGeometry(1.0, 1.0);
+  const steamGeo = new THREE.PlaneGeometry(1.0, 1.0).translate(0, 0.5, 0);
   const steamMat = new THREE.MeshBasicNodeMaterial({
     name: 'M_Sanctuary_HotSpring_Steam_TSL',
     transparent: true,
     depthWrite: false,
-    blending: THREE.NormalBlending,
     side: THREE.DoubleSide,
   });
   steamMat.colorNode = uSteamTint;
   steamMat.opacityNode = Fn(() => {
-    const p = uv().sub(vec2(0.5, 0.5));
-    const r = length(p);
-    const radial = float(1.0).sub(smoothstep(0.08, 0.48, r));
-    const curl = float(0.65).add(
-      sin(p.x.mul(7.0).add(uSteamTime.mul(0.8))).mul(cos(p.y.mul(6.5).sub(uSteamTime.mul(0.65)))).mul(0.35)
-    );
-    const camFade = smoothstep(2.8, 6.2, length(cameraPosition.sub(positionWorld)));
-    return radial.mul(radial).mul(curl).mul(uSteamOpacity).mul(camFade);
+    const seed = float(instanceIndex).mul(0.37), p = uv(), up = p.y;
+    // the plume leans and curls more the higher it is
+    const curl = texture(mist, vec2(seed.add(p.x.mul(0.22)), up.mul(0.30).sub(uSteamTime.mul(0.045)).add(seed))).r.sub(0.5);
+    const x = p.x.sub(0.5).add(curl.mul(up).mul(0.75));
+    const wide = mix(float(0.20), float(0.46), up);
+    const body = float(1).sub(smoothstep(0.0, 1.0, abs(x).div(wide)));
+    const big = texture(mist, vec2(x.mul(0.42).add(seed), up.mul(0.34).sub(uSteamTime.mul(0.075)))).r;
+    const small = texture(mist, vec2(x.mul(1.15).sub(seed), up.mul(0.80).sub(uSteamTime.mul(0.15)))).r;
+    const thick = big.mul(0.68).add(small.mul(0.32));
+    const wisp = smoothstep(mix(float(0.34), float(0.54), up), mix(float(0.74), float(0.86), up), thick);
+    const ends = smoothstep(0.0, 0.16, up).mul(float(1).sub(smoothstep(0.55, 1.0, up)));
+    const camFade = smoothstep(1.6, 4.6, length(cameraPosition.sub(positionWorld)));
+    return wisp.mul(body).mul(ends).mul(uSteamOpacity).mul(camFade);
   })();
 
   const steamMesh = new THREE.InstancedMesh(steamGeo, steamMat, STEAM_COUNT);
   steamMesh.name = 'VFX_HotSpring_Steam_Plumes';
+  steamMesh.renderOrder = 7; // it hangs over the water, and veils that as much as what floats there
   steamMesh.frustumCulled = false;
   steamMesh.raycast = () => {};
   group.add(steamMesh);
@@ -128,9 +178,9 @@ export function createSanctuarySpectacleVfx(scene, seed = 1968) {
   const petalData = Array.from({ length: PETAL_COUNT }, (_, i) => {
     const inGrotto = i >= 34;
     return {
-      cx: inGrotto ? 1.8 : 2.3,
-      cz: inGrotto ? 7.2 : -1.6,
-      y: inGrotto ? -2.14 : -0.105,
+      cx: inGrotto ? 0.2 : 2.3,
+      cz: inGrotto ? 13.2 : -1.6,
+      y: inGrotto ? -2.155 : -0.075, // just clear of the water
       rad: inGrotto ? (0.8 + rng() * 2.5) : (0.9 + rng() * 4.5),
       ang: rng() * Math.PI * 2,
       angVel: (0.16 + rng() * 0.24) * (rng() > 0.3 ? 1 : -1),
@@ -138,46 +188,21 @@ export function createSanctuarySpectacleVfx(scene, seed = 1968) {
       bobPhase: rng() * Math.PI * 2,
     };
   });
-  const petalGeo = new THREE.CircleGeometry(1.0, 6);
+  const petalGeo = new THREE.CircleGeometry(1.0, 24);
   petalGeo.rotateX(-Math.PI / 2);
-  const petalMat = new THREE.MeshBasicMaterial({
-    color: 0xffffff,
-    transparent: true,
-    opacity: 0.0,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
+  const { material: petalMat, uKind: uFloating } = createFloatingBathMaterial();
   const petalMesh = new THREE.InstancedMesh(petalGeo, petalMat, PETAL_COUNT);
   petalMesh.setColorAt(0, new THREE.Color(0xffffff));
   petalMesh.name = 'VFX_Mineral_Surface_Props';
+  petalMesh.renderOrder = 6; // over the water
   petalMesh.frustumCulled = false;
   petalMesh.visible = false;
   petalMesh.raycast = () => {};
   group.add(petalMesh);
 
-  // ---- 4. 3D Thermal Water Geyser Column (42 instanced water/foam spheres, 1 draw call) ----
-  const GEYSER_DROPS = 42;
-  const geyserDrops = Array.from({ length: GEYSER_DROPS }, (_, i) => ({
-    u: i / GEYSER_DROPS,
-    ang: (i * 2.39996) % (Math.PI * 2),
-    spread: 0.14 + (i % 7) * 0.055,
-    speed: 1.5 + (i % 5) * 0.28,
-    size: 0.08 + (i % 4) * 0.045,
-  }));
-  const geyserGeo = new THREE.SphereGeometry(1.0, 7, 5);
-  const geyserMat = new THREE.MeshBasicMaterial({
-    color: 0xc4fff8,
-    transparent: true,
-    opacity: 0.84,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-  const geyserMesh = new THREE.InstancedMesh(geyserGeo, geyserMat, GEYSER_DROPS);
-  geyserMesh.name = 'VFX_Thermal_Geyser';
-  geyserMesh.frustumCulled = false;
-  geyserMesh.visible = false;
-  geyserMesh.raycast = () => {};
-  group.add(geyserMesh);
+  // ---- 4. Thermal Water Geyser ----
+  const geyser = createGeyser();
+  group.add(geyser.group);
 
   // ---- 5. 3D Glossy Two-Tone Gacha Capsule (hidden unless active) ----
   const capsuleGroup = new THREE.Group();
@@ -229,7 +254,7 @@ export function createSanctuarySpectacleVfx(scene, seed = 1968) {
     steamMesh.visible = !hideOutdoor && steamDensity > 0.12;
     if (steamMesh.visible && camera) {
       uSteamTime.value = time;
-      uSteamOpacity.value = THREE.MathUtils.clamp((0.08 + steamDensity * 0.14) * (1 - night * 0.25) * (1 + overcast * 0.25), 0.04, 0.28);
+      uSteamOpacity.value = (0.05 + steamDensity * 0.105) * (1 - night * 0.2) * (1 + overcast * 0.25);
       if (mineralStrength > 0.15) {
         _col.set(mineralHex).lerp(new THREE.Color(0xffffff), 0.65);
         uSteamTint.value.copy(_col);
@@ -237,17 +262,11 @@ export function createSanctuarySpectacleVfx(scene, seed = 1968) {
         uSteamTint.value.setRGB(0.92, 0.96, 0.98);
       }
       for (let i = 0; i < STEAM_COUNT; i++) {
-        const s = steamData[i];
-        const cycle = (s.phase + time * s.speed * (0.65 + steamDensity * 0.45)) % 1.0;
-        const riseY = s.y0 + cycle * s.hSpan;
-        const swayX = Math.sin(time * 0.9 + s.phase * 12.0 + cycle * 2.5) * s.sway * cycle;
-        const swayZ = Math.cos(time * 0.75 + s.phase * 9.0) * s.sway * 0.7 * cycle;
-        const env = Math.sin(cycle * Math.PI);
-        const sc = s.size * (0.45 + cycle * 0.95) * Math.max(0.01, env);
-        _pos.set(s.x + swayX, riseY, s.z + swayZ);
-        _sc.set(sc, sc * 0.78, sc);
-        _m4.compose(_pos, camera.quaternion, _sc);
-        steamMesh.setMatrixAt(i, _m4);
+        const w = steamData[i];
+        _pos.set(w.x, w.y, w.z);
+        _eul.set(0, Math.atan2(camera.position.x - w.x, camera.position.z - w.z), 0);
+        _sc.set(w.w, w.h * (0.8 + steamDensity * 0.4), 1);
+        steamMesh.setMatrixAt(i, _m4.compose(_pos, _quat.setFromEuler(_eul), _sc));
       }
       steamMesh.instanceMatrix.needsUpdate = true;
     }
@@ -289,14 +308,9 @@ export function createSanctuarySpectacleVfx(scene, seed = 1968) {
     const showPetals = !hideOutdoor && mineralStrength > 0.05 && Boolean(mineralId);
     petalMesh.visible = showPetals;
     if (showPetals) {
-      petalMat.opacity = Math.min(0.86, mineralStrength * 0.85);
+      petalMat.opacity = Math.min(1, mineralStrength * 1.2);
       petalMat.blending = mineralId === 'starlight' ? THREE.AdditiveBlending : THREE.NormalBlending;
-      const baseCol = new THREE.Color(
-        mineralId === 'sakura' ? '#ffb7d5'
-          : mineralId === 'yuzu' ? '#ffd95e'
-          : mineralId === 'hinoki' ? '#7ce2a8'
-          : '#68f2ff'
-      );
+      uFloating.value = Math.max(0, FLOATING.indexOf(mineralId));
       for (let i = 0; i < PETAL_COUNT; i++) {
         const p = petalData[i];
         p.ang += p.angVel * dt * (1.0 + mineralStrength * 0.5);
@@ -310,34 +324,15 @@ export function createSanctuarySpectacleVfx(scene, seed = 1968) {
         _sc.set(s * 1.25, s, s * 0.88);
         _m4.compose(_pos, _quat, _sc);
         petalMesh.setMatrixAt(i, _m4);
-        _col.copy(baseCol).offsetHSL((i % 5 - 2) * 0.012, 0, (i % 3 - 1) * 0.06);
+        _col.setScalar(0.84 + (i % 5) * 0.04);
         petalMesh.setColorAt(i, _col);
       }
       petalMesh.instanceMatrix.needsUpdate = true;
       if (petalMesh.instanceColor) petalMesh.instanceColor.needsUpdate = true;
     }
 
-    // 4. Thermal Water Geyser Column
-    const showGeyser = !hideOutdoor && geysers.length > 0;
-    geyserMesh.visible = showGeyser;
-    if (showGeyser) {
-      const g = geysers[geysers.length - 1];
-      const peakH = 3.55 * g.intensity;
-      for (let i = 0; i < GEYSER_DROPS; i++) {
-        const d = geyserDrops[i];
-        const phase = (d.u + time * d.speed) % 1.0;
-        const h = phase * peakH;
-        const flare = d.spread * (0.28 + phase * phase * 3.1);
-        const a = d.ang + time * 1.8;
-        _pos.set(g.x + Math.cos(a) * flare, -0.05 + h, g.z + Math.sin(a) * flare);
-        const sc = d.size * 1.45 * g.intensity * (1.30 - phase * 0.48);
-        _sc.set(sc, sc * (1.55 - phase * 0.55), sc);
-        _quat.identity();
-        _m4.compose(_pos, _quat, _sc);
-        geyserMesh.setMatrixAt(i, _m4);
-      }
-      geyserMesh.instanceMatrix.needsUpdate = true;
-    }
+    // 4. Thermal Water Geyser
+    geyser.update(dt, geysers, hideOutdoor);
 
     // 5. Gacha Capsule Animation (0.0-0.55s splash drop -> 0.55-1.35s wobble -> 1.35-2.1s pop open!)
     if (capsuleState) {
