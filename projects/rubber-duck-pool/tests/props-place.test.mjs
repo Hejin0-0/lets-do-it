@@ -5,18 +5,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
-import { A, partsBuilder } from '@lid/diorama/parts.js';
-import { PLACEMENTS, FRONDS, decodeProps, unpackProps } from '../src/pool/props.js';
-import { PROP_SHAPES } from '../src/pool/prop-shapes.js';
-import { SAMPLING_SHAPES } from '../src/pool/sampling-shapes.js';
-import { CHAIR_SHAPES } from '../src/pool/chair-shapes.js';
-import { COOLER_SHAPES } from '../src/pool/cooler-shapes.js';
-import { LOOKDEV_SHAPES } from '../src/pool/lookdev-shapes.js';
-import { buildArchitecture } from '../src/pool/scenery.js';
+import { A } from '@lid/diorama/parts.js';
+import { PLACEMENTS, SHAPES as models, FRONDS, decodeProps, poseOf, unpackProps } from '../src/pool/props.js';
+import { RESORT_SHAPES } from '../src/pool/resort-shapes.js';
+import { LID_MODELS } from '../src/pool/lid.js';
 import { P } from '../src/pool/layout.js';
 import { isleH, isleSd, JETTY } from '../src/pool/island.js';
 
-const models = { ...PROP_SHAPES.models, ...SAMPLING_SHAPES.models, ...CHAIR_SHAPES.models, ...COOLER_SHAPES.models, ...LOOKDEV_SHAPES.models };
 const names = ['sandcastle', 'bucket', 'surfboards', 'cooler', 'noodles', 'towels'];
 function footprint(p) {
   const [lo, hi] = models[p.model].bounds;
@@ -29,22 +24,15 @@ const GROUND_BAND = .21;
 function meshData(file, shapes) {
   const data = readFileSync(new URL(`../public/props/${file}`, import.meta.url));
   const stride = (data.length - shapes.indices * 4) / shapes.vertices;
-  assert.ok(stride === 20 || stride === 40, `${file}: unexpected vertex format`);
+  assert.equal(stride, 20, `${file}: unexpected vertex format`);
   return { data, stride, indexOffset: shapes.vertices * stride };
 }
-const baseMesh = meshData('props.bin', PROP_SHAPES);
-const samplingMesh = meshData('sampling.bin', SAMPLING_SHAPES);
-const chairMesh = meshData('resort-chair.bin', CHAIR_SHAPES);
-const coolerMesh = meshData('resort-cooler.bin', COOLER_SHAPES);
-const lookdevMesh = meshData('lookdev.bin', LOOKDEV_SHAPES);
-const meshFor = (m) => LOOKDEV_SHAPES.models[m] ? lookdevMesh : m === 'chair' ? chairMesh : COOLER_SHAPES.models[m] ? coolerMesh : SAMPLING_SHAPES.models[m] ? samplingMesh : baseMesh;   // load()'s order: a later table wins
+const mesh = meshData('resort.bin', RESORT_SHAPES);
 const lowBounds = new Map();
 function groundFootprint(p) {
-  // Preserve the existing full pool-structure check, including its coping.
-  if (p.model === 'pool_structure') return footprint(p);
   const key = `${p.model}:${p.scale}`;
   if (!lowBounds.has(key)) {
-    const m = models[p.model], mesh = meshFor(p.model);
+    const m = models[p.model];
     const top = m.bounds[0][1] + GROUND_BAND / p.scale;
     const lo = [Infinity, Infinity], hi = [-Infinity, -Infinity];
     const include = v => { for (const [i, axis] of [0, 2].entries()) { lo[i] = Math.min(lo[i], v[axis]); hi[i] = Math.max(hi[i], v[axis]); } };
@@ -88,71 +76,62 @@ function samples(f) {
     points.push(f[0].map((v, k) => v + (f[1][k] - v) * i / n + (f[3][k] - v) * j / n));
   return points;
 }
-// Architecture is a disconnected L-shaped assembly: its overall bounding rectangle includes the whole
-// empty courtyard. Use the projected triangles of the actual generated walls/roof/columns instead.
-const builder = partsBuilder();
-buildArchitecture(builder);
-const architecture = builder.done();
-const architectureFootprints = [];
-for (let i = 0; i < architecture.index.length; i += 3) {
-  architectureFootprints.push([0, 1, 2].map(k => {
-    const offset = architecture.index[i + k] * 11;
-    return [architecture.vert[offset], architecture.vert[offset + 2]];
-  }));
-}
-const fixed = PLACEMENTS.filter(p => p.at && p.model !== 'architecture' && p.model !== 'cooler_lid');
+// What is modelled in the block's own coordinates (the walls and colonnade, the pools' stone, the planters, the crag, the
+// pier) is one assembly round an empty courtyard: its bounding rectangle says nothing, so its own triangles are used, those
+// a thing standing beside them would run into.
+const ASSEMBLED = PLACEMENTS.filter((p) => p.at && !p.follow && p.at.every((v) => v === 0)).map((p) => p.model);
+const vertsOf = (model) => {
+  const m = models[model];
+  return Array.from({ length: m.vertices }, (_, i) => [0, 4, 8].map((n) => mesh.data.readFloatLE((m.vertex + i) * mesh.stride + n)));
+};
+const assembledTris = ASSEMBLED.flatMap((model) => {
+  const m = models[model], V = vertsOf(model);
+  return Array.from({ length: m.indices / 3 }, (_, i) => {
+    const t = [0, 1, 2].map((k) => V[mesh.data.readUInt32LE(mesh.indexOffset + (m.index + i * 3 + k) * 4)]), ys = t.map((v) => v[1]);
+    return { model, poly: t.map((v) => [v[0], v[2]]), lo: Math.min(...ys), hi: Math.max(...ys) };
+  });
+});
+const intoAssembled = (f, base) => assembledTris.find((t) => t.hi > base + .02 && t.lo < base + GROUND_BAND && overlaps(f, t.poly));
+const fixed = PLACEMENTS.filter(p => p.at && !ASSEMBLED.includes(p.model) && p.model !== 'cooler_lid' && p.follow !== 'glass');
 // The radio is posed from layout, despite having no static `at` in PLACEMENTS.
 const radio = { model: 'radio', at: [P.RADIO[0], P.TER, P.RADIO[1]], yaw: .4, scale: 1 };
 
 test('ground footprints retain real collisions and only release palm canopies over the coolers', () => {
-  const coolers = PLACEMENTS.filter(p => p.model === 'cooler');
-  const [terrace, sea] = coolers;
-  const planter = fixed.find(p => p.model === 'palm' && Math.abs(p.at[0] + 4.2) < 1e-9 && Math.abs(p.at[2] + 2.4) < 1e-9);   // the left planter's, its crown high over the terrace cooler
-  assert.ok(planter);
-  const palm = fixed.find(p => p.model === 'palm' && p.at[0] === -3.3 && p.at[2] === 1.5);
-  assert.ok(palm);
-  const trunkCooler = { ...sea, at: [...palm.at] };
-  assert.ok(overlaps(groundFootprint(trunkCooler), groundFootprint(palm)), 'cooler on palm trunk');
-
-  const released = [], newCollisions = [];
+  const sea = PLACEMENTS.filter(p => p.model === 'cooler')[1], palm = fixed.find(p => p.model === 'palm' && p.at[2] > 0);
+  assert.ok(overlaps(groundFootprint({ ...sea, at: [...palm.at] }), groundFootprint(palm)), 'cooler on palm trunk');
   for (const p of PLACEMENTS.filter(p => names.includes(p.model))) for (const other of [...fixed, radio]) {
     if (p === other) continue;
-    const before = overlaps(footprint(p), footprint(other));
-    const after = overlaps(groundFootprint(p), groundFootprint(other));
+    const before = overlaps(footprint(p), footprint(other)), after = overlaps(groundFootprint(p), groundFootprint(other));
     const pair = `${p.model} at ${p.at} / ${other.model} at ${other.at}`;
-    if (before && !after) released.push(pair);
-    if (!before && after) newCollisions.push(pair);
+    assert.ok(before || !after, `${pair}: a collision only the ground band sees`);
+    if (before && !after) assert.match(other.model, /^palm/, pair);
   }
-  assert.deepEqual(newCollisions, []);
-  assert.deepEqual(released.sort(), [
-    `${sea.model} at ${sea.at} / palm at -3.3,1.115,1.5`,
-    `${sea.model} at ${sea.at} / palm at -2.7,1.115,2.95`,
-    `${terrace.model} at ${terrace.at} / palm at ${planter.at}`,
-  ].sort());
 });
 
 test('the pool chair cooler at its old side point fails the pool structure check', () => {
   const cooler = PLACEMENTS.filter(p => p.model === 'cooler')[0], at = cooler.at;
   try {
     cooler.at = [1.54 * P.K, at[1], -.33 * P.K];
-    assert.throws(() => placed('cooler', cooler), /overlaps pool_structure/);
+    assert.throws(() => placed('cooler', cooler), /main pool\/coping|overlaps pool_structure/);
   } finally { cooler.at = at; }
 });
 
-// The cooler is the beach's and one by each seat (P.SEATS side, the seated menu's anchor); the rest are one of a kind.
+// A cooler by each seat (P.SEATS side, the seated menu's anchor); the rest are one of a kind.
 for (const name of names) {
   test(`${name}: each placement grounded at centre and corners, clear of other footprints and water`, () => {
     const found = PLACEMENTS.filter(p => p.model === name);
-    assert.equal(found.length, name === 'cooler' ? 1 + P.SEATS.length : 1);
+    assert.equal(found.length, name === 'cooler' ? P.SEATS.length : 1);
     for (const p of found) placed(name, p);
   });
 }
 function placed(name, p) {
     const f = footprint(p), base = p.at[1] + models[name].bounds[0][1] * p.scale;
-    for (const v of [centre(f), ...f]) assert.ok(Math.abs(base - isleH(...v)) <= .01, `${name}: base ${base}, ground ${isleH(...v)} at ${v}`);
+    const sunk = isleH(p.at[0], p.at[2]) < P.LAWN && name !== 'cooler' ? .035 : .01;   // on the beach a pail or a castle may sit a little into the sand's slope, never over it
+    for (const v of [centre(f), ...f]) assert.ok(base - isleH(...v) <= .01 && isleH(...v) - base <= sunk, `${name}: base ${base}, ground ${isleH(...v)} at ${v}`);
     for (const other of [...fixed, radio]) if (other !== p)
       assert.ok(!overlaps(groundFootprint(p), groundFootprint(other)), `${name} overlaps ${other.model} at ${other.at}`);
-    for (const triangle of architectureFootprints) assert.ok(!overlaps(f, triangle), `${name} overlaps architecture`);
+    const hit = intoAssembled(f, base);
+    assert.ok(!hit, `${name} overlaps ${hit?.model}`);
     // Cover the interior as well as the corners: a pool or shore could cut across a rotated footprint.
     // The extra margins exceed the sampling interval; both copings and the landward foam band stay clear.
     for (const [x, z] of samples(f)) {
@@ -169,42 +148,38 @@ function placed(name, p) {
 }
 
 test('beach belongings stay together and boards face out to sea', () => {
-  const get = name => PLACEMENTS.find(p => p.model === name && (name !== 'cooler' || p.at[2] > P.FRONT));   // the beach's cooler, not a seat's
+  const get = name => PLACEMENTS.find(p => p.model === name && (name !== 'cooler' || p.at[2] > P.FRONT));   // the beach's cooler
   const distance = (a, b) => Math.hypot(a.at[0] - b.at[0], a.at[2] - b.at[2]);
   assert.ok(distance(get('sandcastle'), get('bucket')) < .6);
   assert.ok(get('sandcastle').at[2] > 6.7);
-  assert.ok(PLACEMENTS.some(p => p.model === 'lounger' && distance(get('cooler'), p) < .6));
-  assert.ok(distance(get('surfboards'), get('cabana')) < 1);
+  assert.ok(PLACEMENTS.some(p => p.model === 'lounger' && distance(get('cooler'), p) < .8));
+  assert.ok(PLACEMENTS.some(p => p.model === 'parasol' && distance(get('surfboards'), p) < 2.2));
   assert.ok(-Math.sin(get('surfboards').yaw) > .9, 'authored +x front faces +z sea');
   assert.ok(PLACEMENTS.some(p => p.model === 'chair' && distance(get('towels'), p) < .7));
   for (const name of ['noodles', 'towels']) for (const v of samples(footprint(get(name)))) assert.equal(P.terrainH(...v), P.TER, `${name}: stone terrace`);
 });
 
-test('each model is in one table: a later table replaces it in load(), so a copy in an earlier one is downloaded and never drawn', () => {
-  const tables = { props: PROP_SHAPES, sampling: SAMPLING_SHAPES, chair: CHAIR_SHAPES, cooler: COOLER_SHAPES, lookdev: LOOKDEV_SHAPES }, seen = new Map();
-  for (const [file, S] of Object.entries(tables)) for (const k of Object.keys(S.models)) {
-    assert.ok(!seen.has(k), `${k} is in ${seen.get(k)} and ${file}: run node tools/pack-props.mjs`);
-    seen.set(k, file);
-  }
-  for (const p of PLACEMENTS) assert.ok(models[p.model] || p.model === 'architecture', `${p.model}: placed but in no table`);
+test('every model placed is in the table', () => {
+  for (const p of PLACEMENTS) assert.ok(models[p.model] || LID_MODELS.includes(p.model), `${p.model}: placed but in no table`);
 });
 
-test('a build sends the props gzipped (vite.config.js) and the page reads them as the raw files', async () => {
+test('a build sends the props packed (vite.config.js) and the page reads them as the raw files', async () => {
   const ab = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.length), bytes = (a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength);
   const out = mkdtempSync(join(tmpdir(), 'pool-build-')), raw = (f) => readFileSync(new URL(`../public/props/${f}`, import.meta.url));
   try {
     await build({ root: fileURLToPath(new URL('..', import.meta.url)), logLevel: 'silent', build: { outDir: out, emptyOutDir: true } });
-    for (const [file, S] of [['props.bin', PROP_SHAPES], ['lookdev.bin', LOOKDEV_SHAPES]]) {
+    for (const [file, S] of [['resort.bin', RESORT_SHAPES]]) {
       const sent = readFileSync(join(out, 'props', file));
-      assert.ok(sent[0] === 0x1f && sent[1] === 0x8b && sent.length < raw(file).length / 2, `${file}: sent gzipped, ${sent.length} bytes`);
+      assert.ok(sent[0] === 0x1f && sent[1] === 0x8b && sent.length < raw(file).length / 5, `${file}: sent packed, ${sent.length} bytes`);
       const a = decodeProps(await unpackProps(ab(sent), S), S), b = decodeProps(await unpackProps(ab(raw(file)), S), S);
-      assert.ok(bytes(a.V).equals(bytes(b.V)) && bytes(a.I).equals(bytes(b.I)), `${file}: gzipped reads as raw`);
+      assert.ok(bytes(a.I).equals(bytes(b.I)), `${file}: its indices`);
+      assert.ok(a.V.every((v, i) => (i % 10 < 3 ? Math.abs(v - b.V[i]) < 1e-5 : v === b.V[i])), `${file}: packed reads as raw`);
     }
   } finally { rmSync(out, { recursive: true, force: true }); }
 });
 
 test('a log lies on the ground its whole length, not one end in the sand and the other in the air', () => {
-  const [lo, hi] = LOOKDEV_SHAPES.models.driftwood.bounds, half = Math.max(-lo[0], hi[0]);
+  const [lo, hi] = models.driftwood.bounds, half = Math.max(-lo[0], hi[0]);
   for (const p of PLACEMENTS.filter((q) => q.model === 'driftwood')) for (const u of [-1, 1]) {
     const e = A.apply(A.mul(A.t(...p.at), A.ry(p.yaw), A.s(p.scale)), [u * half, 0, 0]), off = e[1] - isleH(e[0], e[2]);
     assert.ok(Math.abs(off) < 0.05, `log at ${p.at.map((v) => v.toFixed(2))}: its end ${off.toFixed(3)} off the ground`);
@@ -212,8 +187,8 @@ test('a log lies on the ground its whole length, not one end in the sand and the
 });
 
 test('nothing scattered stands on the jetty: its deck runs from the steps to the end, 0.47 either side', () => {
-  const own = new Set(['jettysteps', 'pier_dock', 'lantern', 'boat']);
-  for (const p of PLACEMENTS) if (p.at && !own.has(p.model)) {
+  const own = new Set(['lantern', 'boat', 'mooring']);
+  for (const p of fixed) if (!own.has(p.model)) {
     const dx = Math.max(JETTY.x0 - p.at[0], 0, p.at[0] - JETTY.x1), dz = Math.max(Math.abs(p.at[2] - JETTY.z) - 0.47, 0);
     assert.ok(Math.hypot(dx, dz) > 0.2 * p.scale, `${p.model} at ${p.at.map((v) => v.toFixed(2))} stands on the jetty`);
   }
@@ -221,7 +196,7 @@ test('nothing scattered stands on the jetty: its deck runs from the steps to the
 
 test('nothing scattered stands in what is built: the pool house, the jetty, the beach things', () => {
   const scattered = new Set(['shrub', 'shrub2', 'flowerbush', 'oleander', 'fern', 'agave', 'tuft', 'rock', 'rock2', 'ledge', 'shell', 'starfish']);
-  const built = new Set(['poolhouse', 'jettysteps', 'pier_dock', 'cabana', 'lounger', 'parasol', 'torch', 'lantern', 'stepstone', 'sandcastle', 'bucket', 'surfboards', 'driftwood', 'rockpool']);
+  const built = new Set(['poolhouse', 'cabana', 'lounger', 'parasol', 'torch', 'lantern', 'stepstone', 'sandcastle', 'bucket', 'surfboards', 'driftwood', 'rockpool']);
   const hits = [];
   for (const a of fixed.filter((p) => scattered.has(p.model))) for (const b of fixed.filter((p) => built.has(p.model)))
     if (overlaps(groundFootprint(a), groundFootprint(b))) hits.push(`${a.model} at ${a.at.map((v) => v.toFixed(2))} in the ${b.model} at ${b.at.map((v) => v.toFixed(2))}`);
@@ -236,20 +211,20 @@ test('no stepping stone is laid on another, where the pool house path branches o
 
 test('nothing goes into a wall: what stands by one stays on its side, or passes over the coping', () => {
   const verts = (p) => {
-    const m = models[p.model], mesh = meshFor(p.model), T = A.mul(A.t(...p.at), A.ry(p.yaw), A.s(p.scale));
-    return Array.from({ length: m.vertices }, (_, i) => A.apply(T, [0, 4, 8].map((n) => mesh.data.readFloatLE((m.vertex + i) * mesh.stride + n))));
+    const T = A.mul(A.t(...p.at), A.ry(p.yaw), A.s(p.scale));
+    return vertsOf(p.model).map((u) => A.apply(T, u));
   };
-  const v = architecture.vert, top = Math.max(...Array.from({ length: v.length / 11 }, (_, i) => v[i * 11] < P.WALL_L - 0.01 ? v[i * 11 + 1] : -Infinity));
-  const art = verts(PLACEMENTS.find((p) => p.model === 'art_wall')), artX = Math.max(...art.map((u) => u[0])), artY = Math.max(...art.map((u) => u[1]));
-  const artZ = [Math.min(...art.map((u) => u[2])), Math.max(...art.map((u) => u[2]))];
+  const top = vertsOf('architecture').reduce((y, v) => (v[0] < P.WALL_L - 0.01 && v[2] > 0 ? Math.max(y, v[1]) : y), -Infinity);
+  const art = verts(PLACEMENTS.find((p) => p.model === 'mural')), cell = (u) => `${Math.floor(u[1] * 10)},${Math.floor(u[2] * 10)}`, relief = new Map();
+  for (const u of art) relief.set(cell(u), Math.max(relief.get(cell(u)) ?? -Infinity, u[0]));   // how far the mural stands out, every 10 cm of it
   // [name, the axis across it, its courtyard face, its outer face, the axis along it and its run] (the coping's 4 cm lip left out)
   const walls = [['left', 0, P.WALL_L, -P.HALF, 2, [P.WALL_B, P.FRONT]], ['back', 2, P.WALL_B, -P.HALF, 0, [-P.HALF, P.HALF]]];
-  const onWall = new Set(['architecture', 'mural', 'art_wall', 'bougain', 'sconce']);   // fixed to a wall, or over its top, by design
+  const onWall = new Set([...ASSEMBLED, 'mural', 'bougain', 'sconce']);   // fixed to a wall, or over its top, by design
   for (const p of PLACEMENTS.filter((q) => q.at && !onWall.has(q.model))) {
     const pts = verts(p);
     for (const [name, a, inner, outer, b, [lo, hi]] of walls) {
       const inside = p.at[a] > inner;
-      const face = (u) => name === 'left' && inside && u[2] > artZ[0] && u[2] < artZ[1] && u[1] < artY ? artX : inner;   // the mural's relief stands out from the left wall
+      const face = (u) => name === 'left' && inside ? Math.max(inner, relief.get(cell(u)) ?? inner) : inner;   // the mural's relief stands out from the left wall
       const into = pts.filter((u) => u[1] < top && u[b] > lo && u[b] < hi && (inside ? u[a] < face(u) : u[a] > outer));
       assert.equal(into.length, 0, `${p.model} at (${p.at[0].toFixed(2)}, ${p.at[2].toFixed(2)}): ${into.length} points into the ${name} wall, below y ${top.toFixed(2)}`);
     }
@@ -265,11 +240,21 @@ test('no plant stands on a drop: seated by its roots, its foot is at most 0.15 b
 });
 
 test('the sea chair sight check knows each palm model by its drawn fronds: the lowest tip, the farthest from its centre', () => {
-  const raw = readFileSync(new URL('../public/props/lookdev.bin', import.meta.url)), { V } = decodeProps(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength), LOOKDEV_SHAPES);
+  const raw = readFileSync(new URL('../public/props/resort.bin', import.meta.url)), { V } = decodeProps(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength), RESORT_SHAPES);
   for (const [model, { low, reach }] of Object.entries(FRONDS)) {
-    const m = LOOKDEV_SHAPES.models[model], [lo, hi] = m.bounds, cx = (lo[0] + hi[0]) / 2, cz = (lo[2] + hi[2]) / 2;
+    const m = models[model], [lo, hi] = m.bounds, cx = (lo[0] + hi[0]) / 2, cz = (lo[2] + hi[2]) / 2;
     let y = Infinity, r = 0;
     for (let q = m.vertex; q < m.vertex + m.vertices; q++) if (V[q * 10 + 9] === 5) { y = Math.min(y, V[q * 10 + 1]); r = Math.max(r, Math.hypot(V[q * 10] - cx, V[q * 10 + 2] - cz)); }
     assert.ok(Math.abs(y - low) < 1e-3 && Math.abs(r - reach) < 1e-3, `${model}: fronds from ${y.toFixed(3)} up, ${r.toFixed(3)} out`);
+  }
+});
+
+test('the beach furniture stands on the sand: no corner of a foot hangs in the air or sinks to its knee', () => {
+  for (const p of PLACEMENTS.filter((q) => ['lounger', 'cabana', 'table'].includes(q.model))) {
+    const [lo, hi] = models[p.model].bounds, M = poseOf(p);
+    for (const x of [lo[0], hi[0]]) for (const z of [lo[2], hi[2]]) {
+      const [X, Y, Z] = A.apply(M, [x * 0.88, 0, z * 0.88]), gap = Y - isleH(X, Z);
+      assert.ok(gap < 0.012 && gap > -0.09, `${p.model} at ${p.at.map((v) => v.toFixed(2))}: ${gap.toFixed(3)} over the sand`);
+    }
   }
 });

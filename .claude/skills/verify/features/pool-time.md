@@ -14,7 +14,7 @@ about the pole, 35° up in the north (-z): an autumn night's sky (`daylight(h).l
 
 ## How to get to it (user POV)
 
-- Watch. Setting the hour waits for the page's own controls (being designed).
+- Watch, or sit down, lean in to the cooler and turn the clock's hands (`drive/pool-seat-choices.js`).
 
 ## Driving it with probe
 

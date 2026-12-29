@@ -5,7 +5,8 @@
 // into one deterministic persistent progression graph.
 // Zero Math.random / Date.now for testability & scripts/check.mjs seeded-sim compliance.
 
-import { DESIGNS, HATS } from '../pool/ducks.js';
+import { DESIGNS } from './designs.js';
+import { HATS } from '../pool/ducks.js';
 import { COLLECTIBLES } from '../pool/collectibles.js';
 
 export const SANCTUARY_GRAPH_KEY = 'rubber-duck-pool.graph.v1';
@@ -51,10 +52,10 @@ export const HARMONY_SONGS = Object.freeze([
 ]);
 
 export const FISHING_BAITS = Object.freeze([
-  { id: 'basic', infinite: true,  rarityBoost: 0.0,  tugScale: 1.0, icon: '🎋' },
-  { id: 'yuzu',  infinite: false, rarityBoost: 0.24, tugScale: 1.1, icon: '🍊' },
-  { id: 'smore', infinite: false, rarityBoost: 0.42, tugScale: 1.25, icon: '🔥' },
-  { id: 'ink',   infinite: false, rarityBoost: 0.50, tugScale: 1.3, icon: '🎨' },
+  { id: 'basic', infinite: true,  rarityBoost: 0.0,  tugScale: 1.0 },
+  { id: 'yuzu',  infinite: false, rarityBoost: 0.24, tugScale: 1.1 },
+  { id: 'smore', infinite: false, rarityBoost: 0.42, tugScale: 1.25 },
+  { id: 'ink',   infinite: false, rarityBoost: 0.50, tugScale: 1.3 },
 ]);
 
 export const COASTAL_SPECIES = Object.freeze([

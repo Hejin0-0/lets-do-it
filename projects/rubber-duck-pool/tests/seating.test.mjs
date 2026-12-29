@@ -26,7 +26,7 @@ test('state invariants, event order, and snapshots visible to listeners', () => 
 
 test('invalid and repeated seats are no-ops, switching restarts time', () => {
   const s = make(), events = []; s.on(e => events.push(e));
-  for (const i of [-1, 2, 0.5, NaN, Infinity, '0', null, undefined]) assert.equal(s.sit(i), false);
+  for (const i of [-1, P.SEATS.length, 0.5, NaN, Infinity, '0', null, undefined]) assert.equal(s.sit(i), false);
   assert.equal(s.sit(0), true); s.update(0.8);
   assert.equal(s.sit(0), false); assert.equal(s.state.t, 0.8);
   assert.equal(s.sit(1), true); assert.deepEqual(s.state, { phase: 'moving', seat: 1, t: 0 });

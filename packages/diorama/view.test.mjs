@@ -85,6 +85,7 @@ function withView(run, opts = {}) {
     pick: opts.pick || (() => ({ kind: 'thing', id: 7 })),
     ...(opts.bodies ? { bodies: opts.bodies } : null),
     ...(opts.onInterrupt ? { onInterrupt: opts.onInterrupt } : null),
+    ...(opts.clearance ? { clearance: opts.clearance } : null),
     handlers: opts.handlers ?? {
       thing: {
         start(hit) { calls.start++; return { id: hit.id }; },
@@ -475,4 +476,19 @@ test('(i) orbit drag, pinch move and wheel call onInterrupt once only when dropp
     canvas.dispatch('wheel', { deltaY: 120, deltaMode: 0, preventDefault() {} });
     assert.ok(view.cam.dist > dist1);
   });
+});
+
+test('(l) a flight goes round what stands in its way, and straight when nothing is told of', () => {
+  const ball = ([x, y, z]) => Math.max(0, Math.hypot(x, y - 0.5, z) - 1);   // it stands on the straight way between the two seats
+  const nearest = (clearance) => withView(({ view, frame }) => {
+    view.lookFrom([-4, 0.5, 0], [-4, 0.5, -4], 0); frame();
+    view.lookFrom([4, 0.5, 0], [4, 0.5, -4], 1);
+    let least = Infinity;
+    const eye = () => { const { az, el, dist, target: t } = view.cam, c = Math.cos(el); return [t[0] + dist * c * Math.sin(az), t[1] + dist * Math.sin(el), t[2] + dist * c * Math.cos(az)]; };
+    for (let i = 0; i < 70; i++) { frame(); least = Math.min(least, ball(eye())); }
+    eye().forEach((v, k) => assert.ok(Math.abs(v - [4, 0.5, 0][k]) < 1e-6, 'it ends at the seat'));
+    return least;
+  }, clearance ? { clearance } : {});
+  assert.equal(nearest(null), 0);
+  assert.ok(nearest(ball) > 0.2);
 });

@@ -25,7 +25,7 @@ export function createCritters(rand) {
   for (let i = 0; i < 5; i++) add(CRITTER.gull, GULL_SIZE, GULL_COL);
   for (let i = 0; i < 8; i++) {
     const p = flowers[Math.floor(rand() * flowers.length)];
-    add(CRITTER.butterfly, .1, colours[i % colours.length], p.at[0], p.at[2]);
+    add(CRITTER.butterfly, .085, colours[i % colours.length], p.at[0], p.at[2]);
   }
   for (let i = 0; i < 30; i++) {
     let x = -3, z = 2;
@@ -56,6 +56,12 @@ export function createCritters(rand) {
     q.glow = blink < q.bright ? Math.sin(Math.PI * blink / q.bright) ** 2 : 0;
     q.flap = (q.flap + dt * q.rate * 5) % 1;
   }
+  const ways = new Map();   // the gulls sent for items: where each was last drawn, and the way it went
+  function heading({ id, p }) {
+    const w = ways.get(id) ?? { x: p[0], z: p[2], way: 0 }, dx = p[0] - w.x, dz = p[2] - w.z;
+    if (dx * dx + dz * dz > 1e-8) w.way = Math.atan2(dx, dz);
+    w.x = p[0]; w.z = p[2]; ways.set(id, w); return w.way;
+  }
   const api = {
     events,
     get count() { return live.length + (fish ? 1 : 0); },
@@ -84,14 +90,20 @@ export function createCritters(rand) {
             y += Math.max(0, c[3] + .2 - y) * P.ss(r + 3, r + .2, Math.hypot(q.x - c[0], q.z - c[1]));   // up over a palm
           }
           q.y = y;
-          q.turn = .16 * Math.sin(t * .3);
-          q.flap = (q.flap + dt * q.rate * (Math.sin(t * .4) > .4 ? 1.1 : .025)) % 1;
+          q.turn = Math.atan2(-ring[2] * Math.sin(a), ring[3] * Math.cos(a));   // the way it goes
+          q.glow = Math.min(.5, .24 * q.rate * ring[2] * ring[3] / Math.hypot(ring[2] * Math.sin(a), ring[3] * Math.cos(a)) ** 2);   // leaning in, the more the tighter it turns
+          const beats = Math.sin(t * .4) > .4, on = q.flap + dt * q.rate * 1.7;
+          q.flap = beats || (q.flap > 0 && on < 1) ? on % 1 : 0;   // a last beat to its end, and then it glides, the wings held out
         } else if (q.shape === CRITTER.butterfly) {
           const flying = P.ss(-.75, -.2, Math.sin(t * .35));
+          const x = q.x, z = q.z;
           q.x = q.ax + flying * (.28 * Math.sin(t * 1.1) + .09 * Math.sin(t * 3.7));
           q.z = q.az + flying * (.28 * Math.cos(t * .9) + .09 * Math.sin(t * 2.9));
           q.y = isleH(q.x, q.z) + .3 + flying * (.25 + .2 * Math.sin(t * 2));
-          q.turn = flying * .24 * Math.sin(t * 2.7);
+          if (dt > 0 && Math.hypot(q.x - x, q.z - z) > .02 * dt) {   // turning to the way it goes, not at once
+            const to = Math.atan2(q.x - x, q.z - z) - q.turn;
+            q.turn += Math.atan2(Math.sin(to), Math.cos(to)) * Math.min(1, dt * 7);
+          }
           q.flap = (q.flap + dt * q.rate * (.3 + flying * 7)) % 1;
         } else if (q.alpha > 0) {
           moveFirefly(q, t, dt);
@@ -129,7 +141,7 @@ export function createCritters(rand) {
         const g = gulls[i], p = g.p;
         buf[o] = p[0]; buf[o + 1] = p[1]; buf[o + 2] = p[2]; buf[o + 3] = GULL_SIZE;
         buf[o + 4] = GULL_COL[0]; buf[o + 5] = GULL_COL[1]; buf[o + 6] = GULL_COL[2]; buf[o + 7] = g.alpha;
-        buf[o + 8] = CRITTER.gull; buf[o + 9] = 0; buf[o + 10] = g.flap; buf[o + 11] = 0;
+        buf[o + 8] = CRITTER.gull; buf[o + 9] = heading(g); buf[o + 10] = g.flap; buf[o + 11] = 0;
         o += 12; n++;
       }
       if (fish) {

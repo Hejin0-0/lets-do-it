@@ -14,7 +14,7 @@ export const OCEAN = {
   swell: { hs: 0.3, T: 9, dir: 1.35, s: 20 },         // m; s; radians; how narrowly it runs
   chop: 0.9,                                          // how far the crests lean over (the sideways displacement)
   seed: 2024,
-  probe: 320,                                         // how many of the biggest waves oceanAt() follows
+  probe: 1200,                                        // how many of the biggest waves oceanAt() follows
 };
 
 // ln Γ(x) for x > 0 (Lanczos, g = 7)
@@ -99,14 +99,15 @@ export function oceanSpectrum() {
   return memo;
 }
 
-/** The sea where it is drawn at (x, z) at time t, from its biggest waves: [height, dh/dx, dh/dz] (units). */
-export function oceanAt(x, z, t) {
+/** The sea where it is drawn at (x, z) at time t, from its biggest waves: [height, dh/dx, dh/dz] (units). size: how big what
+ * floats there is; waves shorter than it lap at its sides and lean it less. */
+export function oceanAt(x, z, t, size = 0) {
   const { waves } = oceanSpectrum(), ch = OCEAN.chop;
   // indexed, not destructured, and |k| read, not worked out: each left the collector about 80 KB and 25 KB a call
   let dx = 0, dz = 0;   // the crests lean: the water drawn here started out a little way off
   for (let i = 0; i < waves.length; i++) { const q = waves[i], kx = q[0], kz = q[1], s = (q[3] * Math.sin(kx * x + kz * z - q[2] * t + q[4]) * ch) / q[5]; dx += kx * s; dz += kz * s; }
   const x0 = x - dx, z0 = z - dz;
   let h = 0, gx = 0, gz = 0;
-  for (let i = 0; i < waves.length; i++) { const q = waves[i], kx = q[0], kz = q[1], a = q[3], th = kx * x0 + kz * z0 - q[2] * t + q[4]; h += a * Math.cos(th); gx -= a * kx * Math.sin(th); gz -= a * kz * Math.sin(th); }
+  for (let i = 0; i < waves.length; i++) { const q = waves[i], kx = q[0], kz = q[1], a = q[3], th = kx * x0 + kz * z0 - q[2] * t + q[4], lean = (a * Math.sin(th)) / (1 + (q[5] * size) ** 2); h += a * Math.cos(th); gx -= kx * lean; gz -= kz * lean; }
   return [h, gx, gz];
 }

@@ -14,8 +14,9 @@ export const EYE_ONLY = 1;
 export const FAR = 2, SHADE = 3;
 
 const _view = new THREE.Frustum(), _matrix = new THREE.Matrix4();
-// not missed in a mirror broken by ripples, and dear to draw twice
-export const UNMIRRORED = /DuckEye|^Sphere|^Book_|^TrophyDuck|^UI_BucketDuck|BeautyMark|^Estate_(Trim|Goods|Pots|Bowls|Kerb|Shore|Lattice|Cushions|Cords|Beds|Ash)|^(Vine|Orchid|Fern|White|Monstera)[A-Z]|^Tray/;
+// not missed in a mirror broken by ripples, and dear to draw twice (or, the paving's lip, a reader of the mirrors: three hides
+// only one such finish from a mirror by itself)
+export const UNMIRRORED = /DuckEye|^Sphere|^Book_|^TrophyDuck|^UI_BucketDuck|BeautyMark|^Estate_(Trim|Goods|Pots|Bowls|Kerb|Shore|Lattice|Cushions|Cords|Beds|Ash|Paving_Lip)|^(Vine|Orchid|Fern|White|Monstera)[A-Z]|^Tray/;
 const SEEN_FROM = new THREE.Vector3(1.5, 1.8, 5.7); // over dry paving: and with more of it laid over the pools for the picture, or every brass boss would look down into emerald water
 
 /** Whether the light has moved on enough since the last picture ({hour, overcast, lamps}) to need another. */
@@ -25,38 +26,55 @@ export function lightMoved(last, now) {
   return hours > 0.2 || Math.abs(now.overcast - last.overcast) > 0.12 || Math.abs(now.lamps - last.lamps) > 0.2;
 }
 
-/** `crowd()` names what stands so near the picture's viewpoint that it would tint everything: it is left out. */
+/** `crowd()` names what stands so near the picture's viewpoint that it would tint everything: it is left out.
+ * `firstLight()` is {texture, gain}: always the same picture, or a picture lit by the last picture would drift. */
 export function createSurroundings(renderer, scene, firstLight, crowd = () => []) {
-  let pmrem = null, target = null, last = null;
+  let pmrem = null, target = null, last = null, side = 6, coarse = [];
   const lid = new THREE.Mesh(new THREE.CircleGeometry(12, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xb09a78, roughness: 0.9 }));
   lid.position.set(SEEN_FROM.x, 0.03, SEEN_FROM.z); lid.receiveShadow = true;
-  const sort = () => scene.traverse((o) => { if (o.material && (UNMIRRORED.test(o.name) || (!o.castShadow && [o.material].flat().every((m) => m.transparent)))) o.layers.set(EYE_ONLY); });
+  // one set of six eyes for good: three keeps what it drew with an eye, so new eyes for each picture build every material again
+  const cube = new THREE.CubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  const eyes = new THREE.CubeCamera(0.1, 900, cube); eyes.position.copy(SEEN_FROM);
+  const sort = () => {
+    coarse = [];
+    scene.traverse((o) => {
+      if (o.material && (UNMIRRORED.test(o.name) || (!o.castShadow && [o.material].flat().every((m) => m.transparent)))) o.layers.set(EYE_ONLY);
+      if (o.layers.isEnabled(FAR)) coarse.push(o);
+    });
+  };
+  /** Draws side `n` of the room. */
+  const look = (n) => {
+    const was = scene.environment, gain = scene.environmentIntensity, first = firstLight(), near = crowd().filter((o) => o?.visible);
+    scene.environment = first.texture; scene.environmentIntensity = first.gain;
+    near.forEach((o) => { o.visible = false; });
+    coarse.forEach((o) => o.layers.enable(0));
+    scene.add(lid);
+    cube.texture.mipmapsAutoUpdate = n === 5;
+    renderer.setRenderTarget(cube, n); renderer.render(scene, eyes.children[n]); renderer.setRenderTarget(null);
+    scene.remove(lid);
+    coarse.forEach((o) => o.layers.disable(0));
+    near.forEach((o) => { o.visible = true; });
+    scene.environment = was; scene.environmentIntensity = gain;
+  };
   return {
-    /** Takes the picture again if the light moved. Call it with the scene lit and ready to draw. */
+    /** Takes the picture again if the light moved: a side a frame, so that no frame has to wait for it, but the first
+     * all at once. Call it with the scene lit and ready to draw. */
     update(now) {
-      if (!lightMoved(last, now)) return false;
-      last = { ...now };
-      sort();
-      pmrem ??= new THREE.PMREMGenerator(renderer);
-      const was = scene.environment, gain = scene.environmentIntensity;
-      scene.environment = firstLight(); // always the same first light: a picture lit by the last picture would drift
-      scene.environmentIntensity = 0.8;
-      const near = crowd().filter((o) => o?.visible);
-      near.forEach((o) => { o.visible = false; });
-      const coarse = []; scene.traverse((o) => { if (o.layers.isEnabled(FAR)) coarse.push(o); });
-      coarse.forEach((o) => o.layers.enable(0));
-      scene.add(lid);
-      target = pmrem.fromScene(scene, 0, 0.1, 900, { size: 256, position: SEEN_FROM, renderTarget: target });
-      scene.remove(lid);
-      coarse.forEach((o) => o.layers.disable(0));
-      near.forEach((o) => { o.visible = true; });
-      scene.environment = target?.texture ?? was;
-      scene.environmentIntensity = gain;
+      if (side > 5) {
+        if (!lightMoved(last, now)) return false;
+        if (!last) sort();
+        if (!pmrem) { pmrem = new THREE.PMREMGenerator(renderer); eyes.coordinateSystem = renderer.coordinateSystem; eyes.updateCoordinateSystem(); eyes.updateMatrixWorld(true); }
+        last = { ...now }; side = 0;
+      }
+      do look(side++); while (!target && side < 6);
+      if (side < 6) return false;
+      target = pmrem.fromCubemap(cube.texture, target);
+      scene.environment = target.texture;
       return true;
     },
     /** Something was put in the room: sort it, and take the picture again. */
-    forget() { last = null; sort(); },
-    dispose() { pmrem?.dispose(); target?.dispose(); },
+    forget() { last = null; side = 6; sort(); },
+    dispose() { pmrem?.dispose(); target?.dispose(); cube.dispose(); },
   };
 }
 

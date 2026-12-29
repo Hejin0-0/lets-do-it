@@ -3,7 +3,7 @@
 // watch select (a closed select picks by type-ahead; its popup is the browser's own, which a script cannot drive) picks one, and the displayed choice, world.selected and the duck's name tag name the same live duck; the seat's eye
 // stays put and the gaze turns to the duck until it sits near the middle of the screen. A duck picked in the scene (the
 // hook's select) shows in the menu and draws the gaze; removing the watched duck leaves no selection, says so, and the
-// gaze goes back to the seat's own look. The Hour slider (End, Home, arrows, Page keys, a click on its track) sets the
+// gaze goes back to the seat's own look. The Hour slider (End, Home, arrows, Page keys, a turn of the clock's hands) sets the
 // world clock (world.setHour) and the lit scene follows (the hook's light()); the clock keeps running at a day in 30
 // minutes and the slider follows it; a pile of hour jumps earns no Around-the-sun stamp, W pressed on a control moves
 // nothing, and Escape and Stand up still leave the seat with focus back on the scene. Also: a duck arriving
@@ -30,7 +30,7 @@
   for (let i = 0; i < 60 && W.ducks.length < 4; i++) { h.step(120); if (i % 5 === 4) await frame() }
   if (W.ducks.length < 4) fail(`the pool has ${W.ducks.length} ducks`)
   h.select(-1); h.clock(true)
-  h.sit(0); await wait(1600)   // the pool chair
+  h.sit(0); await wait(2400)   // the pool chair
   const select = $('.seat-ui .seat-duck'), panel = $('.seat-ui dialog'), hour = $('.seat-ui .seat-hour')
   if (!select || !panel.open) fail('no seated menu with a Duck to watch')
   if (!/Duck to watch/.test(select.labels[0]?.textContent || '')) fail('the duck select has no visible name')
@@ -90,25 +90,33 @@
   if (W.ducks.length !== n - 1 || W.ducks.includes(lastDuck) || W.floaters.bodies.includes(lastDuck.body)) fail('with a stale selection, remove took the wrong duck or left its body')
   out.push({ by: 'stale selection', cleared: true })
 
-  const hourAt = (v) => { const r = hour.getBoundingClientRect(); return [r.left + 8 + (v / Number(hour.max)) * (r.width - 16), r.top + r.height / 2] }   // the thumb's travel, clear of its ends
+  // the clock's hands, turned by a drag round its face: each quarter turn (3 hours) as a straight pull from one side to the next
+  const quarter = async (k) => { const r = $('.seat-ui .grip-hour').getBoundingClientRect(), c = [r.x + r.width / 2, r.y + r.height / 2], R = Math.min(r.width, r.height) * 0.36, p = (q) => [c[0] + R * Math.sin(q * Math.PI / 2), c[1] - R * Math.cos(q * Math.PI / 2)]; await input({ drag: [...p(k), ...p(k + 1)] }) }
   const before = h.light(), day = h.state().hour
   for (let i = 0, last = ''; i < 300; i++) { await frame(); const now = [h.cam.az, h.cam.el, h.cam.dist].map((v) => v.toFixed(6)).join(); if (now === last) break; last = now }   // the gaze settled
-  h.clock(false); h.pause(true); let writes = 0; const watch = new MutationObserver((r) => { writes += r.length })   // with the world held (no duck drops in), the clock stopped and the gaze still, the panel, drawn every frame, writes nothing
+  h.clock(false); h.pause(true); await frame(); await frame(); let writes = 0; const watch = new MutationObserver((r) => { writes += r.length })   // with the world held (no duck drops in), the clock stopped and the gaze still, the panel, drawn every frame, writes nothing
   watch.observe(panel, { subtree: true, childList: true, attributes: true, characterData: true }); for (let i = 0; i < 10; i++) await frame(); watch.disconnect(); h.pause(false); h.clock(true)
   if (writes) fail(`the seated menu wrote to the page ${writes} times while nothing changed`)
   const adrift = () => W.collectibles.adrift.length > 0   // the visit's item, come since the player sat down
   for (let i = 0; i < 60 && !adrift(); i++) { h.step(120); if (i % 5 === 4) await frame() }
   const real = W.sendBoat; W.sendBoat = () => false   // the boat refuses (as with no water route)
-  await frame(); await input({ click: at($('.seat-ui .seat-send')) })
+  await __lean(); await input({ click: at($('.seat-ui .seat-send')) })
   const refusal = $('.seat-ui .seat-boat').textContent
   hour.focus(); await input({ key: 'Home' }); W.sendBoat = real   // the hour changed while the refusal stands
   if (!adrift() || refusal !== 'The boat cannot get there just now.') fail(`no refusal to keep: adrift ${adrift()}, "${refusal}"`)
   const dark = { hour: h.state().hour, light: h.light() }
   if (dark.hour > 0.1 || clock() !== `The clock says ${hhmm(W.day.hour)}.` || hourNote() !== 'The hour is now 00:00.' || hour.getAttribute('aria-valuetext') !== '00:00') fail(`Home did not set 00:00: ${dark.hour}, "${clock()}", "${hourNote()}", "${hour.getAttribute('aria-valuetext')}"`)
   if (!W.day.run) fail('choosing an hour stopped the clock')
-  await input({ click: hourAt(12) }); await wait(300)
+  await __lean(); for (let k = 0; k < 4; k++) await quarter(k)
+  // the radio's knob, pulled: right is louder, left is quieter down to silent
+  const level = () => Number($('.seat-ui .seat-sound').value)
+  const pull = async (by) => { const r = $('.seat-ui .grip-sound').getBoundingClientRect(), x = r.x + r.width * 0.75, y = r.y + r.height * 0.8; await input({ drag: [x, y, x + r.width * by, y] }); await frame(); return level() }
+  const levels = [level(), await pull(0.2), await pull(-1.2), await pull(0.7)]
+  if (!(levels[1] > levels[0] && levels[2] === 0 && levels[3] >= 6 && levels[3] <= 8)) fail(`the radio's knob did not follow the pull: ${levels}`)
+  out.push({ by: 'pull the knob', levels })
+  await wait(300)
   const midday = { hour: h.state().hour, light: h.light() }
-  if (Math.abs(midday.hour - 12) > 0.75 || midday.light.night > 0.05 || !/^The hour is now 1[12]:/.test(hourNote())) fail(`a click at the middle of the track did not give midday: ${midday.hour}, "${hourNote()}", ${JSON.stringify(midday.light)}`)
+  if (Math.abs(midday.hour - 12) > 1.6 || midday.light.night > 0.05 || !/^The hour is now 1[0123]:/.test(hourNote())) fail(`one turn of the clock's hands did not give midday: ${midday.hour}, "${hourNote()}", ${JSON.stringify(midday.light)}`)
   const v0 = Number(hour.value); hour.focus(); await input({ key: 'ArrowRight' }, { key: 'ArrowRight' }, { key: 'ArrowRight' }, { key: 'ArrowRight' })
   if (Math.abs(h.state().hour - (v0 + 1)) > 0.05) fail(`four ArrowRights did not move the hour on by one: ${v0} -> ${h.state().hour}`)
   await input({ key: 'End' }); await wait(300)
@@ -127,26 +135,27 @@
   if (h.book.stamps.find((s) => s.id === 'day-and-night').earned) fail('jumping between hours earned Around the sun')
   out.push({ by: 'jumps are no day', earned: false })
 
-  const still = eyeNow()
-  select.focus(); await input({ down: 'w' }); await wait(300); await input({ up: 'w' }, { key: 'r' })
-  hour.focus(); await input({ down: 'w' }); await wait(300); await input({ up: 'w' }, { key: 'r' })
-  if (eyeMoved(still) || h.seating.state.phase !== 'seated') fail(`W or R on a control reached the world: ${h.seating.state.phase}`)
+  for (const [el, on] of [[hour, true], [select, false]]) {   // the hour is on the lid (focus leans in to it), the duck's name is not (focus leans back)
+    el.focus(); await __lean(on); const still = eyeNow()
+    await input({ down: 'w' }); await wait(300); await input({ up: 'w' }, { key: 'r' })
+    if (eyeMoved(still) || h.seating.state.phase !== 'seated') fail(`W or R on a control reached the world: ${h.seating.state.phase}`)
+  }
   const canvas = $('canvas')   // seated by the hook, not by a button: focus goes back to the scene
   select.focus(); await input({ key: 'Escape' })
   if (h.seating.state.phase !== 'standing' || panel.open || document.activeElement !== canvas) fail(`Escape on the select did not stand up with focus on the scene: ${h.seating.state.phase}, "${document.activeElement.tagName}"`)
   out.push({ by: 'Escape', phase: h.seating.state.phase, focus: document.activeElement.tagName })
 
-  h.sit(0); await wait(1600)
+  h.sit(0); await wait(2400)
   $('.seat-ui .seat-up').focus(); await input({ key: 'Enter' })
   if (h.seating.state.phase !== 'standing' || panel.open || document.activeElement !== canvas) fail(`Stand up did not leave with focus on the scene: ${h.seating.state.phase}, "${document.activeElement.tagName}"`)
   out.push({ by: 'Stand up', phase: h.seating.state.phase })
-  // the gaze holds the eye at the seat, yet a drag of the player's own still leaves it
-  h.sit(0); await wait(1600); h.select(0); await wait(1500)
+  // while a duck is watched a drag turns the head, and the seat holds
+  h.sit(0); await wait(2400); h.select(0); await wait(1500)
   if (h.seating.state.phase !== 'seated') fail('watching a duck stood the player up')
   const canvasAt = [[0.5, 0.12], [0.25, 0.2], [0.75, 0.2], [0.5, 0.5], [0.2, 0.8]].map(([fx, fy]) => [innerWidth * fx, innerHeight * fy]).find(([x, y]) => document.elementFromPoint(x, y) === $('canvas'))   // the menu moves with the gaze: start on the scene
   if (!canvasAt) fail('no open scene to drag on')
   await input({ drag: [canvasAt[0], canvasAt[1], canvasAt[0] + innerWidth * 0.2, canvasAt[1] + innerHeight * 0.05], button: 'right' }); await frame()
-  if (h.seating.state.phase !== 'standing') fail(`a drag while the gaze followed a duck did not leave the seat: ${h.seating.state.phase}`)
+  if (h.seating.state.phase !== 'seated') fail(`a drag while the gaze followed a duck left the seat: ${h.seating.state.phase}`)
   out.push({ by: 'drag while watching', phase: h.seating.state.phase })
   return JSON.stringify(out)
 })()

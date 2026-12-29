@@ -24,6 +24,15 @@ export function roofOver(x, z) {
   return k > 1 ? null : EAVE + RISE * Math.sqrt(1 - k * k);
 }
 
+/** The arch to go through on the way from `a` to `b` when one is in the glasshouse and the other out of it: the middle of
+ * its opening, or null when no wall is in the way. */
+export function wayIn(a, b) {
+  const inside = (p) => p.y < (roofOver(p.x, p.z) ?? -Infinity);
+  if (inside(a) === inside(b)) return null;
+  const gates = POSTS.map(([x, z], i) => { const [u, w] = POSTS[(i + 1) % POSTS.length]; return V((x + u) / 2, 2.3, (z + w) / 2); });
+  return gates.reduce((m, g) => (a.distanceTo(g) + g.distanceTo(b) < a.distanceTo(m) + m.distanceTo(b) ? g : m));
+}
+
 const tube = TUBE_CURVES.flatMap((c) => Array.from({ length: 40 }, (_, k) => V(...evalCubic(...c, k / 40))));
 /** Whether a bar at p would run through the return tube. */
 const inTube = (p) => tube.some((q) => q.distanceTo(p) < 0.60);

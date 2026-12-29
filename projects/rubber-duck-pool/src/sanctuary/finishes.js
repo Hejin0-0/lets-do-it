@@ -6,7 +6,7 @@ import * as THREE from 'three/webgpu';
 import {
   Fn, If, abs, atan, attribute, cameraPosition, cameraViewMatrix, clamp, cos, cross, dFdx, dFdy, diffuseColor, dot, exp2, float, floor, fract,
   fwidth, inverseSqrt, length, materialEmissive, max, min, mix, mod, normalWorld, normalWorldGeometry, normalize, positionWorld, pow, property, screenUV,
-  select, sign, sin, smoothstep, step, texture, uniform, vec2, vec3, vec4,
+  select, sign, sin, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 import { noise } from './noise.js';
 import { GroundedLighting, SHADOW_SKIN, lampPools, mossGrowth, uStylizedNight, uStylizedWet, whereItReaches } from './stylized-look.js';
@@ -15,11 +15,13 @@ import { SITE, siteMap } from './grounds.js';
 import { inPlan, rainOn } from './weather-fx.js';
 
 const stuff = () => attribute('stuff', 'vec4');
-const bump = property('vec3', 'laidNormal'), metal = property('float', 'laidMetal'), extra = property('vec3', 'laidGlow');
+const bump = property('vec3', 'laidNormal'), metal = property('float', 'laidMetal'), extra = property('vec3', 'laidGlow'), veil = property('float', 'laidVeil');
 export const fade = (from, to, x) => float(1).sub(smoothstep(from, to, x));
 const own = (id, k = 0) => fract(id.mul([0.6180339, 0.7548777, 0.5698403, 0.8191725][k & 3]).add(k * 0.137));
 const hash2 = (p) => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453));
 const pixelSize = () => length(fwidth(positionWorld));
+/** How sharply a loaded model turns here, as wear: 1 on an arris, 0 on a face or a post. Nothing once a bevel is finer than a pixel. */
+const turned = () => { const pixel = pixelSize(); return smoothstep(70, 330, length(fwidth(normalWorldGeometry)).div(max(pixel, 1e-6))).mul(fade(0.0012, 0.0045, pixel)); };
 
 /** N leaning by `slope` along the directions in which `at` (metres on the piece) grows. */
 export const leaning = (N, slope, at) => {
@@ -28,8 +30,11 @@ export const leaning = (N, slope, at) => {
   return normalize(N.add(T.mul(slope.x).add(B.mul(slope.y)).mul(inverseSqrt(max(max(dot(T, T), dot(B, B)), 1e-18)))));
 };
 
+/** The box about the copper slide where it goes through the terrace's edge. */
+export const SLIT = { x0: -2.1, x1: -0.8, z0: 6.0, z1: 8.2 };
+
 /** Turns `look` (a Fn giving colour and roughness, and assigning bump, metal and glow on its way) into a material. */
-function finish(name, look, { glows = false, lamps = true, ...params } = {}) {
+function finish(name, look, { glows = false, lamps = true, slit = false, ...params } = {}) {
   const mat = new THREE.MeshStandardNodeMaterial({ name, ...params });
   const out = look().toVar();
   mat.colorNode = out.xyz;
@@ -40,6 +45,12 @@ function finish(name, look, { glows = false, lamps = true, ...params } = {}) {
   mat.receivedShadowPositionNode = positionWorld.add(normalWorldGeometry.sub(normalWorld).mul(SHADOW_SKIN));
   const near = lamps ? diffuseColor.rgb.mul(vec3(0.318, 0.165, 0.048)).mul(lampPools()) : null;
   if (near || glows) mat.emissiveNode = near && glows ? near.add(extra) : near ?? extra;
+  // the terrace's edge is cut away under the copper slide, whose bed lies a hand lower than the flags there (within SLIT). A finish
+  // that drops pixels is slow over a whole floor: only the triangles about the slide wear it (`lipOf`, estate.js)
+  if (slit) {
+    const along = positionWorld.xz.sub(vec2(-1.22, 6.45)), way = vec2(-0.45, 1.33), off = along.sub(way.mul(dot(along, way).div(1.972).clamp(0, 1))).length();
+    mat.maskNode = abs(positionWorld.y).lessThan(0.09).and(off.lessThan(0.37)).not();
+  }
   mat.userData.weathered = true;
   return mat;
 }
@@ -55,7 +66,8 @@ const SLAB = 0.62; // metres that one of the scan's slabs covers
 const slab = (maps, at, id) => {
   const pick = floor(vec2(own(id, 0), own(id, 1)).mul(6)), turn = step(0.5, own(id, 2)), m = select(turn.greaterThan(0.5), at.yx, at);
   const x = m.div(SLAB * 2).add(0.75), f = fract(x).mul(2).sub(1), uv = pick.add(abs(f).mul(0.93).add(0.035)).div(6);
-  const gx = dFdx(at).div(SLAB * 6), gy = dFdy(at).div(SLAB * 6), r = texture(maps.normal, uv).grad(gx, gy).toVar(), s = r.xy.mul(2).sub(1).mul(sign(f)).mul(vec2(1, -1));
+  // (from one block to the next `at` jumps: no farther than the point itself has moved, or every joint is dotted with the scan's mean)
+  const walked = (g, moved) => g.mul(min(1, length(moved).div(max(length(g), 1e-9)))).div(SLAB * 6), gx = walked(dFdx(at), dFdx(positionWorld)), gy = walked(dFdy(at), dFdy(positionWorld)), r = texture(maps.normal, uv).grad(gx, gy).toVar(), s = r.xy.mul(2).sub(1).mul(sign(f)).mul(vec2(1, -1));
   return { color: texture(maps.color, uv).grad(gx, gy).rgb, slope: select(turn.greaterThan(0.5), s.yx, s), rough: r.z };
 };
 
@@ -99,13 +111,13 @@ const limestone = (maps, { at, id, gap, wear, tone, damp = float(0), deck = fals
 const STONE = over('limestone', [0.535, 0.392, 0.262]), PAVED = over('limestone', [0.480, 0.330, 0.216]);
 
 /** Cut and moulded limestone: copings, balusters, steps, plinths. */
-export const cutStone = (maps) => finish('M_Limestone_Cut', Fn(() => {
+export const cutStone = (maps, params) => finish('M_Limestone_Cut', Fn(() => {
   const s = stuff(), N = normalize(normalWorldGeometry), p = positionWorld, rain = rainOn(p).mul(smoothstep(0.2, 0.8, N.y).mul(0.6).add(0.2)), over = p.y.sub(select(p.y.lessThan(-1), float(-2.1), float(0)));
   const splash = float(0).toVar(), far = onSite().x; If(abs(over).lessThan(0.34), () => { splash.assign(splashed(far).mul(fade(0.16, 0.34, abs(over))).mul(smoothstep(-0.2, 0.7, N.y).mul(0.7).add(0.3))); });
   const l = limestone(maps, { at: s.xy, id: s.z, wear: s.w, tone: STONE, damp: max(rain, splash), N });
   bump.assign(leaning(N, l.slope, s.xy)); metal.assign(0);
   return vec4(l.c, l.rough);
-}));
+}), params);
 
 /** How blocks lie in a wall: along (u) and up (v), metres. Gives the point's place in its block (xy), the metres to the nearest
  * joint, signed toward it (zw), and the block's number through `id`. */
@@ -168,7 +180,7 @@ const wetPatches = () => {
 const MODULE = 2.02, FRAME = 0.23, BRICK = (MODULE - FRAME) / 16; // eight pairs of bricks across a panel
 /** The terraces' paving: limestone flags in rows above, in rings round the lower pool below; under the glass, panels of clay
  * brick laid as basket weave in limestone frames, a green tile where the frames cross. `mirrors` show in the wet. */
-export const paving = (maps, mirrors) => finish('M_Limestone_Paving', Fn(() => {
+export const paving = (maps, mirrors, params) => finish('M_Limestone_Paving', Fn(() => {
   const p = positionWorld, pixel = pixelSize(), near = fade(0.003, 0.014, pixel), N = normalize(normalWorldGeometry);
   const at = vec2(0).toVar(), id = float(0).toVar(), T = vec2(1, 0).toVar(), to = vec2(1, 1).toVar(), clay = float(0).toVar(), glaze = float(0).toVar(); // `to`: signed metres to the joints
   const inside = inPlan(p.xz, -0.42).toVar();
@@ -225,7 +237,7 @@ export const paving = (maps, mirrors) => finish('M_Limestone_Paving', Fn(() => {
   const swept = noise(p.xz.mul(2.6)).mul(0.13).add(noise(p.xz.mul(9)).mul(0.06)), grime = fade(0.0, 0.34, lies.y.add(swept)).mul(0.85).add(fade(0.1, 1.2, lies.y.add(swept.mul(3))).mul(0.25)).toVar();
   c.mulAssign(mix(vec3(1), vec3(0.42, 0.36, 0.28), grime.mul(noise(p.xz.mul(34)).mul(0.25).mul(near).add(0.85)))); rough.assign(mix(rough, 0.9, grime.mul(wet.oneMinus()).mul(0.6)));
   // arrises eased by feet, and flags that settled a little askew
-  const roll = (d) => sign(d).mul(fade(0.003, 0.013, abs(d))).mul(0.5).mul(mid);
+  const roll = (d) => sign(d).mul(fade(0.003, 0.013, abs(d))).mul(0.34).mul(fade(0.004, 0.016, pixel)); // (gone before it is finer than a pixel, or it glints in dashes)
   slope.addAssign(vec2(roll(to.x), roll(to.y)).add(vec2(own(id, 6), own(id, 7)).sub(0.5).mul(0.028)));
   slope.mulAssign(float(1).sub(wet.mul(0.86)));
   bump.assign(normalize(vec3(T.x.mul(slope.x).sub(T.y.mul(slope.y)), 1, T.y.mul(slope.x).add(T.x.mul(slope.y)))));
@@ -239,7 +251,7 @@ export const paving = (maps, mirrors) => finish('M_Limestone_Paving', Fn(() => {
     extra.assign(room.mul(float(0.022).add(pow(float(1).sub(facing), 4.4).mul(0.9))).mul(wet));
   });
   return vec4(c, rough);
-}), { glows: true });
+}), { glows: true, ...params });
 
 // ---------------------------------------------------------------------------------------------- glazed tile
 
@@ -291,29 +303,69 @@ export const paintedIron = (maps, { thin = false } = {}) => finish(thin ? 'M_Iro
 }));
 
 /** Brass handled for years: bright on every edge, brown in the hollows, green where water has run. */
-export const agedBrass = (tint = [0.80, 0.545, 0.215], name = 'M_Brass_Aged') => finish(name, Fn(() => {
+export const agedBrass = (tint = [0.80, 0.545, 0.215], name = 'M_Brass_Aged', { handled = false } = {}) => finish(name, Fn(() => {
   const s = stuff(), p = positionWorld, N = normalize(normalWorldGeometry), pixel = pixelSize(), near = fade(0.003, 0.014, pixel), mid = fade(0.006, 0.022, pixel); // what is finer than a pixel is not drawn: it would glitter like foil
-  const cloud = noise(p.mul(4.3)).mul(0.6).add(noise(p.mul(17)).mul(0.4).mul(mid)), hollow = clamp(s.w.negate(), 0, 1), arris = clamp(s.w, 0, 1);
-  const runs = noise(vec3(p.x.mul(12), p.y.mul(0.9), p.z.mul(12))).mul(mid.mul(0.8).add(0.2)), old = clamp(cloud.mul(0.26).add(0.30).add(hollow.mul(0.6)).sub(arris.mul(0.5)), 0, 1);
+  const cloud = noise(p.mul(4.3)).mul(0.6).add(noise(p.mul(17)).mul(0.4).mul(mid)), hollow = clamp(s.w.negate(), 0, 1), arris = handled ? turned() : clamp(s.w, 0, 1);
+  const runs = noise(vec3(p.x.mul(12), p.y.mul(0.9), p.z.mul(12))).mul(mid.mul(0.8).add(0.2)), old = clamp(cloud.mul(0.26).add(0.30).add(hollow.mul(0.6)).sub(arris.mul(0.5)), 0, 1).toVar();
   const c = mix(vec3(...tint), vec3(...tint).mul(vec3(0.46, 0.37, 0.27)), old).toVar();
   const green = smoothstep(0.55, 1.05, runs.mul(0.7).add(hollow.mul(0.55)).add(noise(p.mul(2.4).add(9)).mul(0.5)).add(noise(p.mul(31)).mul(0.22).mul(mid))).toVar();
   c.assign(mix(c, mix(vec3(0.045, 0.105, 0.080), vec3(0.090, 0.205, 0.160), noise(p.mul(19)).mul(0.5).add(0.5)), green.mul(0.75)));
   const scratch = pow(abs(noise(vec3(p.x.mul(9), p.y.mul(140), p.z.mul(9)))), 0.5).mul(near);
+  if (handled) { // fingers leave dull brown spots, and thumbs rub them off again
+    const spot = smoothstep(0.24, 0.50, noise(p.mul(61)).mul(0.6).add(noise(p.mul(23).add(5)).mul(0.6))).mul(fade(0.0015, 0.006, pixel)).mul(float(1).sub(arris));
+    c.mulAssign(mix(vec3(1), vec3(0.52, 0.42, 0.33), spot.mul(0.6))); old.assign(clamp(old.add(spot.mul(0.5)), 0, 1));
+  }
   bump.assign(leaning(N, vec2(noise(p.mul(13)), noise(p.mul(13).add(9))).mul(0.05).mul(near), s.xy)); metal.assign(float(1).sub(green.mul(0.8)));
   return vec4(c, clamp(mix(float(0.20), float(0.46), old).add(scratch.mul(0.08)).add(green.mul(0.35)), 0.12, 0.9));
+}));
+
+/** Wrought and cast iron, blacked with oil: hammer marks, rust in freckles, bare metal where it is gripped. */
+export const blackIron = () => finish('M_Iron_Black', Fn(() => {
+  const s = stuff(), p = positionWorld, N = normalize(normalWorldGeometry), pixel = pixelSize(), near = fade(0.002, 0.009, pixel), cloud = noise(p.mul(5)).mul(0.6).add(noise(p.mul(19)).mul(0.4));
+  const rust = smoothstep(0.20, 0.52, noise(p.mul(37)).mul(0.55).add(noise(p.mul(6.1).add(3)).mul(0.60)).add(noise(p.mul(120)).mul(0.20).mul(near))).toVar(), bare = turned().mul(smoothstep(-0.25, 0.35, noise(p.mul(41)))).toVar();
+  const c = mix(vec3(0.020, 0.019, 0.019), vec3(0.042, 0.038, 0.035), cloud.mul(0.5).add(0.5)).toVar();
+  c.assign(mix(c, mix(vec3(0.050, 0.017, 0.006), vec3(0.165, 0.058, 0.017), noise(p.mul(83)).mul(0.5).add(0.5)), rust.mul(0.72))); c.assign(mix(c, vec3(0.33, 0.31, 0.285), bare.mul(0.7)));
+  bump.assign(leaning(N, vec2(noise(p.mul(24)), noise(p.mul(24).add(9))).mul(0.20).add(vec2(noise(p.mul(110)), noise(p.mul(110).add(9))).mul(0.12).mul(near)), s.xy)); metal.assign(mix(float(0.70), float(0.10), rust).max(bare.mul(0.9)));
+  return vec4(c, clamp(float(0.50).add(cloud.mul(0.10)).add(rust.mul(0.32)).sub(bare.mul(0.20)), 0.2, 0.95));
+}));
+
+/** Glazed clay in `tone`: the glaze breaks thin and brown on every lip, crazes, and is specked with iron. `steel`: enamel on
+ * sheet steel, chipped black and rusty there instead. `outdoors`: dust and moss lie on it. */
+export const glazedWare = (name, tone, { steel = false, outdoors = false, specks = 0.6 } = {}) => finish(name, Fn(() => {
+  const s = stuff(), p = positionWorld, N = normalize(normalWorldGeometry), pixel = pixelSize(), near = fade(0.0008, 0.004, pixel), cloud = noise(p.mul(13)).mul(0.6).add(noise(p.mul(47)).mul(0.4));
+  const lip = turned().mul(smoothstep(steel ? 0.0 : -0.6, steel ? 0.2 : 0.3, noise(p.mul(steel ? 90 : 33)))).toVar(), speck = smoothstep(0.52, 0.60, noise(p.mul(210)).add(noise(p.mul(31)).mul(0.2))).mul(near), craze = fade(0.0, 0.03, abs(noise(p.mul(95).add(own(s.z, 1).mul(9))))).mul(smoothstep(-0.1, 0.4, noise(p.mul(17)))).mul(near);
+  const c = vec3(...tone).mul(cloud.mul(0.16).add(own(s.z, 0).mul(0.16)).add(0.94)).toVar();
+  c.mulAssign(float(1).sub(craze.mul(0.28))); c.assign(mix(c, vec3(0.110, 0.060, 0.028), speck.mul(steel ? 0 : specks)));
+  c.assign(mix(c, steel ? mix(vec3(0.016), vec3(0.110, 0.038, 0.013), smoothstep(0, 0.4, noise(p.mul(150)))) : vec3(...tone).mul(vec3(0.62, 0.42, 0.26)).add(vec3(0.050, 0.022, 0.008)), lip.mul(steel ? 0.95 : 0.7)));
+  const dust = float(0).toVar();
+  if (outdoors) { const moss = mossGrowth().toVar(); dust.assign(smoothstep(-0.2, 0.6, noise(p.mul(7)).add(noise(p.mul(23)).mul(0.5))).mul(clamp(N.y, 0, 1))); c.assign(mix(c, vec3(0.105, 0.085, 0.055), dust.mul(0.45))); c.assign(mix(c, moss.xyz, moss.w.mul(0.35))); }
+  bump.assign(leaning(N, vec2(noise(p.mul(29)), noise(p.mul(29).add(9))).mul(0.045), s.xy)); metal.assign(0);
+  return vec4(c, clamp(float(0.17).add(cloud.mul(0.05)).add(lip.mul(steel ? 0.6 : 0.25)).add(dust.mul(0.4)), 0.12, 0.9));
 }));
 
 // ---------------------------------------------------------------------------------------------- wood, rock, paper
 
 /** Planed timber, its grain along the piece. `tone`: its colour; `gloss`: how much oil is left on it. */
-export const timber = (maps, tone = [0.235, 0.098, 0.040], { gloss = 0.4, name = 'M_Cedar' } = {}) => finish(name, Fn(() => {
+export const timber = (maps, tone = [0.235, 0.098, 0.040], { gloss = 0.4, name = 'M_Cedar', handled = false } = {}) => finish(name, Fn(() => {
   const s = stuff(), p = positionWorld, N = normalize(normalWorldGeometry), near = fade(0.003, 0.014, pixelSize());
-  const at = vec2(s.x.mul(0.55).add(own(s.z, 0).mul(5)), s.y.mul(1.9).add(own(s.z, 1).mul(7))), k = texture(maps.color, at).rgb, r = texture(maps.normal, at).xy.mul(2).sub(1);
+  const fine = handled ? 1.9 : 1, at = vec2(s.x.mul(0.55 * fine).add(own(s.z, 0).mul(5)), s.y.mul(1.9 * fine).add(own(s.z, 1).mul(7))), k = texture(maps.color, at).rgb, r = texture(maps.normal, at).xy.mul(2).sub(1);
   const c = k.mul(over('wood-grain', tone)).toVar();
-  c.assign(mix(vec3(...tone), c, 0.62)); c.mulAssign(own(s.z, 2).mul(0.46).add(0.76)); c.mulAssign(mix(vec3(1.08, 0.98, 0.90), vec3(0.94, 1.0, 1.05), own(s.z, 3)));
+  c.assign(mix(vec3(...tone), c, handled ? 1.0 : 0.62)); c.mulAssign(own(s.z, 2).mul(0.46).add(0.76)); c.mulAssign(mix(vec3(1.08, 0.98, 0.90), vec3(0.94, 1.0, 1.05), own(s.z, 3)));
   const grime = smoothstep(-0.2, 0.7, noise(p.mul(1.9)).add(noise(p.mul(8)).mul(0.4)));
   c.mulAssign(mix(vec3(1.05), vec3(0.62, 0.58, 0.54), grime.mul(0.6)));
   c.mulAssign(float(1).add(clamp(s.w, 0, 1).mul(0.28)).sub(clamp(s.w.negate(), 0, 1).mul(0.5)));
+  const rubbed = float(0).toVar();
+  if (handled) { // the oil is worn off its arrises, and knocks and grit have marked it
+    const chew = noise(p.mul(47)).mul(0.5).add(noise(p.mul(11)).mul(0.5)), nick = smoothstep(0.40, 0.56, noise(vec3(s.x.mul(26), s.y.mul(190), s.z)).add(noise(p.mul(3.3)).mul(0.35))).mul(near);
+    // a year's growth pales, darkens and stops short: lines millimetres apart that wander as the trunk did, with pores along them
+    const drift = noise(vec3(s.x.mul(1.1), s.y.mul(4.5), s.z.mul(5))).mul(9).add(noise(vec3(s.x.mul(4.3), s.y.mul(13), s.z.mul(5).add(3))).mul(1.6)), age = fract(s.y.mul(105).add(drift)), line = pow(age, 3).mul(fade(0.94, 1.0, age));
+    const seen = fade(0.0007, 0.0034, pixelSize()), pore = smoothstep(0.16, 0.44, noise(vec3(s.x.mul(9), s.y.mul(330), s.z.mul(3)))).mul(fade(0.0005, 0.0024, pixelSize())), broad = noise(vec3(s.x.mul(1.3), s.y.mul(12), s.z.mul(5).add(7)));
+    c.mulAssign(broad.mul(0.36).add(1.12).mul(float(1).sub(mix(float(0.13), line.mul(0.58), seen))).mul(float(1).sub(pore.mul(0.34))));
+    rubbed.assign(turned().mul(smoothstep(-0.35, 0.30, chew)));
+    c.assign(mix(c, vec3(...tone).mul(vec3(1.7, 1.9, 2.2)).add(vec3(0.045, 0.034, 0.024)), rubbed.mul(0.62))); c.mulAssign(float(1).sub(nick.mul(0.34)));
+    // splashed and scuffed where it stands on the floor
+    const foot = p.y.sub(select(p.y.lessThan(-1), float(-2.1), float(0))); c.assign(mix(c, vec3(0.150, 0.118, 0.080), fade(0.0, 0.22, foot.add(chew.mul(0.10))).mul(step(-0.02, foot)).mul(0.42)));
+  }
   // boards out over the sea go silver where sun and salt reach them, each at its own pace, and are trodden darker down the middle
   const sea = smoothstep(18.6, 19.1, p.z), up = clamp(N.y, 0, 1), bleached = sea.mul(clamp(noise(p.mul(vec3(1.3, 1, 5))).mul(0.5).add(own(s.z, 4).mul(0.5)).add(up.mul(0.42)).add(0.02), 0, 0.88)).toVar();
   const lines = noise(vec3(s.x.mul(2.2), s.y.mul(120), own(s.z, 5).mul(30))).mul(near);
@@ -323,7 +375,7 @@ export const timber = (maps, tone = [0.235, 0.098, 0.040], { gloss = 0.4, name =
   const tide = fade(-3.72, -3.42, p.y.add(noise(p.mul(vec3(9, 2, 9))).mul(0.16))).toVar(), slime = fade(-3.98, -3.72, p.y.add(noise(p.mul(14)).mul(0.14)));
   c.mulAssign(mix(vec3(1), vec3(0.30, 0.29, 0.29), tide)); c.assign(mix(c, vec3(0.030, 0.042, 0.012), slime.mul(0.8)));
   bump.assign(leaning(N, r.mul(0.45).mul(near), s.xy)); metal.assign(0);
-  return vec4(c, clamp(float(0.78).sub(gloss * 0.42).add(grime.mul(0.16)).sub(tide.mul(0.38)), 0.14, 0.95));
+  return vec4(c, clamp(float(0.78).sub(gloss * 0.42).add(grime.mul(0.16)).add(rubbed.mul(0.22)).sub(tide.mul(0.38)), 0.14, 0.95));
 }));
 
 /** Boulders: the scan laid on from three sides, moss on top, black and slick at the tide. */
@@ -578,3 +630,36 @@ export const kettleIron = ([x, y, z]) => finish('M_Kettle_Iron', Fn(() => {
   extra.assign(vec3(1.0, 0.15, 0.02).mul(soot.mul(soot)).mul(0.22).mul(uHeat).mul(step(N.y, 0)));
   return vec4(mix(iron, vec3(0.86, 0.56, 0.20), gold), clamp(mix(float(0.50), float(0.30), gold).add(soot.mul(0.35)).add(beaten.mul(0.08)), 0.2, 0.95));
 }), { glows: true });
+
+// ---------------------------------------------------------------------------------------------- decals
+
+/** What has run, dripped, stood or burnt on a thing, on a sheet a hair above it (marks.js). `mark`: which kind, its own number, how
+ * strong it is, how wide for its height; `tint`: its colour. */
+export function markings() {
+  const mat = finish('M_Marks', Fn(() => {
+    const m = attribute('mark', 'vec4'), t = uv(), q = t.sub(0.5).mul(vec2(m.w, 1)).toVar(), n = (at, k = 0) => noise(vec3(at, m.y.mul(7.3).add(k)));
+    const d = length(q.div(min(m.w, 1))).mul(2).add(n(q.mul(5)).mul(0.10)).toVar(), down = t.y.oneMinus(), is = (k) => abs(m.x.sub(k)).lessThan(0.5), rough = float(0.8).toVar(), a = float(0).toVar(), c = attribute('tint', 'vec3').toVar();
+    If(is(0), () => { // run down from brass: threads, some longer than others, paler where they have dried
+      const x = q.x.mul(26), long = n(vec2(x.mul(0.55), 0)).mul(0.5).add(0.62), thread = smoothstep(-0.12, 0.42, n(vec2(x.add(n(vec2(x.mul(0.3), down.mul(3))).mul(0.5)), down.mul(0.9)), 3));
+      a.assign(thread.mul(0.75).add(0.25).mul(fade(long.mul(0.35), long, down)).mul(fade(0.30, 0.50, abs(t.x.sub(0.5)))).mul(n(q.mul(38), 5).mul(0.35).add(0.85)));
+      c.mulAssign(n(vec2(x, down.mul(4)), 9).mul(0.5).add(1));
+    }).ElseIf(is(1), () => { // a cup stood here: a dark line at the rim of what dried, broken where the foot sat true, and a breath of colour inside
+      const way = atan(q.y, q.x), here = smoothstep(-0.38, 0.12, n(vec2(cos(way), sin(way)).mul(1.1), 2));
+      a.assign(fade(0.02, 0.075, abs(d.sub(0.86))).mul(here).mul(0.85).add(fade(0.80, 0.90, d).mul(0.10)));
+      rough.assign(0.7);
+    }).ElseIf(is(2), () => { // a drop fell: it burst at the rim and threw a few small ones
+      const body = fade(0.40, 0.46, d.add(n(q.mul(9)).mul(0.16)).add(n(vec2(cos(atan(q.y, q.x)), sin(atan(q.y, q.x))).mul(4)).mul(0.12))).toVar();
+      for (let k = 0; k < 6; k++) { const w = own(m.y, k & 3).mul(6.283).add(k * 1.047), r = fract(m.y.mul(3.7 + k)).mul(0.16).add(0.30), at = q.sub(vec2(cos(w), sin(w)).mul(r)); const size = fract(m.y.mul(5.1 + k * 2.3)).mul(0.028).add(0.012); body.assign(max(body, fade(size.mul(0.8), size, length(at)))); }
+      a.assign(body.mul(n(q.mul(16), 4).mul(0.25).add(0.85))); rough.assign(0.35);
+    }).ElseIf(is(3), () => { // an ember lay here: charred in the middle, scorched brown round it
+      const e = d.add(n(q.mul(11), 6).mul(0.22)), char = fade(0.20, 0.46, e);
+      a.assign(max(char.mul(0.95), fade(0.35, 1.0, e).mul(0.62))); c.assign(mix(vec3(0.060, 0.022, 0.007), c.mul(n(q.mul(60)).mul(0.4).add(1)), char)); rough.assign(0.95);
+    }).Else(() => { // soaked in: darkest at its middle, with no edge to speak of
+      a.assign(fade(0.25, 1.0, d.add(n(q.mul(7), 8).mul(0.34))).mul(0.85)); rough.assign(0.5);
+    });
+    bump.assign(normalize(normalWorldGeometry)); metal.assign(0); veil.assign(clamp(a, 0, 1).mul(m.z));
+    return vec4(c, rough);
+  }), { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  mat.opacityNode = veil;
+  return mat;
+}

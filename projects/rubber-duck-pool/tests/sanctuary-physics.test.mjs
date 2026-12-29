@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSanctuaryPhysics, DUCK_TRAITS } from '../src/sanctuary/physics.js';
-import { DESIGNS } from '../src/pool/ducks.js';
+import { DESIGNS } from '../src/sanctuary/designs.js';
 
 const DT = 1 / 60;
 const UPPER = { x0: -5.8, x1: 9.8, y0: -2.9, y1: 6.2 };

@@ -117,10 +117,12 @@ test('all sanctuary TSL materials compile as NodeMaterials with expected uniform
   assert.ok(water.uniforms.uMineralStrength);
   assert.equal(water.material.transparent, true);
 
-  const fire = hearthFlame().mesh.material;
+  const flame = hearthFlame().mesh, fire = flame.material;
   assert.equal(fire.isNodeMaterial, true);
   assert.equal(fire.premultipliedAlpha, true); // light added over soot that hides
-  assert.equal(fire.side, THREE.BackSide);
+  assert.equal(fire.depthTest, true); // the coals, the kettle and the skewers stand in it
+  const far = [...flame.geometry.index.array].map((i) => flame.geometry.attributes.position.getZ(i));
+  assert.ok(far.every((z, i) => i === 0 || z >= far[i - 1]), 'its slices are drawn from the far side to the near one');
 
   const sky = createSkyDomeNodeMaterial();
   const ocean = createCoastalOceanNodeMaterial();
@@ -206,7 +208,7 @@ test('pool water WGSL shares the pool waves as one helper instead of an inlined 
   const { material } = createSanctuaryWaterNodeMaterial({ waveSim });
   const { fragment } = buildMaterialWGSL(material);
   assert.ok(/fn\s+poolSlope\s*\(/.test(fragment), 'water WGSL should emit the shared poolSlope helper function');
-  assert.ok(fragment.length < 24000, `water WGSL fragment shader should stay compact (<24 KB), got ${fragment.length} bytes`);
+  assert.ok(fragment.length < 26000, `water WGSL fragment shader should stay compact (<26 KB, the ducks' wakes among it), got ${fragment.length} bytes`);
 });
 
 test('WebGPU compute pool wave simulator maps world coords deterministically and builds compute kernels', () => {

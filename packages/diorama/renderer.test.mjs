@@ -39,7 +39,7 @@ function makeStubGPU() {
         passes.push(desc);
         return {
           setBindGroup: noop, setPipeline: noop, setVertexBuffer: noop,
-          setIndexBuffer: noop, setBlendConstant: noop, draw: noop, drawIndexed: noop, end: noop,
+          setIndexBuffer: noop, setViewport: noop, setScissorRect: noop, setBlendConstant: noop, draw: noop, drawIndexed: noop, end: noop,
         };
       },
       finish: () => ({}),

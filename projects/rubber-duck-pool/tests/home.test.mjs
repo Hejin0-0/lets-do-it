@@ -101,6 +101,7 @@ const withMainHost = async (check) => {
       const base = url.split('?')[0];
       if (base.endsWith('/src/style.css')) return { format: 'module', shortCircuit: true, source: '' };
       if (base === 'stub:loop') return { format: 'module', shortCircuit: true, source: 'export class Loop { constructor(tick) { this.tick = tick; this.running = false; this.starts = 0; this.stops = 0; globalThis.__mainHostStub.loops.push(this); } start() { this.running = true; this.starts++; } stop() { this.running = false; this.stops++; } }' };
+      if (base.endsWith('/src/pool/sketch.js')) return { format: 'module', shortCircuit: true, source: 'export const createSketch = () => ({ progress() {}, stop() {} });' };
       if (base.endsWith('/src/pool/index.js')) return { format: 'module', shortCircuit: true, source: 'export const meta = { name: "Pool" }, extra = "<div class=pool></div>", mount = (c) => globalThis.__mainHostStub.mount(c);' };
       return next(url, ctx);
     }`;

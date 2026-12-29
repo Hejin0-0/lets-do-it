@@ -78,7 +78,7 @@ export function createSeaWaves() {
       // the last wrinkles the wind draws, a few centimetres long: they break the sun's image into sparks
       const e = texture(target.texture, xz.div(TILE * 0.071).add(0.23));
       const left = (q, share) => q.w.sub(q.xy.dot(q.xy)).mul(share); // what the mips have averaged away
-      return vec4(a.xy.mul(0.70).add(back.mul(0.62)).add(small.mul(0.36)).add(e.xy.mul(0.32)), a.z.mul(0.6).add(b.z.mul(0.5)), left(a, 0.49).add(left(b, 0.38)).add(left(d, 0.13)).add(left(e, 0.102)).max(0));
+      return vec4(a.xy.mul(0.70).add(back.mul(0.62)).add(small.mul(0.36)).add(e.xy.mul(0.52)), a.z.mul(0.6).add(b.z.mul(0.5)), left(a, 0.49).add(left(b, 0.38)).add(left(d, 0.13)).add(left(e, 0.27)).max(0));
     }),
     update(renderer, t) {
       time.value = t;

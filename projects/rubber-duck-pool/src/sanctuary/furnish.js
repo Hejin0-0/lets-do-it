@@ -36,6 +36,8 @@ function bar(a, b, h, w, { up = V(0, 1, 0), ease = 0.003, tint } = {}) {
 }
 /** Turned on a lathe: [radius, height] from the bottom up. */
 const turned = (profile, { seg = 40, tint, id = ++pieces } = {}) => part(new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), seg), { id, tint, grain: (x, y, z) => [y, x, z] });
+/** A profile's corners drawn into one curve, as clay leaves the wheel. */
+const thrown = (profile) => new THREE.SplineCurve(profile.map(([r, y]) => new THREE.Vector2(r, y))).getPoints(profile.length * 6).map((p) => [Math.max(0, p.x), p.y]);
 const rod = (points, r, { flat = 1, axis = V(0, 0, 1), tint, id = ++pieces, nu = 40, nv = 10 } = {}) => part(tube(points, [].concat(r).map((q) => [q, flat]), axis, { ink: 0xffffff }, { nu, nv, crease: 0 }), { id, tint });
 /** Cloth: at(u, v) is where it lies; `long` and `wide` its size in metres. */
 function sheet(at, long, wide, nu, nv, { id = 0, tint } = {}) {
@@ -176,19 +178,35 @@ function laidTowel(tint, drop = 0.27) {
 // sake flask and cup, turned
 const FLASK = [[0, 0], [0.034, 0], [0.041, 0.010], [0.044, 0.045], [0.038, 0.082], [0.018, 0.112], [0.0145, 0.128], [0.021, 0.146], [0.0185, 0.1465], [0.012, 0.128], [0, 0.120]], CUP = [[0, 0.006], [0.017, 0.006], [0.017, 0], [0.021, 0], [0.021, 0.006], [0.029, 0.020], [0.032, 0.040], [0.030, 0.041], [0.026, 0.021], [0, 0.012]];
 
-/** A round cypress tray afloat, 0.9 m across, with what the bathers sent for: { wood, plain }. */
+const YUZUS = [[-0.20, -0.12, 0.060], [-0.08, -0.17, 0.056], [-0.27, 0.01, 0.058], [-0.13, 0.02, 0.063], [-0.21, 0.14, 0.055], [-0.155, -0.055, 0.056, 0.062]]; // x, z, radius, height it lies at
+/** A round cypress tray afloat, 0.9 m across, with what the bathers sent for: { wood, plain }. Coopered, as a bath pail is: a
+ * ring of upright staves, each its own piece of wood, about a floor of four boards. */
 function bathTray() {
   const pale = [2.3, 2.75, 3.1], wood = [], plain = [];
-  wood.push(put(part(new THREE.CylinderGeometry(0.43, 0.43, 0.018, 96), { id: ++pieces, tint: pale }), [0, -0.016, 0]));
-  wood.push(turned([[0.418, -0.034], [0.452, -0.034], [0.458, -0.028], [0.458, 0.040], [0.452, 0.047], [0.432, 0.047], [0.426, 0.040], [0.420, -0.024], [0.418, -0.034]], { seg: 96, tint: pale }));
+  wood.push(put(part(new THREE.CylinderGeometry(0.43, 0.43, 0.018, 96), { id: ++pieces, tint: pale }), [0, -0.0185, 0]));
+  const rim = [[0.418, -0.034], [0.452, -0.034], [0.458, -0.028], [0.458, 0.040], [0.452, 0.047], [0.432, 0.047], [0.426, 0.040], [0.420, -0.024], [0.418, -0.034]].map(([r, y]) => new THREE.Vector2(r, y)), STAVES = 26, turn = (2 * PI) / STAVES;
+  for (let k = 0; k < STAVES; k++) {
+    const a = (k + 0.5) * turn, [sin, cos] = [Math.sin(a), Math.cos(a)], shade = 0.93 + 0.14 * ((k * 0.618) % 1);
+    wood.push(part(new THREE.LatheGeometry(rim, 4, k * turn + 0.0011, turn - 0.0022), { id: ++pieces, tint: pale.map((c) => c * shade), grain: (x, y, z) => [y + k * 0.31, x * cos - z * sin, x * sin + z * cos - 0.31] }));
+  }
+  wood.push(turned([[0.422, -0.032], [0.4555, -0.032], [0.4555, 0.041], [0.450, 0.0445], [0.434, 0.0445], [0.4285, 0.039], [0.422, -0.032]], { seg: 96, tint: [0.30, 0.26, 0.22] })); // what shows in the joints
+  // the floor's boards, darker where something stands on them
+  const stands = [[0.20, -0.06, 0.040], [0.29, 0.07, 0.022], [0.12, 0.10, 0.022], ...YUZUS.map(([x, z, r, y]) => [x, z, y ? 0 : r * 0.55])], WIDE = 0.852 / 4;
+  for (let k = 0; k < 4; k++) {
+    const g = new THREE.PlaneGeometry(1, 1, 48, 14).rotateX(-PI / 2), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { const z = -0.426 + (k + 0.5 + p.getZ(i) * 0.994) * WIDE; p.setXYZ(i, 2 * p.getX(i) * Math.sqrt(Math.max(0, 0.426 ** 2 - z * z)), -0.007, z); }
+    const board = part(g, { id: ++pieces, tint: pale.map((c) => c * (0.95 + 0.1 * ((k * 0.618) % 1))) }), at = board.attributes.position, tint = board.attributes.tint;
+    for (let i = 0; i < at.count; i++) { let lit = 1; for (const [x, z, r] of stands) { const near = r ? Math.min(1, Math.max(0, (Math.hypot(at.getX(i) - x, at.getZ(i) - z) - r * 0.7) / (r * 0.6 + 0.022))) : 1; lit *= 1 - 0.62 * (1 - near) ** 2; } tint.setXYZ(i, tint.getX(i) * lit, tint.getY(i) * lit, tint.getZ(i) * lit); }
+    wood.push(board);
+  }
   const glaze = 0xe9e6da, set = (g, x, z, y = -0.007) => plain.push(put(g, [x, y, z]));
-  set(turned(FLASK, { seg: 48, id: 0.16, tint: glaze }), 0.20, -0.06);
+  set(turned(thrown(FLASK), { seg: 48, id: 0.16, tint: glaze }), 0.20, -0.06);
   for (const [x, z] of [[0.29, 0.07], [0.12, 0.10]]) {
-    set(turned(CUP, { seg: 40, id: 0.18, tint: 0x3d6f86 }), x, z);
+    set(turned(thrown(CUP), { seg: 40, id: 0.18, tint: 0x3d6f86 }), x, z);
     set(turned([[0, 0.030], [0.028, 0.030]], { seg: 40, id: 0.09, tint: 0xcfc79a }), x, z);
   }
   // yuzu: squat, dimpled at the stalk
-  [[-0.20, -0.12, 0.060], [-0.08, -0.17, 0.056], [-0.27, 0.01, 0.058], [-0.13, 0.02, 0.063], [-0.21, 0.14, 0.055], [-0.155, -0.055, 0.056, 0.062]].forEach(([x, z, r, y = 0], i) => {
+  YUZUS.forEach(([x, z, r, y = 0], i) => {
     const skin = Array.from({ length: 21 }, (_, k) => { const a = (k / 20) * PI; return [Math.sin(a) * r, r * 0.86 * (1 - Math.cos(a)) - 0.012 * Math.exp(-(((PI - a) / 0.28) ** 2))]; });
     plain.push(put(turned(skin, { seg: 40, id: YUZU, tint: [0xf0b21a, 0xf3bd2a, 0xe9a614][i % 3] }), [x, y - 0.007, z], { x: 0.5 * Math.sin(i * 2.3), z: 0.45 * Math.cos(i * 1.9) }));
     plain.push(put(turned([[0, 0], [0.005, 0], [0.004, 0.005], [0, 0.006]], { seg: 8, id: 0.8, tint: 0x4d5a22 }), [x + 0.02 * Math.cos(i * 1.9), y + r * 1.62, z + 0.02 * Math.sin(i * 2.3)]));
@@ -337,7 +355,7 @@ export function furniture() {
   const low = -2.1, seat = low + 0.40 + 0.108;
   place({ cloth: laidTowel(0xd9cfb8) }, [HEARTH.x + 0.42, low + 0.475, HEARTH.z + 2.468], 0.022); place({ cloth: rolledTowel(0x2f6f96) }, [HEARTH.x - 2.20, seat - 0.004, HEARTH.z + 0.42], 1.75);
   place({ plain: slipper(0x2c5a4a, 0xb9a98a, 1) }, [HEARTH.x - 0.42, low, HEARTH.z + 2.68], 1.45); place({ plain: slipper(0x2c5a4a, 0xb9a98a, -1) }, [HEARTH.x - 0.27, low, HEARTH.z + 2.80], 1.95);
-  place({ plain: [turned(FLASK, { seg: 48, id: 0.16, tint: 0x9fb3a0 })] }, [HEARTH.x + 1.38, low + 0.27, HEARTH.z + 0.62]); for (const [x, z] of [[1.36, 0.80], [1.43, 0.47]]) place({ plain: [turned(CUP, { seg: 40, id: 0.18, tint: 0x9fb3a0 }), turned([[0, 0.030], [0.028, 0.030]], { seg: 40, id: 0.09, tint: 0xcfc79a })] }, [HEARTH.x + x, low + 0.27, HEARTH.z + z]);
+  place({ plain: [turned(thrown(FLASK), { seg: 48, id: 0.16, tint: 0x9fb3a0 })] }, [HEARTH.x + 1.38, low + 0.27, HEARTH.z + 0.62]); for (const [x, z] of [[1.36, 0.80], [1.43, 0.47]]) place({ plain: [turned(thrown(CUP), { seg: 40, id: 0.18, tint: 0x9fb3a0 }), turned([[0, 0.030], [0.028, 0.030]], { seg: 40, id: 0.09, tint: 0xcfc79a })] }, [HEARTH.x + x, low + 0.27, HEARTH.z + z]);
   for (const [x, z, yaw, tint, sole] of [[-14.78, 4.86, 1.62, 0x24425f, 0x8b8f92], [-14.10, 4.80, 1.50, 0xb9502f, 0xc9b89a]]) for (const e of [-1, 1]) place({ plain: slipper(tint, sole, e) }, [x + e * 0.062, 0, z + e * 0.018 * (x + 14.4)], yaw + e * 0.06);
   // rolled towels left on the bench
   place({ cloth: rolledTowel(0x2f6f96) }, [10.62, 0.472, -9.93], PI / 2 + 0.05); place({ cloth: rolledTowel(0xd9cfb8) }, [10.755, 0.472, -9.92], PI / 2 - 0.04);

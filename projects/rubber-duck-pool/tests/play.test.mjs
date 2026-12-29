@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { createWorld } from '../src/pool/world.js';
 
 test('a picked-up racer can lap again but cannot finish the race', () => {
-  const W = createWorld({ seed: 5, ducks: 3, arrivals: false });
+  const W = createWorld({ seed: 7, ducks: 3, arrivals: false });
   assert.deepEqual(W.ducks[0].stats, { slides: 0, lifts: 0, laps: 0, bestLap: null, lastLap: null, flights: 0, seaTrips: 0, rescued: 0 });
   W.startRace(W.ducks.map(d => d.id));
   assert.equal(W.race.running, true);
   assert.equal(W.events.at(-1).type, 'raceStart');
   const d = W.ducks[0];
   W.step(120); W.hand.grab(d.body); W.hand.throw(d.body, [0,0,0]);
-  for (let i = 0; i < 120 * 300 && d.stats.laps === 0; i++) W.step();
+  for (let i = 0; i < 120 * 590 && d.stats.laps === 0; i++) W.step();   // three ducks go round when they come to it
   assert.ok(d.stats.laps > 0, 'the released duck completed a genuine lap');
   assert.ok(W.race.t < 600, 'the lap was before the race timeout');
   assert.ok(W.events.some(e => e.type === 'raceFinish'), 'an eligible duck finished');

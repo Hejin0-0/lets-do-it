@@ -15,7 +15,8 @@ import { coarsen, onlyNear } from './lod.js';
 import { furnishInterior, poolLantern } from './interior.js';
 import { fountainWater, glass, risingWater, roofGlass, springWater, tubeWater } from './waterworks.js';
 import { PIER_BOX, raisePier } from './pier.js';
-import { agedBrass, ashBed, brocade, charcoal, cushionCloth, cutStone, doorCurtain, enamelled, glazedRoof, glazedTile, kettleIron, limePlaster, paintedIron, paving, poolLens, rope, rushMat, screenPaper, seaRock, soil, terracotta, timber, wallStone } from './finishes.js';
+import { marks } from './marks.js';
+import { agedBrass, ashBed, brocade, charcoal, cushionCloth, cutStone, doorCurtain, enamelled, glazedRoof, glazedTile, kettleIron, limePlaster, paintedIron, paving, poolLens, rope, rushMat, SLIT, screenPaper, seaRock, soil, terracotta, timber, wallStone } from './finishes.js';
 import { noise } from './noise.js';
 
 /** The first draft's nodes that the new estate stands in for. */
@@ -48,6 +49,7 @@ export function clearDraft(root) {
 function clearRoom(root) {
   cutOut(root, 'L03_Interior_Study_Furniture', (p, material) => {
     if (p.x > -13.2) return false;
+    if (Math.hypot(p.x + 16.68, p.y - 1.19, p.z + 7.63) < 0.16) return true; // the clock without hands
     if (p.x > -16.13 || (p.z > -5.2 && p.z < -1.24)) return true; // the table and its seats, the dais
     if (/Hinoki_Warm|Keyaki_Dark|Fusuma|Crimson|Copper_Liner|Brocade_Gold|Moss_Velvet|Pine_Needles|Braided_Cord/.test(material) || p.x < -16.95) return true;
     return p.z < -5.2 ? p.y < 1.075 || /Ema_Cedar/.test(material) || /Urushi/.test(material) || (/Brass/.test(material) && p.z > -6.3) : p.y < 1.165 || (/Brass/.test(material) && p.x > -16.65);
@@ -88,6 +90,39 @@ function trim(mesh, gone) {
   mesh.geometry.setIndex(keep);
 }
 
+/** Moves out of a heap, into one of their own, the triangles within the box SLIT: the lip that the copper slide cuts through.
+ * `saw`: long triangles are first cut along the box's four lines, all of them, so that no two neighbours part. */
+export function lipOf(h, saw = false) {
+  const { x0, x1, z0, z1 } = SLIT, lip = { ...h, i: [] }, rest = [], at = (v, k) => h.p[v * 3 + k];
+  const between = (a, b, k, line) => {
+    if (at(a, 0) - at(b, 0) || at(a, 2) - at(b, 2)) { if (at(a, 0) > at(b, 0) || (at(a, 0) === at(b, 0) && at(a, 2) > at(b, 2))) [a, b] = [b, a]; } // the same point from either side of an edge
+    const t = (line - at(a, k)) / (at(b, k) - at(a, k));
+    for (const [list, n] of [[h.p, 3], [h.n, 3], [h.s, 4]]) for (let q = 0; q < n; q++) list.push(list[a * n + q] + (list[b * n + q] - list[a * n + q]) * t);
+    return h.p.length / 3 - 1;
+  };
+  if (saw) for (const [k, line] of [[0, x0], [0, x1], [2, z0], [2, z1]]) {
+    const cut = [];
+    for (let i = 0; i < h.i.length; i += 3) {
+      const tri = h.i.slice(i, i + 3), d = tri.map((v) => at(v, k) - line);
+      if (d.every((v) => v >= 0) || d.every((v) => v <= 0)) { cut.push(...tri); continue; }
+      const sides = [[], []];
+      tri.forEach((v, q) => {
+        const w = (q + 1) % 3;
+        if (d[q] >= 0) sides[0].push(v); if (d[q] <= 0) sides[1].push(v);
+        if (d[q] * d[w] < 0) { const m = between(v, tri[w], k, line); sides[0].push(m); sides[1].push(m); }
+      });
+      for (const side of sides) for (let q = 2; q < side.length; q++) cut.push(side[0], side[q - 1], side[q]);
+    }
+    h.i = cut;
+  }
+  for (let i = 0; i < h.i.length; i += 3) {
+    const [a, b, c] = [h.i[i], h.i[i + 1], h.i[i + 2]], low = (k) => Math.min(at(a, k), at(b, k), at(c, k)), high = (k) => Math.max(at(a, k), at(b, k), at(c, k));
+    (high(0) > x0 + 1e-6 && low(0) < x1 - 1e-6 && high(2) > z0 + 1e-6 && low(2) < z1 - 1e-6 && high(1) > -0.09 && low(1) < 0.09 ? lip.i : rest).push(a, b, c);
+  }
+  h.i = rest;
+  return lip;
+}
+
 /** Raises the estate inside `root`, the loaded core. `scans`: its CC0 surfaces; `mirrors`: what the wet floor shows;
  * `stoneLights`: the lights that reach
  * the masonry; `rocks`: the boulders at its foot, lit by `shoreLights`. Returns { lot, lines, group, tick(t) }. */
@@ -96,9 +131,11 @@ export function raiseEstate(root, scans, { mirrors = null, stoneLights = null, r
   const lot = newLot(), lines = layGrounds(lot), group = new THREE.Group();
   raiseConservatory(lot); raiseBathhouse(lot); raiseWaterways(lot); furnishGarden(lot); raisePier(lot);
   const goods = furnishInterior(lot);
+  lot.pavingLip = lipOf(lot.paving, true); lot.cutLip = lipOf(lot.cut);
   group.name = 'Estate';
   const brass = agedBrass(), looks = {
     cut: [cutStone(scans.limestone), 'Limestone'], wall: [wallStone(scans.limestone), 'Walls'], sea: [wallStone(scans.limestone, { sea: true }), 'Seawall'], paving: [paving(scans.limestone, mirrors), 'Paving'],
+    cutLip: [cutStone(scans.limestone, { slit: true }), 'Limestone_Lip'], pavingLip: [paving(scans.limestone, mirrors, { slit: true }), 'Paving_Lip'],
     tile: [glazedTile(0.105), 'Tiles'], drowned: [glazedTile(0.155, { drowned: true }), 'L01_Emerald_Mosaic_Pools'], iron: [paintedIron(scans.ironpaint), 'Iron'], bars: [paintedIron(scans.ironpaint, { thin: true }), 'Bars'],
     brass: [brass, 'Brass'], trim: [brass, 'Trim'], ash: [ashBed(HEARTH.x, HEARTH.z), 'Ash'], coal: [charcoal(HEARTH.x, HEARTH.z), 'Coals'], kettle: [kettleIron(HEARTH.kettle), 'Kettle'], oak: [timber(scans['wood-grain'], [0.190, 0.084, 0.036], { gloss: 0.46, name: 'M_Kerb_Oak' }), 'Oak'], glow: [lampGlass(), 'Lantern_Sconces'], soil: [soil(), 'Beds'], rock: [seaRock(scans.boulder).mat, 'Kerb'],
     copper: [agedBrass([0.90, 0.400, 0.225], 'M_Copper_Wrought'), 'Copper'], dark: [agedBrass([0.115, 0.085, 0.045], 'M_Bronze_Dark'), 'Bronze'],
@@ -109,10 +146,10 @@ export function raiseEstate(root, scans, { mirrors = null, stoneLights = null, r
   };
   for (const [key, [mat, name]] of Object.entries(looks)) {
     if (!lot[key].i.length) continue;
-    if (stoneLights && /^(cut|wall|sea|paving|tile|rock|soil)$/.test(key)) mat.lightsNode = stoneLights;
+    if (stoneLights && /^(cut|wall|sea|paving|tile|rock|soil)(Lip)?$/.test(key)) mat.lightsNode = stoneLights;
     const mesh = new THREE.Mesh(meshOf(lot[key]), mat);
     mesh.name = name.startsWith('L0') ? name : `Estate_${name}`;
-    mesh.userData.level = /^(glow|paving|drowned|soil|glass|vessel|rising|flow|paper|trim|ash|lens)$/.test(key); // lies flat or shines: casts no shadow, and what reads the mirrors must not
+    mesh.userData.level = /^(glow|paving|pavingLip|drowned|soil|glass|vessel|rising|flow|paper|trim|ash|lens)$/.test(key); // lies flat or shines: casts no shadow, and what reads the mirrors must not
     mesh.renderOrder = { rising: 5, vessel: 8 }[key] ?? 0; // the pillar of water shows what is drawn before it; its glass lies over all
     group.add(mesh);
   }
@@ -124,7 +161,7 @@ export function raiseEstate(root, scans, { mirrors = null, stoneLights = null, r
   house.name = 'L03_Onsen_Hinoki_Carpentry'; house.visible = false; house.userData.level = true;
   const jetty = new THREE.Mesh(new THREE.BoxGeometry(...PIER_BOX.size).translate(...PIER_BOX.at)); jetty.name = 'L06_Coastal_Pier_Deck'; jetty.visible = false; jetty.userData.level = true;
   const fire = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.0, 1.5).translate(HEARTH.x, HEARTH.ash + 0.5, HEARTH.z)); fire.name = 'UI_Station_RoastingCampfire'; fire.visible = false; fire.userData.level = true;
-  group.add(house, jetty, fire, fountainWater(lines.fountain), springWater(goods.spring), ...goods.meshes);
+  group.add(house, jetty, fire, fountainWater(lines.fountain), springWater(goods.spring), marks(lot.runs), ...goods.meshes);
   root.add(group);
 
   // the upper pool's water, to its new outline
@@ -138,7 +175,7 @@ export function raiseEstate(root, scans, { mirrors = null, stoneLights = null, r
   for (const mesh of [...group.children]) if (mesh.name === 'Estate_Trim') onlyNear(mesh); else if (mesh.geometry?.index?.count > 9000 && !mesh.userData.level) coarsen(mesh);
   const kit = { walnut: heap(), brass: heap(), glow: heap(), enamel: heap() }; poolLantern({ ...kit, trim: kit.brass });
   const parts = Object.entries(kit).map(([k, h]) => [k, meshOf(h), looks[k][0]]), lanterns = POOL_LANTERNS.map(([x, y, z, yaw]) => {
-    const one = new THREE.Group(); one.name = 'Float_PoolLantern'; one.userData.float = { at: [x, y, z], yaw, weight: 0.55 };
+    const one = new THREE.Group(); one.name = 'Float_PoolLantern'; one.userData.float = { at: [x, y, z], yaw, weight: 0.55, light: true };
     for (const [k, geometry, mat] of parts) { const o = new THREE.Mesh(geometry, mat); o.name = `PoolLantern_${k}`; o.castShadow = k !== 'glow'; o.receiveShadow = true; o.raycast = () => {}; one.add(o); }
     return one;
   });

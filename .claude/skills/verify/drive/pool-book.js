@@ -1,8 +1,8 @@
 // The book, by the player's own input (the probe's window.__input: the browser's own taps, clicks and keys). Seated, a
 // tap on Open the book opens one page per item of the fixed list: from an empty store the first bottle's page is empty.
-// Tab and Shift+Tab walk Close the book, Next and Previous; Next walks to the last page and Previous back; Enter, Space and clicks at either end change nothing; nothing
-// is written to the page while nothing changes. W and R pressed in the book, or after a click on its backdrop (focus
-// leaves the book), move nothing. Escape closes only the book and gives focus back to Open the book; Enter and a click
+// Shift+Tab walks back from Close the book over the finds, Next, Previous, Summon and the tabs; Next walks to the last page and Previous back; Enter, Space and clicks at either end change nothing; nothing
+// is written to the page while nothing changes. W and R pressed in the book, move nothing. A click beside
+// the book closes it. Escape closes only the book and gives focus back to Open the book; Enter and a click
 // open and close it too. Every page before its find is headed by its kind only ("A ship in a bottle", "An island"), never
 // its name. The boat sent for the visit's item comes home while the book is open on its page, and the page fills there:
 // its name, "Found on <today>." and its description.
@@ -31,7 +31,7 @@
   const out = []
   await wait(500)
   if (h.book.pages.some((p) => p.found)) fail('the book already holds a page: run this from an empty store')
-  h.sit(1); await wait(1600)   // the sea chair
+  h.sit(1); await __lean()   // the sea chair, in to the lid
   const opener = $('.seat-ui .seat-book'), panel = $('.seat-ui dialog')
   if (!opener || opener.textContent.trim() !== 'Open the book') fail('the seated menu has no Open the book')
 
@@ -40,9 +40,9 @@
   if (!d?.open || !d.matches(':modal')) fail('a tap on Open the book did not open the book as a modal dialog')
   const prev = named(d, 'Previous'), next = named(d, 'Next'), close = named(d, 'Close the book')
   if (document.activeElement !== close) fail(`focus is not on Close the book: "${focus()}"`)
-  await input({ key: 'Tab', shift: true }); const second = document.activeElement
-  await input({ key: 'Tab', shift: true }); const third = document.activeElement
-  if (second !== next || third !== prev) fail(`Shift+Tab from Close the book went to "${second.textContent}", then "${third.textContent}"`)
+  const walked = []; for (let i = 0; i < N + 9 && document.activeElement !== d.querySelector('.bk-tabs button'); i++) { await input({ key: 'Tab', shift: true }); walked.push(document.activeElement) }
+  const cells = [...d.querySelectorAll('.bk-r .bk-hit')], want = [...cells.reverse(), next, prev, d.querySelector('.book-summon'), ...[...d.querySelectorAll('.bk-tabs button')].reverse()]
+  if (walked.length !== want.length || walked.some((el, i) => el !== want[i])) fail(`Shift+Tab from Close the book did not walk the finds, Next, Previous, Summon and the tabs: ${walked.map((e) => e.getAttribute('aria-label') || e.textContent || e.tagName).join(' < ')}`)
   if (!new RegExp(`Page 1 of ${N}`).test(status())) fail(`not the first page: "${status()}"`)
   const LIVE = '[aria-live]:not([aria-live="off"]), [role="status"]:not([aria-live="off"])'
   const region = (el) => el?.closest(LIVE), live = [...d.querySelectorAll(LIVE)]
@@ -52,7 +52,7 @@
     fail(`the position, the summon hint and the page are not each read out on their own${strays.length ? ` (${strays.join(', ')} not with the position)` : ''}: ${apart.map((r) => r?.outerHTML.slice(0, 80)).join(' | ')}`)
   emptyPage(0)
   if (aria(prev) !== 'true' || aria(next) !== String(N < 2)) fail(`the ends are wrong on the first page of ${N}: Previous ${aria(prev)}, Next ${aria(next)}`)
-  await input({ key: 'Enter' }, { click: at(prev) })   // Previous at the first page; focus is on it
+  prev.focus(); await input({ key: 'Enter' }, { click: at(prev) })   // Previous at the first page
   if (h.bookView.index !== 0 || !d.open) fail(`a press at the first page moved or closed the book: ${h.bookView.index}, open ${d.open}`)
   for (let i = 0; i < N - 1; i++) { await input({ click: at(next) }); emptyPage(i + 1) }
   if (new Set(empties).size !== 2) fail(`the empty pages are not headed by the two kinds: ${JSON.stringify(empties)}`)
@@ -71,13 +71,13 @@
   const eye = h.cam.target.slice(), still = () => h.seating.state.phase === 'seated' && d.open && Math.hypot(...h.cam.target.map((v, i) => v - eye[i])) < 1e-6
   await input({ down: 'w' }); await wait(400); await input({ up: 'w' }, { key: 'r' })
   if (!still()) fail(`W or R pressed in the book reached the world: ${h.seating.state.phase}, open ${d.open}`)
-  await input({ click: [6, 6] }); const after = focus()   // the backdrop
-  await input({ down: 'w' }); await wait(400); await input({ up: 'w' }, { key: 'r' })
-  if (!still()) fail(`after a click on the backdrop (focus "${after}"), W or R reached the world: ${h.seating.state.phase}, open ${d.open}`)
+  await input({ click: [6, 6] }); const after = focus()   // beside the book: it closes, as Escape does
+  if (d.open || document.activeElement !== opener) fail(`a click beside the book did not close it and give focus back: open ${d.open}, focus "${after}"`)
+  await input({ click: at(opener) })
   close.focus(); await input({ key: 'Tab' }); const past = document.activeElement === document.body ? 'BODY' : focus()   // past the last control, focus leaves the book
   await input({ down: 'w' }); await wait(400); await input({ up: 'w' }, { key: 'r' })
   if (!still()) fail(`with focus Tabbed out of the book (${past}), W or R reached the world: ${h.seating.state.phase}, open ${d.open}`)
-  out.push({ by: 'keys in the book', backdropFocus: after, tabbedOut: past, phase: h.seating.state.phase })
+  out.push({ by: 'keys in the book', besideFocus: after, tabbedOut: past, phase: h.seating.state.phase })
   if (window.__shot === 'empty') return JSON.stringify(out)
 
   await input({ key: 'Escape' })
@@ -112,7 +112,7 @@
   h.seating.stand('hook'); await frame(); await frame()
   if (d.open || d.contains(document.activeElement) || panel.contains(document.activeElement)) fail(`standing up left the book open or focus hidden: open ${d.open}, focus "${focus()}"`)
   out.push({ by: 'stood up', focus: focus() })
-  h.sit(1); await wait(1600)
+  h.sit(1); await __lean()
   await input({ click: at(opener) })   // the book opens on the newest find, with no Next
   if (!d.open || h.bookView.index !== k || page().dataset.state !== 'filled' || !new RegExp(`Page ${k + 1} of ${N}`).test(status())) fail(`sitting again, the book did not open on the page just found: ${h.bookView.index}, ${page().dataset.state}, "${status()}"`)
   out.push({ by: 'sat again', status: status(), state: page().dataset.state, text: page().textContent.trim() })

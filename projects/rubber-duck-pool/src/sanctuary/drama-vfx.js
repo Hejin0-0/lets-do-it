@@ -40,7 +40,7 @@ const STATION_BEACONS = [
 // Anchored directly into the handcrafted Blender Coastal Hinoki Pier rod saddle (X=-3.80, Y=-22.42, Z=-1.40)
 const PIER_POS = b2t(-3.80, -22.42, -1.04);
 const BOBBER_REST_POS = b2t(-4.05, -26.50, -4.13);
-const BOBBER_CAST_POS = b2t(-4.18, -31.80, -4.13);
+const BOBBER_CAST_POS = b2t(-4.30, -30.40, -4.13);
 
 function coloredPart(geo, hex, pos = null, rot = null, scale = null) {
   const g = geo.index ? geo.toNonIndexed() : geo.clone();
@@ -295,13 +295,23 @@ export function createDramaVfx(scene, { shine = float(1) } = {}) {
   // the float, and the rings it sends out
   const bobberGroup = new THREE.Group();
   bobberGroup.name = 'CoastalFishingBobber';
-  const bobberMesh = tackle.float;
+  const bobberMesh = tackle.float; bobberMesh.scale.setScalar(1.5); // a big sea float: it is what one watches
   const ringGeo = new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), ringShape = softRings();
   const [bobRing, bobRingOuter] = [0, 1].map(() => {
     const mat = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
     mat.opacityNode = ringShape; // a float's ripples, soft as any other's
     return new THREE.Mesh(ringGeo, mat);
   });
+  // what has taken the bait: a long shadow under the water, beating its tail
+  const fishAt = uniform(0), fishSeen = uniform(0), fishMat = new MeshBasicNodeMaterial({ name: 'M_FishShadow', transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  fishMat.colorNode = vec3(0.004, 0.018, 0.026);
+  fishMat.opacityNode = Fn(() => {
+    const s = uv().x, y = uv().y.sub(0.5).mul(0.42).add(sin(s.mul(5.2).add(fishAt)).mul(s.oneMinus()).mul(0.045)), body = smoothstep(0, 0.35, s.sub(0.22)).mul(smoothstep(1.0, 0.72, s)).mul(0.085).add(0.012);
+    const tail = smoothstep(0.30, 0.02, s).mul(smoothstep(0.0, 0.03, s)).mul(0.10);
+    return smoothstep(0.035, -0.02, y.abs().sub(max(body, tail))).mul(smoothstep(0, 0.05, s)).mul(smoothstep(1, 0.95, s)).mul(fishSeen);
+  })();
+  const fish = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 0.52).rotateX(-Math.PI / 2), fishMat); fish.name = 'Fish_Shadow'; fish.raycast = () => {}; fish.visible = false;
+  group.add(fish);
   bobberGroup.add(bobberMesh, bobRing, bobRingOuter);
   bobberGroup.position.copy(BOBBER_REST_POS);
   group.add(bobberGroup);
@@ -333,7 +343,7 @@ export function createDramaVfx(scene, { shine = float(1) } = {}) {
   const koiTime = uniform(0);
   const koiMat = new MeshStandardNodeMaterial({ name: 'M_Koi', roughness: 0.38, metalness: 0, side: THREE.DoubleSide });
   // the water colours all it covers as if a metre deep, and they swim at 60 cm: what the last 40 took and laid over them is given back
-  koiMat.outputNode = vec4(max(output.rgb.mul(vec3(2.1, 1.04, 1.0)).sub(vec3(0, 0.022, 0.026)), 0), UNDER_WATER);
+  koiMat.outputNode = vec4(max(output.rgb.mul(vec3(1.5, 0.86, 0.80)).sub(vec3(0, 0.022, 0.026)), 0), UNDER_WATER);
   // six fish, each its own breed: [skin, patches, how much is patched, how much is inked black]
   const BREEDS = [
     [[0.88, 0.85, 0.78], [0.86, 0.085, 0.012], 0.10, 1], [[0.88, 0.85, 0.78], [0.84, 0.10, 0.015], 0.14, 0.30], [[0.90, 0.50, 0.06], [0.90, 0.50, 0.06], 1, 1],
@@ -365,7 +375,7 @@ export function createDramaVfx(scene, { shine = float(1) } = {}) {
   const koiMesh = new THREE.InstancedMesh(buildKoiGeo(), koiMat, KOI_COUNT);
   const koiYaw = new THREE.InstancedBufferAttribute(new Float32Array(KOI_COUNT), 1).setUsage(THREE.DynamicDrawUsage);
   koiMesh.geometry.setAttribute('yaw', koiYaw);
-  koiMesh.name = 'PoolKoi';
+  koiMesh.name = 'PoolKoi'; koiMesh.castShadow = true;
   koiMesh.frustumCulled = false;
   group.add(koiMesh);
   const koiSpecs = Array.from({ length: KOI_COUNT }, (_, i) => ({
@@ -375,7 +385,7 @@ export function createDramaVfx(scene, { shine = float(1) } = {}) {
     rz: 1.2 + ((i + 1) % 2) * 0.7,
     speed: 0.24 + i * 0.035,
     phase: i * 1.15,
-    scale: 0.82 + (i % 3) * 0.16,
+    scale: 1.02 + (i % 3) * 0.18,
   }));
 
   // 5. Living Sanctuary Ecosystem — 4 Gliding Coastal Seagulls Circling Over the Bay
@@ -472,10 +482,13 @@ export function createDramaVfx(scene, { shine = float(1) } = {}) {
   const _scale = new THREE.Vector3();
   const _col = new THREE.Color();
   const _rodTipWorld = new THREE.Vector3();
+  // the line's own motion: the float and the rod's tip are weights on springs
+  const CAST_TIME = 1.35, castArc = (u) => 3.3 * Math.sin(Math.PI * THREE.MathUtils.smoothstep(u, 0.18, 1)) * (1 - 0.25 * u), castFrom = new THREE.Vector3(), bob = { y: 0, v: 0 }, bend = { y: 0, v: 0 };
+  let lastPhase = 'idle', castT = CAST_TIME, nextTug = 0, tugT = 9, tugSide = 0, slack = 0.46;
   let steamTimer = 0;
   let beaconTimer = 0;
 
-  function update(dt, t, { duckEntries = [], fishingPhase = 'idle', fishingTension = 0.25, fishingProgress = 0, activeBait = 'basic', focusMode = null, night = 0.5, eye = null } = {}) {
+  function update(dt, t, { duckEntries = [], fishingPhase = 'idle', fishingTension = 0.25, fishingProgress = 0, fishingLeft = 9, onFloat = null, focusMode = null, night = 0.5, eye = null } = {}) {
     steamTimer += dt;
     beaconTimer += dt;
 
@@ -722,8 +735,8 @@ export function createDramaVfx(scene, { shine = float(1) } = {}) {
       const u = e.age / e.life;
       const pop = u < 0.16 ? Math.sin((u / 0.16) * Math.PI * 0.5) * 1.08 : 1.0 - (u - 0.16) * 0.12;
       e.sprite.position.y = e.baseY + u * 0.38;
-      e.sprite.scale.setScalar(0.34 * pop);
-      e.mat.opacity = u < 0.7 ? 0.94 : (1.0 - (u - 0.7) / 0.3) * 0.94;
+      e.sprite.scale.setScalar(0.25 * pop);
+      e.mat.opacity = u < 0.7 ? 0.8 : (1.0 - (u - 0.7) / 0.3) * 0.8;
     }
 
     // 8. 3D Coastal Pier Bamboo Rod, Smooth 16-Segment Catenary Line, Tactile Reeling & 3D Catch Reveal
@@ -734,55 +747,47 @@ export function createDramaVfx(scene, { shine = float(1) } = {}) {
     const targetBob = fishingPhase === 'idle'
       ? BOBBER_REST_POS
       : _pos.lerpVectors(BOBBER_CAST_POS, BOBBER_REST_POS, pullLerp);
-    bobberGroup.position.lerp(targetBob, 1 - Math.exp(-dt * (isReeling ? 8.5 : 5.5)));
-    const biteDip = isReeling
-      ? Math.sin(t * 28) * 0.09 - 0.05
-      : isBiting
-        ? Math.sin(t * 24) * 0.12 - 0.07
-        : Math.sin(t * 2.2) * 0.04;
-    const { x: bx, z: bz } = bobberGroup.position, sea = seaLevel(bx, bz, t);
-    bobberGroup.position.y = sea + 0.015 + biteDip;
-    for (const ring of [bobRing, bobRingOuter]) { ring.position.y = sea + 0.02 - bobberGroup.position.y; ring.rotation.set(Math.atan(seaLevel(bx, bz + 1, t) - sea), 0, -Math.atan(seaLevel(bx + 1, bz, t) - sea)); } // the rings stay on the water
-    bobberMesh.rotation.z = isActiveHook ? Math.sin(t * 22) * (0.24 + 0.14 * fishingTension) : Math.sin(t * 1.8) * 0.08;
+    // what has just happened on the line: thrown out, taken, let go
+    if (fishingPhase !== lastPhase) {
+      if (lastPhase === 'idle' && fishingPhase === 'waiting') { castT = 0; castFrom.copy(bobberGroup.position); }
+      if (isBiting) { onFloat?.(1.5, 'bite'); nextTug = 0.55; }
+      if (lastPhase === 'biting' && fishingPhase === 'waiting') { bob.v = 1.5; bend.v = -5; onFloat?.(0.9, 'gone'); }
+      lastPhase = fishingPhase;
+    }
+    const flying = castT < CAST_TIME && fishingPhase === 'waiting';
+    if (flying) {
+      castT += dt; const u = Math.min(1, castT / CAST_TIME), out = THREE.MathUtils.smoothstep(u, 0.22, 1); // held back a moment, then away
+      bobberGroup.position.lerpVectors(castFrom, BOBBER_CAST_POS, out);
+      if (u >= 1) { bob.y = -0.10; bob.v = -0.6; onFloat?.(1.2, 'land'); }
+    } else bobberGroup.position.lerp(targetBob, 1 - Math.exp(-dt * (isReeling ? 8.5 : 5.5)));
+    // a fish takes it down in pulls, no two alike; before that it may mouth the bait
+    tugT += dt; if (isActiveHook && (nextTug -= dt) <= 0) { nextTug = isReeling ? 0.28 + rng() * 0.30 : 0.45 + rng() * 0.55; tugT = 0; tugSide = rng() - 0.5; onFloat?.(isReeling ? 0.9 : 0.7, 'tug'); }
+    const tug = isActiveHook ? Math.exp(-tugT * 4.5) : 0, nibble = !flying && fishingPhase === 'waiting' && fishingLeft < 1.3 ? Math.max(0, Math.sin(fishingLeft * 9.7)) ** 6 : 0;
+    const settle = (q, target, stiff, damp) => { for (let k = 0; k < 2; k++) { q.v += ((target - q.y) * stiff - q.v * damp) * dt * 0.5; q.y += q.v * dt * 0.5; } return q.y; };
+    settle(bob, isBiting ? -0.17 - 0.10 * tug : isReeling ? -0.08 - 0.12 * tug : -0.05 * nibble, 130, 7);
+    bobberGroup.position.x += isActiveHook ? tugSide * tug * dt * 3 : 0;
+    const { x: bx, z: bz } = bobberGroup.position, sea = bobberGroup.userData.sea = seaLevel(bx, bz, t);
+    bobberGroup.position.y = sea + 0.015 + bob.y + Math.sin(t * 2.2) * (isActiveHook ? 0 : 0.03) + (flying ? castArc(castT / CAST_TIME) : 0);
+    for (const ring of [bobRing, bobRingOuter]) { ring.position.y = sea + 0.02 - bobberGroup.position.y; ring.rotation.set(Math.atan(seaLevel(bx, bz + 1, t) - sea), 0, -Math.atan(seaLevel(bx + 1, bz, t) - sea)); ring.visible = !flying; } // the rings stay on the water, and lean with it
+    bobberMesh.rotation.z = flying ? Math.sin(castT * 9) * 0.8 : isActiveHook ? tugSide * (0.5 + tug * 1.1) : Math.sin(t * 1.8) * 0.08 + nibble * 0.25;
 
-    if (isReeling && steamTimer === 0 && rng() < 0.72) {
-      emitMote({
-        x: bobberGroup.position.x + (rng() - 0.5) * 0.35,
-        y: bobberGroup.position.y + 0.14,
-        z: bobberGroup.position.z + (rng() - 0.5) * 0.35,
-        vx: (rng() - 0.5) * 0.9,
-        vy: 0.75 + rng() * 0.65,
-        vz: (rng() - 0.5) * 0.9,
-        hex: 0xb6fff4,
-        life: 0.52,
-        size0: 0.58,
-        size1: 0.08,
-        gravity: -2.2,
-      });
+    // the fish itself: it noses up to the bait before it bites, then hauls off, now one way and now the other
+    const near = isActiveHook ? 1 : nibble > 0 || (fishingPhase === 'waiting' && !flying && fishingLeft < 3) ? 0.75 : 0;
+    fishSeen.value += (near * 0.62 - fishSeen.value) * (1 - Math.exp(-dt * 2.2)); fish.visible = fishSeen.value > 0.01;
+    if (fish.visible) {
+      fishAt.value += dt * (isActiveHook ? 13 : 5);
+      const round = Math.sin(t * (isActiveHook ? 1.25 : 0.5)) * (isActiveHook ? 0.9 : 2.2) + 1.2, off = isActiveHook ? 0.62 : 0.95;
+      fish.position.set(bx + Math.cos(round) * off, sea + 0.03, bz + Math.sin(round) * off); // (its head to the line, or away with it)
+      fish.rotation.set(0, -round + (isActiveHook ? 0 : Math.PI), 0);
     }
 
-    const baitRingHex = activeBait === 'smore' ? 0xff9248
-      : activeBait === 'yuzu' ? 0xffd858
-      : activeBait === 'ink' ? 0x7cb8ff
-      : 0x9efce8;
-    const ringPhase = (t * (isReeling ? 3.1 : isBiting ? 2.4 : 0.75)) % 1;
-    bobRing.scale.setScalar(0.24 + ringPhase * (isActiveHook ? 0.8 : 0.5));
-    bobRing.material.opacity = (1 - ringPhase) * (isActiveHook ? 1 : 0.8);
-    // plain water while it waits; it takes a colour only when there is something to tell
-    const calm = !isReeling && !isBiting && activeBait === 'basic', dim = 1 - 0.72 * night;
-    bobRing.material.color.setHex(isReeling ? 0x6efce4 : isBiting ? 0xffe268 : calm ? 0xe4f4f4 : baitRingHex);
-    if (calm) bobRing.material.color.multiplyScalar(dim);
+    // plain rings on the water: slow round a float at rest, quick round one that is being pulled about
+    const stir = isActiveHook ? 1 : nibble, ringPhase = (t * (isReeling ? 1.7 : isBiting ? 1.4 : 0.55)) % 1;
+    bobRing.material.color.setHex(0xe4f4f4).multiplyScalar(1 - 0.72 * night); bobRingOuter.material.color.copy(bobRing.material.color);
+    for (const [ring, u] of [[bobRing, ringPhase], [bobRingOuter, (ringPhase + 0.5) % 1]]) { ring.scale.setScalar(0.20 + u * (0.45 + 0.45 * stir)); ring.material.opacity = (1 - u) ** 2 * (0.30 + 0.55 * stir); }
 
-    const ringPhase2 = (ringPhase + 0.5) % 1;
-    bobRingOuter.scale.setScalar(0.24 + ringPhase2 * (isActiveHook ? 0.8 : 0.5));
-    bobRingOuter.material.opacity = (1 - ringPhase2) * (isActiveHook ? 1 : 0.8);
-    bobRingOuter.material.color.copy(bobRing.material.color);
-
-    const rodBend = isReeling
-      ? 0.18 + 0.26 * fishingTension + Math.sin(t * 26) * 0.055
-      : isBiting
-        ? Math.sin(t * 20) * 0.085
-        : Math.sin(t * 1.3) * 0.014;
+    const whip = flying ? (castT < 0.2 ? -0.5 * (castT / 0.2) : 0.55 * Math.exp(-(castT - 0.2) * 7)) : 0;
+    const rodBend = settle(bend, isReeling ? 0.22 + 0.22 * fishingTension + 0.20 * tug : isBiting ? 0.13 + 0.26 * tug : whip + nibble * 0.06 + Math.sin(t * 1.3) * 0.012, 70, 9);
     tackle.rod.rotation.x = 1.14 + rodBend * 0.35;
     tackle.pull(0.10 + rodBend * 1.3);
     if (isReeling) tackle.turn(-dt * 9);
@@ -791,10 +796,11 @@ export function createDramaVfx(scene, { shine = float(1) } = {}) {
 
     // Smooth catenary curve from rod tip to bobber eyelet
     const posAttr = lineGeo.attributes.position;
-    const sag = isReeling ? 0.025 : isBiting ? 0.06 : 0.52;
+    slack += ((isReeling ? 0.02 : isBiting ? 0.05 : flying ? 0.16 : 0.46 + 0.05 * Math.sin(t * 0.9)) - slack) * (1 - Math.exp(-dt * (isActiveHook ? 16 : 3.2)));
+    const sag = slack;
     for (let i = 0; i <= LINE_SEGS; i++) {
       const u = i / LINE_SEGS;
-      const lx = THREE.MathUtils.lerp(_rodTipWorld.x, bobberGroup.position.x, u);
+      const lx = THREE.MathUtils.lerp(_rodTipWorld.x, bobberGroup.position.x, u) + Math.sin(u * Math.PI) * sag * 0.22 * Math.sin(t * 0.7 + u * 2);
       const ly = THREE.MathUtils.lerp(_rodTipWorld.y, bobberGroup.position.y + 0.24, u) - Math.sin(u * Math.PI) * sag;
       const lz = THREE.MathUtils.lerp(_rodTipWorld.z, bobberGroup.position.z, u);
       posAttr.setXYZ(i, lx, ly, lz);

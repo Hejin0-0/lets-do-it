@@ -12,9 +12,9 @@ export const FIELD_REQUESTS = Object.freeze([
     rewardShells: 10,
     rewardBait: { id: 'yuzu', count: 2 },
     title: {
-      ko: '상부 풀에 온천 유자 띄우기 (Y)',
-      en: 'Toss a fragrant Yuzu into the pool (Y)',
-      ja: '上段プールに柚子を浮かべる (Y)',
+      ko: '윗 풀에 유자 띄우기',
+      en: 'Float a yuzu in the upper pool',
+      ja: '上のプールに柚子を浮かべる',
     },
   },
   {
@@ -22,9 +22,9 @@ export const FIELD_REQUESTS = Object.freeze([
     rewardShells: 12,
     rewardBait: null,
     title: {
-      ko: '오리 이름 변경 & 3D 모자 씌우기',
-      en: 'Rename a duck & equip a 3D hat',
-      ja: 'アヒルに名前をつけて3D帽子を被せる',
+      ko: '오리에게 이름과 모자 주기',
+      en: 'Give a duck a name and a hat',
+      ja: 'アヒルに名前と帽子をあげる',
     },
   },
   {
@@ -32,9 +32,9 @@ export const FIELD_REQUESTS = Object.freeze([
     rewardShells: 15,
     rewardBait: { id: 'smore', count: 1 },
     title: {
-      ko: '특수 미끼로 해안 부두에서 낚시 성공',
-      en: 'Land a coastal pier catch with crafted bait',
-      ja: '特製エサで海辺の桟橋から釣り上げる',
+      ko: '특별한 미끼로 물고기 낚기',
+      en: 'Catch a fish with a special bait',
+      ja: '特別なエサで魚を釣る',
     },
   },
   {
@@ -42,9 +42,9 @@ export const FIELD_REQUESTS = Object.freeze([
     rewardShells: 18,
     rewardBait: { id: 'ink', count: 1 },
     title: {
-      ko: '모닥불 기타 4코드 하모니 연주 (G-D-Em-C)',
-      en: 'Play a 4-chord campfire harmony (G-D-Em-C)',
-      ja: '囲炉裏ギターで4コード和音を奏でる (G-D-Em-C)',
+      ko: '불가에서 G, D, Em, C 연주하기',
+      en: 'Play G, D, Em, C by the fire',
+      ja: '囲炉裏でG、D、Em、Cを弾く',
     },
   },
   {
@@ -52,9 +52,9 @@ export const FIELD_REQUESTS = Object.freeze([
     rewardShells: 15,
     rewardBait: null,
     title: {
-      ko: '1968 온천 터미널 주파수 동조/복호화',
-      en: 'Tune or decode a signal in the 1968 Terminal',
-      ja: '1968年温泉端末で周波数を同調・復号する',
+      ko: '낡은 단말기에서 신호 찾기',
+      en: 'Find a signal on the old terminal',
+      ja: '古い端末で信号を見つける',
     },
   },
   {
@@ -62,9 +62,9 @@ export const FIELD_REQUESTS = Object.freeze([
     rewardShells: 12,
     rewardBait: { id: 'yuzu', count: 1 },
     title: {
-      ko: '물리 충돌로 단짝 오리(Pool Pals) 탄생 목격',
-      en: 'Witness two ducks bond as Pool Pals',
-      ja: '物理衝突で仲良しペアの誕生を見届ける',
+      ko: '오리를 따라가며 단짝이 되는 순간 보기',
+      en: 'Ride with a duck until it makes a friend',
+      ja: 'アヒルについて行き、友だちになるのを見る',
     },
   },
 ]);
@@ -129,7 +129,7 @@ export function createDramaEngine({ store = null } = {}) {
       req_bait_catch: Boolean(state.stats.craftedBaitCatch),
       req_harmony_song: Boolean(state.stats.harmonyPlayed),
       req_terminal_decode: Boolean(state.stats.terminalDecoded),
-      req_pool_pals: state.poolPals.length >= 1,
+      req_pool_pals: state.poolPals.some((p) => p.seen),
     };
     const newlyCompleted = [];
     for (const req of FIELD_REQUESTS) {
@@ -142,7 +142,8 @@ export function createDramaEngine({ store = null } = {}) {
     return newlyCompleted;
   }
 
-  function recordCollision(idA, idB, nameA = idA, nameB = idB) {
+  /** seen: the player was riding along with one of the two; only a friendship they saw answers the request. */
+  function recordCollision(idA, idB, nameA = idA, nameB = idB, seen = true) {
     if (!idA || !idB || idA === idB) return { newPal: null, completed: [] };
     const k = pairKey(idA, idB);
     const next = (state.pairBumps[k] || 0) + 1;
@@ -153,6 +154,8 @@ export function createDramaEngine({ store = null } = {}) {
       state.poolPals.push(newPal);
       if (state.poolPals.length > 24) state.poolPals.shift();
     }
+    const pal = seen && state.poolPals.find((p) => p.key === k);
+    if (pal) pal.seen = true;
     const completed = evaluateRequests();
     if (newPal || completed.length) save();
     return { newPal, bumps: next, completed };

@@ -11,10 +11,8 @@
 <main class="stage" id="stage">
   <canvas id="gl" tabindex="0" role="application" aria-label="A pool courtyard full of rubber ducks. Walk with W, A, S and D; turn and tilt with the arrow keys; zoom with minus and plus; R resets the view; M turns the sound on or off."></canvas>
   <div class="extra" id="extra"></div>
-  <nav class="portal-nav" aria-label="Maps">
-    <a id="portal-sanctuary" href="./sanctuary.html" title="Hydro Sanctuary (WebGL2)">Hydro Sanctuary</a>
-    <a id="portal-afterhours" href="./afterhours.html" title="After Hours">After Hours</a>
-  </nav>
+  <canvas class="sketch" id="sketch" role="img" aria-label="The pool is being drawn."></canvas>
+  <svg class="sketch-duck" viewBox="-36 -40 72 64" aria-hidden="true"><path pathLength="1" d="M-14-10Q-20-30-2-32 18-30 6-8 12-2 22-8 24 12 2 12-20 12-24-4-20-8-14-10"/><path pathLength="1" d="M-13-24Q-22-26-27-20-21-16-13-17"/><path pathLength="1" d="M-7-23h.1M-6-1Q4 6 13 0M-33 18Q-22 13-12 18T8 18 30 17"/></svg>
   <div class="fallback" id="fallback" hidden>
     <h2>The pool needs WebGPU.</h2>
     <p id="fallback-why"></p>

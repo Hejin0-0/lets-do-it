@@ -10,7 +10,7 @@ import { furnishGarden } from '../src/sanctuary/garden.js';
 import { raisePier } from '../src/sanctuary/pier.js';
 import { FLOCK, playerOf, swimmerAt } from '../src/sanctuary/flock.js';
 import { cutByArea, fewer, simplifierReady } from '../src/sanctuary/lod.js';
-import { DESIGNS } from '../src/pool/ducks.js';
+import { DESIGNS } from '../src/sanctuary/designs.js';
 import { SEA_WAVES } from '../src/sanctuary/sea-waves.js';
 import { alongSlide, slideLine } from '../src/sanctuary/terrace.js';
 import { growFoliage } from '../src/sanctuary/foliage.js';

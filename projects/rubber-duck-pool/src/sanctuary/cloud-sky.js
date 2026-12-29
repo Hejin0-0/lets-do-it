@@ -17,7 +17,7 @@ const THICK = 15; // light lost per km inside a cloud
 export const hazeToward = ({ uSky, uHaze, uSunDir, uNight }, dir) => {
   const low = clamp(float(1).sub(uSunDir.y.mul(2.1)), 0, 1).mul(float(1).sub(uNight));
   const side = dot(dir.xz.div(dir.xz.length().max(1e-4)), uSunDir.xz.div(uSunDir.xz.length().max(1e-4))).mul(0.5).add(0.5).clamp(0, 1);
-  return mix(uHaze, mix(uSky, uHaze, 0.27).mul(vec3(0.98, 0.84, 1.10)), low.mul(float(1).sub(pow(side, 2.2))));
+  return mix(uHaze, mix(uSky, uHaze, 0.17).mul(vec3(1.0, 0.92, 1.08)), low.mul(float(1).sub(pow(side, 2.2))));
 };
 
 /** { uniforms, over(behind, dir, level), update(renderer, time, delta) } */

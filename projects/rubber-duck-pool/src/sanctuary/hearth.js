@@ -1,7 +1,7 @@
 // The open-air hearth, drawn from its reference sheet: a crane of two logs lashed with straw rope, an iron kettle inlaid with
 // gold waves, a heap of charcoal glowing from within, and the flame on it.
 import * as THREE from 'three/webgpu';
-import { Fn, If, Loop, cameraPosition, dot, exp, float, fract, length, max, min, mix, normalize, positionWorld, pow, screenCoordinate, select, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, cameraPosition, cross, dot, exp, float, fract, length, max, mix, normalize, positionGeometry, positionWorld, pow, screenCoordinate, select, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { plainNoise as noise } from './noise.js';
 import { V, TAU, own, place, lathe, block, pipe, ball, along, boulder } from './shapes.js';
 import { LOWER } from './grounds.js';
@@ -43,10 +43,10 @@ function crane(lot, hook) {
   const { x, z } = HEARTH, [kx, , kz] = HEARTH.kettle, px = x - 1.375, foot = LOWER + 0.30, head = hook + 0.34, arm = hook + 0.075;
   block(lot.oak, [0.30, 0.13, 0.30], { m: place(px, foot + 0.065, z), r: 0.018, soft: 2 });
   lathe(lot.honey, [[0.092, 0], [0.090, 0.3], [0.087, 0.8], [0.084, head - foot - 0.16]], { seg: 28, m: place(px, foot + 0.12, z) });
-  lathe(lot.brass, [[0.090, 0], [0.101, 0.004], [0.103, 0.018], [0.103, 0.085], [0.098, 0.100], [0.080, 0.110], [0, 0.114]], { seg: 32, m: place(px, head - 0.05, z) });
+  lathe(lot.brass, [[0.090, 0], [0.101, 0.004], [0.103, 0.018], [0.103, 0.085], [0.098, 0.100], [0.082, 0.115], [0.056, 0.128], [0.028, 0.136], [0, 0.138]], { seg: 32, m: place(px, head - 0.05, z) });
   const end = V(kx + 0.20, arm + 0.045, kz + (kz - z) * 0.1), at = (t) => V(px - 0.16 + (end.x - px + 0.16) * t, arm + 0.045 - 0.055 * Math.sin(t * Math.PI) - 0.02 * Math.sin(t * 7), z + (end.z - z) * t);
   pipe(lot.oak, Array.from({ length: 22 }, (_, i) => at(i / 21)), (t) => 0.064 - 0.006 * t + 0.004 * Math.sin(t * 13), { seg: 18 });
-  for (const [t, s] of [[1, 1], [0, -1]]) lathe(lot.brass, [[0.060, -0.075], [0.071, -0.072], [0.074, -0.05], [0.074, 0.018], [0.066, 0.030], [0, 0.033]], { seg: 28, m: along(at(t), V(s, 0, 0)) });
+  for (const [t, s] of [[1, 1], [0, -1]]) lathe(lot.brass, [[0.060, -0.075], [0.071, -0.072], [0.074, -0.05], [0.074, 0.018], [0.070, 0.028], [0.058, 0.040], [0.040, 0.050], [0.020, 0.056], [0, 0.058]], { seg: 28, m: along(at(t), V(s, 0, 0)) });
   // what the chain hangs from
   pipe(lot.kettle, Array.from({ length: 22 }, (_, i) => { const a = (i / 22) * TAU; return V(kx, arm + Math.cos(a) * 0.078, kz + Math.sin(a) * 0.074); }), 0.012, { seg: 8, closed: true });
   // rope: turns round the post under and over the arm, two foot lashings, and the crossings that hold the arm
@@ -66,48 +66,57 @@ function crane(lot, hook) {
 /** Puts it all on the ash bed that garden.js lays inside its kerb. */
 export function raiseHearth(lot) { coals(lot); crane(lot, kettle(lot)); }
 
-const TALL = 0.74, WIDE = 0.33;
-/** Where the tongues of the fire stand (x, z from the middle), how wide they are, and how tall next to the first. */
-const TONGUES = [[0.01, 0.01, 0.120, 1.0], [-0.135, 0.050, 0.085, 0.66], [0.120, 0.085, 0.080, 0.58], [0.065, -0.135, 0.085, 0.74], [-0.090, -0.115, 0.070, 0.50], [0.020, 0.175, 0.065, 0.42], [-0.215, -0.030, 0.062, 0.44], [0.190, -0.045, 0.066, 0.50]];
-/** The flame: burning gas in thin sheets that rise, neck and tear, seen through one another. */
+/** Where the tongues of the fire stand (x, z from the middle: over the gaps in the coals), how wide they are, how tall (m). */
+const TONGUES = [[0.015, 0.030, 0.082, 0.66], [-0.150, 0.075, 0.062, 0.45], [0.140, 0.115, 0.058, 0.40], [0.105, -0.140, 0.064, 0.50], [-0.110, -0.120, 0.056, 0.38], [0.020, 0.205, 0.046, 0.27], [-0.235, -0.030, 0.044, 0.25], [0.225, -0.015, 0.046, 0.29]];
+/** The kettle's belly as the gas meets it: a ball (x, y, z from the middle of the ash; radius). */
+const BELLY = [HEARTH.kettle[0] - HEARTH.x, HEARTH.kettle[1] - HEARTH.ash + 0.185, HEARTH.kettle[2] - HEARTH.z, 0.262];
+const SLICES = 60, HALF = 0.36, HIGH = 0.98;
+/** The flame: burning gas in thin sheets that rise, neck and tear, and part round the kettle. It is drawn as slices that face
+ * the eye, from the far side to the near one, so the coals, the kettle and the skewers stand in it. */
 export function hearthFlame() {
-  const uTime = uniform(0), uFireSize = uniform(1), uStoke = uniform(0), uPop = uniform(0), uGust = uniform(new THREE.Vector2());
-  const tall = uFireSize.mul(0.62).add(0.38).add(uStoke.mul(0.45)).add(uPop.mul(0.2)).mul(TALL).toVar('flameTall');
-  let reach; // how high each tongue stands just now
-  /** Light given off at `q` (metres from the middle of the ash), per metre. */
-  const burning = Fn(([q, high]) => {
-    const h = q.y.div(high), t = uTime, sway = vec2(noise(vec3(t.mul(0.8), h.mul(1.1), 3)), noise(vec3(7, h.mul(1.1), t.mul(0.8)))).mul(h.mul(0.20)).add(uGust.mul(h.mul(h)).mul(0.22));
-    const c = q.xz.sub(sway).toVar(), f = float(-2).toVar(), up = float(1).toVar(), out = vec4(0).toVar();
-    // each tongue stands on its own coal: broad at the foot, drawn out to a point, leaning in to the middle as it climbs
-    TONGUES.forEach(([x, z, wide, tall], i) => {
-      const g = h.div(reach[i].mul(tall)).toVar(), lean = float(1).sub(smoothstep(0, 1.2, g).mul(0.55));
-      const one = float(1).sub(length(c.sub(vec2(x, z).mul(lean))).div(float(wide).mul(pow(g.add(0.10).max(0.001), 0.30)).mul(pow(float(1.06).sub(g).max(0.001), 0.85)).max(0.004)));
-      const here = min(one, float(1.05).sub(g).mul(4)); up.assign(select(here.greaterThan(f), g, up)); f.assign(max(f, here));
-    });
-    If(f.greaterThan(-1.1), () => {
-      const slow = noise(vec3(c.x.mul(6.5), q.y.mul(2.9).sub(t.mul(3.1)), c.y.mul(6.5))), quick = noise(vec3(c.x.mul(17), q.y.mul(6.4).sub(t.mul(7.4)), c.y.mul(17)));
-      f.addAssign(slow.mul(up.mul(1.15).add(0.45)).add(quick.mul(up.mul(0.70).add(0.22))));
-      // it burns where gas meets air: a bright skin, and thinner light inside it; blue and all but clear at the foot
-      const skin = smoothstep(0.0, 0.13, f).mul(float(1).sub(smoothstep(0.18, 0.60, f).mul(0.70))).mul(smoothstep(0.01, 0.20, h));
-      const hot = smoothstep(0.02, 0.42, f).mul(float(1).sub(up.mul(0.50)));
-      out.assign(vec4(mix(vec3(1.0, 0.105, 0.005), vec3(1.0, 0.400, 0.070), hot).mul(hot.mul(float(44).mul(float(1).sub(up.mul(0.62)))).add(15)), 19).mul(skin));
-    });
-    return out;
-  });
-  const mat = new THREE.MeshBasicNodeMaterial({ name: 'M_Hearth_Flame', transparent: true, depthWrite: false, premultipliedAlpha: true, side: THREE.BackSide, fog: false });
-  const STEPS = 88;
+  const uTime = uniform(0), uFireSize = uniform(1), uStoke = uniform(0), uPop = uniform(0), uGust = uniform(new THREE.Vector2()), uDay = uniform(0);
+  const size = uFireSize.mul(0.62).add(0.38).add(uStoke.mul(0.45)).add(uPop.mul(0.2)).toVar('flameSize');
+  const middle = vec3(HEARTH.x, HEARTH.ash, HEARTH.z), t = uTime;
+  const mat = new THREE.MeshBasicNodeMaterial({ name: 'M_Hearth_Flame', transparent: true, depthWrite: false, premultipliedAlpha: true, side: THREE.DoubleSide, fog: false });
+  const toEye = normalize(cameraPosition.sub(middle.add(vec3(0, HIGH / 2, 0)))), across = normalize(cross(vec3(0, 1, 0), toEye)), step = (2 * HALF) / SLICES;
+  mat.positionNode = middle.add(vec3(0, HIGH / 2, 0)).add(across.mul(positionGeometry.x.mul(HALF * 1.25))).add(cross(toEye, across).mul(positionGeometry.y.mul(HIGH * 0.62))).add(toEye.mul(positionGeometry.z.mul(HALF)));
   const glow = Fn(() => {
-    reach = TONGUES.map((_, i) => noise(vec3(uTime.mul(1.25 + i * 0.17), i * 3.7, 1.5)).mul(0.62).add(0.86).toVar());
-    const middle = vec3(HEARTH.x, HEARTH.ash, HEARTH.z), eye = cameraPosition.sub(middle).toVar(), ray = normalize(positionWorld.sub(cameraPosition)).toVar();
-    const a = vec3(-WIDE, 0, -WIDE).sub(eye).div(ray), b = vec3(WIDE, tall.mul(1.45), WIDE).sub(eye).div(ray), lo = min(a, b), hi = max(a, b);
-    const from = max(max(lo.x, lo.y), max(lo.z, 0)).toVar(), to = min(min(hi.x, hi.y), hi.z), dt = max(to.sub(from), 0).div(STEPS).toVar();
-    from.addAssign(dt.mul(fract(fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715))).mul(52.9829189).add(uTime.mul(37.7)))));
-    const light = vec4(0).toVar(), left = float(1).toVar();
-    Loop({ start: 0, end: STEPS, name: 'at' }, () => { const here = burning(eye.add(ray.mul(from)), tall).toVar(); light.addAssign(here.mul(left).mul(dt)); left.mulAssign(exp(here.w.mul(dt).negate())); from.addAssign(dt); });
-    return vec4(light.rgb, left.oneMinus());
+    const ray = normalize(positionWorld.sub(cameraPosition)).toVar(), dt = float(step).div(max(dot(ray, toEye).negate(), 0.3)).toVar();
+    const q = positionWorld.sub(middle).add(ray.mul(dt.mul(fract(fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715))).mul(52.9829189).add(positionGeometry.z.mul(SLICES / 2 * 0.618034)).add(t.mul(37.7))).sub(0.5)))).toVar();
+    // round a ball the gas keeps to lines that were nearer its axis below: look up where this line came from
+    const off = q.sub(vec3(...BELLY)).toVar(), squeeze = pow(max(float(1).sub(pow(float(BELLY[3]).div(max(length(off), 0.01)), 3)), 0), 0.5).toVar();
+    const from = vec2(BELLY[0], BELLY[2]).add(off.xz.mul(squeeze)).toVar(), h = q.y.div(size).toVar(), out = vec4(0).toVar();
+    If(q.y.greaterThan(0).and(squeeze.greaterThan(0.02)), () => {
+      const f = float(-2).toVar(), up = float(1).toVar(), thick = float(0).toVar();
+      TONGUES.forEach(([x, z, wide, tall], i) => {
+        // each stands on its own gap, sways by itself, and leans in to the middle as it climbs
+        const reach = noise(vec3(t.mul(1.35 + i * 0.13), i * 3.7, 1.5)).mul(0.38).add(noise(vec3(t.mul(3.9), i * 5.1, 8.5)).mul(0.20)).add(0.92);
+        const g = h.div(reach.mul(tall)).toVar(), sway = vec2(noise(vec3(i * 9.1, h.mul(3.2).sub(t.mul(2.3)), 3)), noise(vec3(7, h.mul(3.2).sub(t.mul(2.3)), i * 9.1))).mul(g.mul(0.075)).add(uGust.mul(h.mul(h)).mul(0.5));
+        const c = from.sub(sway).sub(vec2(x, z).mul(float(1).sub(smoothstep(0.1, 1.3, g).mul(0.42))));
+        // broad low down, drawn out to a point
+        const girth = float(wide).mul(pow(g.add(0.06), 0.35)).mul(pow(max(float(1.12).sub(g), 0.001), 0.9)).mul(1.35);
+        const here = float(1).sub(length(c).div(max(girth, 0.004)));
+        up.assign(select(here.greaterThan(f), g, up)); thick.assign(select(here.greaterThan(f), girth, thick)); f.assign(max(f, here));
+      });
+      If(f.greaterThan(-1.3), () => {
+        // the gas rolls as it rises: slow folds, and quick ones that tear the tips off
+        const slow = noise(vec3(from.x.mul(9), h.mul(4.2).sub(t.mul(3.4)), from.y.mul(9))), quick = noise(vec3(from.x.mul(23), h.mul(8.5).sub(t.mul(7.2)), from.y.mul(23)));
+        f.addAssign(slow.mul(up.mul(1.25).add(0.35)).add(quick.mul(up.mul(0.85).add(0.16))).sub(up.mul(0.12)));
+        const foot = smoothstep(0.02, 0.16, h), skin = smoothstep(0.02, 0.34, f).mul(float(1).sub(smoothstep(0.35, 0.95, f).mul(0.45))).mul(smoothstep(0.006, 0.020, thick)); // (a thread finer than the slices stand apart would be drawn as a net)
+        const cool = smoothstep(0.25, 1.15, up).toVar(), hot = smoothstep(0.05, 0.62, f).mul(float(1).sub(cool.mul(0.75))).toVar();
+        const soot = mix(vec3(1.0, 0.085, 0.004), vec3(1.0, 0.36, 0.055), hot).mul(hot.mul(46).add(6)).mul(float(1).sub(cool.mul(0.45))).mul(foot);
+        const blue = vec3(0.05, 0.16, 0.75).mul(float(1).sub(foot)).mul(1.6); // gas burning clean, before there is soot in it to shine
+        out.assign(vec4(soot.add(blue), float(5).mul(foot).add(0.4)).mul(skin));
+      });
+    });
+    return vec4(out.rgb.mul(dt).mul(mix(1.0, 0.55, uDay)), float(1).sub(exp(out.w.mul(dt).negate())));
   })().toVar();
   mat.colorNode = glow.rgb.div(max(glow.a, 1e-4)); mat.opacityNode = glow.a;
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(WIDE * 2, TALL * 1.7, WIDE * 2), mat);
-  mesh.position.set(HEARTH.x, HEARTH.ash + TALL * 0.85, HEARTH.z); mesh.name = 'Hearth_Flame'; mesh.renderOrder = 10; mesh.raycast = () => {}; mesh.userData.level = true;
-  return { mesh, uniforms: { uTime, uFireSize, uStoke, uPop, uGust } };
+  const at = [], tris = [];
+  for (let i = 0; i < SLICES; i++) { const z = (2 * (i + 0.5)) / SLICES - 1; at.push(-1, -1, z, 1, -1, z, 1, 1, z, -1, 1, z); tris.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3); }
+  const shape = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); shape.setIndex(tris);
+  shape.boundingSphere = new THREE.Sphere(new THREE.Vector3(HEARTH.x, HEARTH.ash + HIGH / 2, HEARTH.z), 0.8);
+  const mesh = new THREE.Mesh(shape, mat);
+  mesh.name = 'Hearth_Flame'; mesh.renderOrder = 10; mesh.raycast = () => {}; mesh.userData.level = true;
+  return { mesh, uniforms: { uTime, uFireSize, uStoke, uPop, uGust, uDay } };
 }

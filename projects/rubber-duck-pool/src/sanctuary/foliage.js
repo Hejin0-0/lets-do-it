@@ -347,8 +347,13 @@ function leafMaterial(name, { outline, base, edge, vein, through, rough = 0.62, 
   m.positionNode = Fn(() => {
     const p = positionLocal, reach = positionGeometry.z.abs().add(positionGeometry.x.abs().mul(0.5)), t = air.time;
     const gust = sin(t.mul(0.55).add(p.x.mul(0.35)).add(p.z.mul(0.22))).mul(0.5).add(0.6);
-    const a = sin(t.mul(1.7).add(p.x.mul(1.9)).add(p.z.mul(1.3))), b = cos(t.mul(2.3).add(p.z.mul(2.1)).add(p.y.mul(1.7)));
-    return p.add(vec3(a, b.mul(0.7), b.mul(a)).mul(gust).mul(reach).mul(sway));
+    const late = reach.mul(1.1); // a blade bends: its tip comes after its middle, and goes further
+    const a = sin(t.mul(1.7).sub(late).add(p.x.mul(1.9)).add(p.z.mul(1.3))), b = cos(t.mul(2.3).sub(late).add(p.z.mul(2.1)).add(p.y.mul(1.7)));
+    const moved = p.add(vec3(a, b.mul(0.7), b.mul(a)).mul(gust).mul(reach).mul(reach.mul(0.6).add(0.55)).mul(sway));
+    if (!card) return moved;
+    // a tree's boughs, each in its own time as the air goes through the crown
+    const bough = t.mul(0.95).add(p.x.mul(0.55)).add(p.z.mul(0.45)).add(p.y.mul(0.5));
+    return moved.add(vec3(sin(bough), sin(bough.mul(1.7).add(1)).mul(0.45), cos(bough.mul(0.8))).mul(gust).mul(0.05));
   })();
   m.normalNode = Fn(() => transformDirection(normalize(mix(blade, normalize(clump.xyz), round)), cameraViewMatrix))();
   m.colorNode = card ? Fn(() => {
@@ -357,7 +362,7 @@ function leafMaterial(name, { outline, base, edge, vein, through, rough = 0.62, 
     const lit = face.mul(tint).mul(clump.w.mul(0.62).add(0.38)).toVar();
     return mix(lit, vec3(dot(lit, vec3(0.30, 0.52, 0.18))).mul(vec3(1.02, 0.98, 1.0)), uStylizedNight.mul(0.40)).mul(uStylizedNight.mul(0.25).add(1));
   })() : solid ? mix(C(base), C(edge), uv().y.mul(0.4).add(0.25)).mul(tint).mul(clump.w.mul(0.62).add(0.38)).mul(uStylizedNight.mul(0.25).add(1)) : Fn(() => {
-    const px = fwidth(L.y).max(1e-5), rib = float(1).sub(smoothstep(0, px.mul(0.8).add(veinWidth), L.y)).mul(float(veinWidth).div(px).mul(2).min(1)), near = fade(0.06, 0.35, fwidth(L.w));
+    const px = fwidth(L.y).max(length(fwidth(uv())).mul(0.6)).max(1e-5) /* (astride a vein its distance is the same on both sides: the leaf's own size on the screen, or the vein breaks into dashes) */, rib = float(1).sub(smoothstep(0, px.mul(1.5).add(veinWidth), L.y)).mul(float(veinWidth).div(px).mul(1.5).min(1)), near = fade(0.06, 0.35, fwidth(L.w));
     const face = mix(C(base), C(edge), L.z.abs().mul(0.40).add(L.w.mul(0.45))).toVar();
     face.mulAssign(L.z.mul(0.16).add(1)); // one half of every blade is turned to the light
     if (ribs) face.mulAssign(sin(L.w.mul(ribs).sub(L.z.abs().mul(4))).mul(0.10).mul(fade(0.3, 1.2, fwidth(L.w.mul(ribs)))).add(1));

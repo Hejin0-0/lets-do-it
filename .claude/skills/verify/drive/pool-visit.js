@@ -28,7 +28,7 @@
     if (!(await run(60, () => W.collectibles.adrift.length > 0))) fail(`nothing came adrift within 60 s of sitting (visit ${h.state().visits})`)
     const took = W.collectibles.adrift.map((i) => i.id), before = found()
     if (took.length !== 1 || before.includes(took[0])) fail(`visit ${h.state().visits} brought ${took} with ${before} already found`)
-    await input({ click: at($('.seat-ui .seat-send')) })
+    await __lean(); await input({ click: at($('.seat-ui .seat-send')) })
     if (W.boat.state === 'moored') fail('Send the boat did not send it')
     if (!(await run(400, () => W.boat.state === 'moored'))) fail(`the boat did not come home: ${W.boat.state}`)
     const gained = found().filter((id) => !before.includes(id))
@@ -45,7 +45,7 @@
   // the first visit
   await sit()
   const first = await fetch()
-  await input({ click: at($('.seat-ui .seat-book')) })
+  await __lean(); await input({ click: at($('.seat-ui .seat-book')) })
   if (!dlg()?.open) fail('Open the book did not open it')
   const summon = dlg().querySelector('.book-summon')
   if (summon.textContent.trim() !== 'Summon into the pool' || summon.getAttribute('aria-disabled') !== 'false') fail(`the found page cannot summon: "${summon.textContent.trim()}"`)
@@ -57,7 +57,7 @@
 
   // Go home, and the next visit
   const visits = h.state().visits
-  await input({ click: at($('.seat-ui .seat-home')) })
+  await __lean(); await input({ click: at($('.seat-ui .seat-home')) })
   if (!h.state().home) fail('Go home did not start the scene')
   if (!await until(8000, () => !h.state().home)) fail(`the scene never ended: ${JSON.stringify(h.state().home)}`)
   if (h.state().visits !== visits + 1) fail(`visits ${visits} -> ${h.state().visits}`)

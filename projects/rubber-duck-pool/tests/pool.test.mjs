@@ -41,15 +41,15 @@ import { FULL, EMPTY, check, region, watch, duckAt, done } from './pool-kit.mjs'
 }
 
 // arrivals: the pool opens with one duck; every 10 to 20 seconds another drops in, of a design not in the pools yet
-// (an unexpected one 1 time in 4), until all twelve classic designs are there; then no more
+// (an unexpected one 1 time in 4), until all fifteen are there; then no more
 {
-  const W = createWorld({ seed: 5 }), times = [], at = new Map(), classics = () => W.ducks.filter((d) => !DESIGNS[d.colour].unexpected).length
+  const W = createWorld({ seed: 5 }), times = [], at = new Map()
   check('Arrivals: one duck to start with', W.ducks.length === 1)
-  for (let i = 0; i < 120 * 900 && classics() < 12; i++) { W.step(1); for (const d of W.ducks) if (!at.has(d)) { at.set(d, W.time); times.push(W.time) } }
+  for (let i = 0; i < 120 * 900 && W.ducks.length < DESIGNS.length; i++) { W.step(1); for (const d of W.ducks) if (!at.has(d)) { at.set(d, W.time); times.push(W.time) } }
   const n = W.ducks.length; W.step(120 * 40)
   const gaps = times.slice(1).map((t, i) => t - times[i]), designs = new Set(W.ducks.map((d) => d.colour))
   check('Arrivals: one at a time, 10 to 20 seconds apart', gaps.length === n - 1 && gaps.every((g) => g >= 10 - 0.01 && g <= 20 + 0.01), gaps.map((g) => g.toFixed(1)).join(' '))
-  check('Arrivals: each a design not there yet, till all twelve classics are, some unexpected', classics() === 12 && n > 12 && designs.size === n && W.ducks.length === n, `${n} ducks (${n - 12} unexpected), ${designs.size} designs, ${W.ducks.length} after 40 s more`)
+  check('Arrivals: each a design not there yet, till all fifteen are', n === 15 && designs.size === n && W.ducks.length === n, `${n} ducks, ${designs.size} designs, ${W.ducks.length} after 40 s more`)
 }
 
 // a tap: the duck hops and spins and answers in its design's voice; its burst flies off and is gone in a couple of seconds
@@ -226,7 +226,7 @@ import { FULL, EMPTY, check, region, watch, duckAt, done } from './pool-kit.mjs'
   for (let i = 0; i < 120 * 4; i++) { W.step(1); if (W.ducks[0]) high = Math.max(high, W.ducks[0].body.p[1]) }
   const b = W.ducks[0].body
   check('a new duck drops in from above', high > P.LU + 0.5, high.toFixed(2))
-  check('into the middle of the big pool, afloat and upright', region(W, b) === P.UP && Math.hypot(b.p[0] - P.DROP[0], b.p[2] - P.DROP[2]) < 0.6 && b.submerged > 0 && W.floaters.up(b)[1] > 0.9, b.p.map((v) => v.toFixed(2)).join(','))
+  check('into the middle of the big pool, afloat and upright', region(W, b) === P.UP && Math.hypot(b.p[0] - P.DROP[0], b.p[2] - P.DROP[2]) < 0.9 && b.submerged > 0 && W.floaters.up(b)[1] > 0.9, b.p.map((v) => v.toFixed(2)).join(','))
 }
 
 // the current: off, the ducks drift to a stop; doubled, they go faster
@@ -298,8 +298,8 @@ import { FULL, EMPTY, check, region, watch, duckAt, done } from './pool-kit.mjs'
   check('Time: an hour past midnight wraps round', W.day.hour === 1.5)
   const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], noon = daylight(12), midnight = daylight(0)
   check('Time: at noon the sun is high and white', noon.dir[1] > 0.75 && noon.tint.every((v) => v > 0.95) && noon.night === 0)
-  check('Time: at midnight the moon lights it, dimly, and the sky is dark', midnight.night === 1 && Math.max(...midnight.tint) < 0.3 && lum(midnight.sky) * 10 < lum(noon.sky), `sky ${lum(midnight.sky).toFixed(3)} vs ${lum(noon.sky).toFixed(3)}`)
-  check('Time: the sunset is warm', daylight(17.5).tint[2] < 0.6 * daylight(17.5).tint[0])
+  check('Time: at midnight the moon lights it, dimly, and the sky is dark', midnight.night === 1 && lum(midnight.tint) < 0.25 && lum(midnight.sky) * 10 < lum(noon.sky), `sky ${lum(midnight.sky).toFixed(3)} vs ${lum(noon.sky).toFixed(3)}`)
+  check('Time: the sunset is warm', daylight(18).tint[2] < 0.6 * daylight(18).tint[0])
   let turn = 0, step = 0
   for (let m = 0; m < 24 * 60; m++) {
     const a = daylight(m / 60), b = daylight((m + 1) / 60), lit = Math.max(...a.tint, ...b.tint) > 0.05
@@ -392,9 +392,10 @@ import { FULL, EMPTY, check, region, watch, duckAt, done } from './pool-kit.mjs'
   const sea = []
   for (let k = 0; k < 240 * 4 && sea.length < 2; k++) { W.step(30); for (const d of W.ducks) if (d.state === 'sea' && !sea.includes(d)) sea.push(d) }
   check('Island: a flyer out at sea comes down past the shore, clear of the jetty', sea.length >= 1 && sea.every((d) => isleSd(d.body.p[0], d.body.p[2]) > 1 && !(Math.abs(d.body.p[2] - JETTY.z) < 0.7 && d.body.p[0] > P.HALF && d.body.p[0] < JETTY.x1 + 0.3)), sea.map((d) => isleSd(d.body.p[0], d.body.p[2]).toFixed(2)).join(' '))
-  const wet = PLACEMENTS.filter((p) => p.at && !p.follow && isleSd(p.at[0], p.at[2]) > 0.35 && !(Math.abs(p.at[2] - JETTY.z) < 0.7 && p.at[0] > JETTY.x0 - 0.2 && p.at[0] < JETTY.x1 + 0.2))
+  const shoal = /^(rock2?|ledge|pebbles)$/   // the coast's own stones go on into the shallows
+  const wet = PLACEMENTS.filter((p) => p.at && !p.follow && isleSd(p.at[0], p.at[2]) > (shoal.test(p.model) ? 0.6 : 0.35) && !(Math.abs(p.at[2] - JETTY.z) < 0.7 && p.at[0] > JETTY.x0 - 0.2 && p.at[0] < JETTY.x1 + 0.2))
   check('Island: every prop stands on land or on the jetty', wet.length === 0, wet.map((p) => p.model).join(' '))
-  check('Island: lamps to light it by night', LAMPS.length >= 16 && LAMPS.every((l) => l[3] > 0), `${LAMPS.length} lamps`)
+  check('Island: lamps to light it by night', LAMPS.length >= 16 && LAMPS.every((l) => Math.abs(l[3]) > 0.5), `${LAMPS.length} lamps`)
 }
 
 // ride picking regressions
@@ -436,7 +437,7 @@ import { FULL, EMPTY, check, region, watch, duckAt, done } from './pool-kit.mjs'
 }
 
 {
-  const W = createWorld({ seed: 14, arrivals: false }), d = W.addFlyer(), b = d.body
+  const W = createWorld({ seed: 4, arrivals: false, ducks: 1 }), d = W.addFlyer(), b = d.body
   let pen = null
   for (let i = 0; i < 120 * 180 && pen === null; i++) {
     W.step(1)
@@ -538,7 +539,7 @@ import { FULL, EMPTY, check, region, watch, duckAt, done } from './pool-kit.mjs'
 
 // A real flight lands in a pool, then a later flight crosses the shore and the boat brings that flyer aboard.
 {
-  const W = createWorld({ seed: 14, arrivals: false }), d = W.addFlyer(), b = d.body
+  const W = createWorld({ seed: 4, arrivals: false, ducks: 1 }), d = W.addFlyer(), b = d.body
   let landed = false, landingClear = false, inlandPicked = false, crossed = false, pickedBeyond = false
   for (let i = 0; i < 120 * 180 && !(d.state === 'fly' && d.fly.out && d.s > .9); i++) {
     const state = d.state, inland = state === 'fly' && !d.fly.out

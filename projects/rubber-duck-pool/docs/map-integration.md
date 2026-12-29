@@ -1,5 +1,8 @@
 # Sampling assets in the WebGPU map
 
+> Kept as a record. The sampling set it describes (`public/props/sampling.bin`, its manifest, `sampling-shapes.js`,
+> `tools/build_sampling.py`) was removed on 2026-12-28: every model of it had been made again in `public/props/resort.bin`.
+
 The browser runs native WebGPU JavaScript. Blender authors and converts the models; Unity is an optional lookdev
 consumer. This map does not require the Unity runtime or a Three.js GLTFLoader.
 

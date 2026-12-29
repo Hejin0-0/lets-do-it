@@ -5,6 +5,7 @@
 //        [--w 1600] [--h 900] [--mobile] [--headful] [--webgpu] [--reduced-motion] [--serve dist --path '#11']
 // --serve serves a built folder (a project's dist/) on a free local port for this run only, and --path is
 // appended to its address. --webgpu turns WebGPU on (the Mac's GPU, headless). --mobile is a 390x844 phone.
+// --shot's name says the format: .png, or .webp for a large detailed view (over 4 MB sent, Node drops the connection).
 // --reduced-motion makes the page see prefers-reduced-motion: reduce from its first load.
 // An --eval script can `await window.__input(steps)` for the browser's own input (see below).
 // Exit code 1 when the page logs an error or throws, or the --eval script throws.
@@ -72,6 +73,7 @@ const wsUrl = await new Promise((res, rej) => {
 // --- minimal CDP client -------------------------------------------------
 const ws = new WebSocket(wsUrl)
 await new Promise((r, j) => { ws.onopen = r; ws.onerror = j })
+ws.onclose = (e) => { console.error(`probe: Chrome's connection closed before the end (${e.code} ${e.reason || 'a picture over 4 MB? give --shot a .webp name'})`); chrome.kill('SIGKILL'); process.exit(1) }   // or what waits for an answer waits for ever
 let seq = 0
 const pending = new Map()
 const events = []
@@ -116,7 +118,7 @@ if (flag('reduced-motion')) await S('Emulation.setEmulatedMedia', { features: [{
 // --- real input for an --eval script: `await window.__input(steps)` sends each step as the browser's own input (CDP
 // Input.*), which the page's dispatchEvent cannot be: Tab moves focus, Enter and Space press the focused button, a tap is
 // a touch. Steps: { key: 'Tab', shift } (down and up), { down: 'w', repeat } (repeat: the key's auto-repeat), { up: 'w' }, { click: [x, y] }, { tap: [x, y] },
-// { drag: [x0, y0, x1, y1], button } (button: 'left' by default, or 'right' or 'middle').
+// { drag: [x0, y0, x1, y1], button } (button: 'left' by default, or 'right' or 'middle'), { swipe: [x0, y0, x1, y1] } (a drag by a finger).
 const KEYS = { Tab: [9, 'Tab'], Enter: [13, 'Enter', '\r'], Escape: [27, 'Escape'], ' ': [32, 'Space', ' '], ArrowLeft: [37, 'ArrowLeft'], ArrowUp: [38, 'ArrowUp'], ArrowRight: [39, 'ArrowRight'], ArrowDown: [40, 'ArrowDown'], PageUp: [33, 'PageUp'], PageDown: [34, 'PageDown'], End: [35, 'End'], Home: [36, 'Home'] }
 const keyOf = (k) => KEYS[k] || [k.toUpperCase().charCodeAt(0), 'Key' + k.toUpperCase(), k]
 const key = (type, k, shift, repeat) => { const [vk, code, text] = keyOf(k); return S('Input.dispatchKeyEvent', { type, key: k, code, windowsVirtualKeyCode: vk, modifiers: shift ? 8 : 0, autoRepeat: !!repeat, ...(type === 'keyDown' && text ? { text } : {}) }) }
@@ -131,6 +133,12 @@ async function input(step) {
     await S('Input.dispatchMouseEvent', { type: 'mousePressed', x: x0, y: y0, button, buttons, clickCount: 1 })
     for (let i = 1; i <= 8; i++) await S('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x0 + (x1 - x0) * i / 8, y: y0 + (y1 - y0) * i / 8, button, buttons })
     await S('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x1, y: y1, button, buttons: 0, clickCount: 1 })
+  }
+  else if (step.swipe) {
+    const [x0, y0, x1, y1] = step.swipe, touch = (type, ...touchPoints) => S('Input.dispatchTouchEvent', { type, touchPoints })
+    await touch('touchStart', { x: x0, y: y0 })
+    for (let i = 1; i <= 8; i++) await touch('touchMove', { x: x0 + (x1 - x0) * i / 8, y: y0 + (y1 - y0) * i / 8 })
+    await touch('touchEnd')
   }
   else if (step.tap) { await S('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: step.tap[0], y: step.tap[1] }] }); await S('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }) }
 }
@@ -156,7 +164,7 @@ try {
 } catch (e) { evalErr = String(e) }
 
 try {
-  const { data } = await S('Page.captureScreenshot', { format: 'png' })
+  const { data } = await S('Page.captureScreenshot', SHOT.endsWith('.webp') ? { format: 'webp', quality: 100 } : { format: 'png' })
   writeFileSync(SHOT, Buffer.from(data, 'base64'))
 } catch (e) { logs.push({ kind: 'error', text: 'screenshot failed: ' + e.message }) }
 
@@ -174,5 +182,5 @@ if (notes.length) { console.log(`\nLOG (${notes.length}):`); for (const l of not
 console.log('\nPROBE STATS:'); console.log(typeof stats === 'string' ? stats : JSON.stringify(stats))
 if (evalErr) console.log('probe eval error: ' + evalErr)
 
-ws.close(); chrome.kill('SIGKILL'); server?.close()
+ws.onclose = null; ws.close(); chrome.kill('SIGKILL'); server?.close()
 process.exit(bad.length || evalErr ? 1 : 0)

@@ -9,11 +9,16 @@ import { UO } from './renderer.js';
 const invShoulder = (y) => (y <= 0.8 ? y : 0.8 - 0.2 * Math.log(1 - Math.min(0.999, (y - 0.8) / 0.2)));
 export const paperRadiance = (hex) => srgbToLinear(hex).map(invShoulder);
 
-/** The sun: its direction, and the orthographic view of its shadow map round the block. */
-export function sunSetup(dir = [-0.5, 0.82, 0.16], centre = [0, 0.9, 0], extent = 4.1) {
+/** The sun: its direction, and the orthographic view of its shadow map: extent round centre, reach to either side of it along
+ * the light. texels: the map's width, to move it by whole texels only (a map that follows the camera would shimmer). */
+export function sunSetup(dir = [-0.5, 0.82, 0.16], centre = [0, 0.9, 0], extent = 4.1, reach = 14, texels = 0) {
   const l = Math.hypot(...dir), SUN = dir.map((x) => x / l);
-  const e = [centre[0] + SUN[0] * 14, centre[1] + SUN[1] * 14, centre[2] + SUN[2] * 14];
-  const VP = M4.mul(M4.ortho(-extent, extent, -extent, extent, 2, 28), M4.lookAt(e, centre, [0, 1, 0]).m);
+  if (texels) {
+    const { x, y } = M4.lookAt(SUN, [0, 0, 0], [0, 1, 0]), d = 2 * extent / texels, at = [x, y].map((a) => { const u = a[0] * centre[0] + a[1] * centre[1] + a[2] * centre[2]; return Math.round(u / d) * d - u; });
+    centre = centre.map((v, i) => v + x[i] * at[0] + y[i] * at[1]);
+  }
+  const e = centre.map((v, i) => v + SUN[i] * reach);
+  const VP = M4.mul(M4.ortho(-extent, extent, -extent, extent, 2, 2 * reach), M4.lookAt(e, centre, [0, 1, 0]).m);
   const SUNV = new Float32Array(48);
   SUNV.set(VP, 0); SUNV.set([e[0], e[1], e[2], 0], 32);
   return { SUN, VP, SUNV };
@@ -22,12 +27,38 @@ function refracted(sl) {   // the sun refracted by a flat sea, in the block fram
   const eta = 0.752, I = [-sl[0], -sl[1], -sl[2]], ci = sl[1], k = 1 - eta * eta * (1 - ci * ci), s = eta * ci - Math.sqrt(Math.max(0, k));
   return [eta * I[0], eta * I[1] + s, eta * I[2]];
 }
+const FOV = (34 * Math.PI) / 180;
 function camera(c, W, H) {
   const ce = Math.cos(c.el), eye = [c.target[0] + c.dist * ce * Math.sin(c.az), c.target[1] + c.dist * Math.sin(c.el), c.target[2] + c.dist * ce * Math.cos(c.az)];
   const L = M4.lookAt(eye, c.target, [0, 1, 0]), P = M4.persp(c.fov, W / H, 0.1, c.far);
   P[8] -= c.shift[0]; P[9] -= c.shift[1];   // lens shift: the block sits in the free space of the layout
   const vp = M4.mul(P, L.m);
   return { vp, inv: M4.inv(vp), eye, right: L.x, up: L.y, fwd: L.z.map((v) => -v) };
+}
+/** Where the overview's camera stands for a window of W by H: as near as keeps every fit point in it, clear of the page's
+ * blocks (rects [left, top, right, bottom]): { dist, shift }, shift the lens's. o: as createDioramaView's; middle: of
+ * several as near, the one that shifts the picture least. */
+export function frameView({ cam0, fitPoints, minDist = 3.5, maxDist = 28, middle = false }, W, H, rects = []) {
+  const m = 12, cam = { ...cam0, fov: FOV, far: 140 };
+  const ok = (d, sx, sy) => {
+    const v = camera({ ...cam, dist: d, shift: [sx, sy] }, W, H).vp;
+    for (const p of fitPoints) {
+      const w = v[3] * p[0] + v[7] * p[1] + v[11] * p[2] + v[15];
+      const x = ((v[0] * p[0] + v[4] * p[1] + v[8] * p[2] + v[12]) / w * 0.5 + 0.5) * W, y = (0.5 - (v[1] * p[0] + v[5] * p[1] + v[9] * p[2] + v[13]) / w * 0.5) * H;
+      if (x < m || x > W - m || y < m || y > H - m) return false;
+      for (const q of rects) if (x > q[0] && x < q[2] && y > q[1] && y < q[3]) return false;
+    }
+    return true;
+  };
+  let best = { d: maxDist, sx: 0, sy: 0 };
+  for (let cx = 0.28; cx <= 0.72; cx += 0.02) for (let cy = 0.36; cy <= 0.7; cy += 0.03) {
+    const sx = cx * 2 - 1, sy = 1 - cy * 2;
+    if (!ok(maxDist, sx, sy)) continue;
+    let lo = minDist, hi = maxDist;
+    for (let it = 0; it < 16; it++) { const mid = (lo + hi) / 2; if (ok(mid, sx, sy)) hi = mid; else lo = mid; }
+    if (hi < best.d - 1e-3 || (middle && hi < best.d + 1e-3 && Math.hypot(sx, sy) < Math.hypot(best.sx, best.sy))) best = { d: hi, sx, sy };
+  }
+  return { dist: Math.min(maxDist, best.d * 1.02), shift: [best.sx, best.sy] };
 }
 /** Points along the block's edges (base and top) that framing keeps in view. */
 export function blockEdgePoints(half, top) {
@@ -63,23 +94,27 @@ const CURSOR = { 'is-pick': 'pointer', 'is-water': 'crosshair', 'is-tilt': 'move
 
 /**
  * o: { canvas, signal, renderer, block, water, sun (sunSetup()), cam0: { az, el, target }, fitPoints, tiltMax, far? (the far plane; 140),
- *      maxDpr? (the most device pixels drawn per CSS pixel; 2), minDist?, maxDist? (the zoom's range; 3.5, 28),
+ *      maxDpr? (the most device pixels drawn per CSS pixel; 2), sharpness? (a getter: how many pixels, of those there would be; 1; call sharpen() when it changes), minDist?, maxDist? (the zoom's range; 3.5, 28),
  *      obstacles() -> [element], pick(o, d) -> { kind: 'water' | 'block' | other, point?, ... } | null (block-local ray),
  *      bodies?: { grab(b), hold(b, p), throw(b, v), tap?(b) } (the 'body' kind: grab, carry, throw; a quick press that
  *        hardly moves is a tap),
  *      handlers?: { [kind]: { start(hit, ray, view) -> state, move?(state, ray), end?(state, cancel), tap?(state) } } (one
  *        without move only taps: a press on it that moves 6 px turns the camera, as a press on nothing does),
  *      onInterrupt?() (called once when player input drops a running camera ease),
+ *      turn?(dx, dy), zoom?(k) (a drag of so many pixels that would turn the camera, a pinch that would take it k times as
+ *        far: true when the page has done something else with it, as from a seat, where the head turns and not the camera),
+ *      clearance?(p) (how far a block-local point is from what a camera must not fly through: an ease that would come
+ *      near it takes another way),
  *      reduced? (prefers-reduced-motion: resetView and lookFrom cut to the view instead of easing) }
  */
 export function createDioramaView(o) {
   const { canvas, signal, renderer, block, water, cam0 } = o;
   const on = (el, ev, fn, opt) => el.addEventListener(ev, fn, { signal, ...opt });
-  const cam = { az: cam0.az, el: cam0.el, dist: 11.2, target: cam0.target.slice(), shift: [0, 0], fov: (34 * Math.PI) / 180, far: o.far || 140 };
+  const cam = { az: cam0.az, el: cam0.el, dist: 11.2, target: cam0.target.slice(), shift: [0, 0], fov: FOV, far: o.far || 140 };
   const zoom = [o.minDist ?? 3.5, o.maxDist ?? 28];   // how near and how far framing, a pinch or the wheel may take the camera
-  let cssW = 1, cssH = 1, fitDist = cam.dist, userZoomed = false, ease = null, view = camera(cam, 1, 1);
+  let cssW = 1, cssH = 1, fitDist = cam.dist, framed = cam.shift, centred = false, userZoomed = false, ease = null, view = camera(cam, 1, 1);
   const dropEase = () => { if (!ease) return; ease = null; o.onInterrupt?.(); };
-  const pose = () => ({ az: cam.az, el: cam.el, dist: cam.dist, target: cam.target.slice() });
+  const pose = () => ({ az: cam.az, el: cam.el, dist: cam.dist, target: cam.target.slice(), shift: cam.shift });
   const Mb = new Float32Array(16), Mi = new Float32Array(16), CAMV = new Float32Array(48);
 
   // ----- framing: the fit points in the free space, clear of the page's blocks -----
@@ -93,35 +128,20 @@ export function createDioramaView(o) {
     return out;
   }
   function fit() {
-    const W = cssW, H = cssH, m = 12, obs = obstacleRects();
-    const ok = (d, sx, sy) => {
-      const v = camera({ ...cam, az: cam0.az, el: cam0.el, target: cam0.target, dist: d, shift: [sx, sy] }, W, H).vp;
-      for (const p of o.fitPoints) {
-        const w = v[3] * p[0] + v[7] * p[1] + v[11] * p[2] + v[15];
-        const x = ((v[0] * p[0] + v[4] * p[1] + v[8] * p[2] + v[12]) / w * 0.5 + 0.5) * W, y = (0.5 - (v[1] * p[0] + v[5] * p[1] + v[9] * p[2] + v[13]) / w * 0.5) * H;
-        if (x < m || x > W - m || y < m || y > H - m) return false;
-        for (const q of obs) if (x > q[0] && x < q[2] && y > q[1] && y < q[3]) return false;
-      }
-      return true;
-    };
-    let best = { d: zoom[1], sx: 0, sy: 0 };
-    for (let cx = 0.28; cx <= 0.72; cx += 0.02) for (let cy = 0.36; cy <= 0.7; cy += 0.03) {
-      const sx = cx * 2 - 1, sy = 1 - cy * 2;
-      if (!ok(zoom[1], sx, sy)) continue;
-      let lo = zoom[0], hi = zoom[1];
-      for (let it = 0; it < 16; it++) { const mid = (lo + hi) / 2; if (ok(mid, sx, sy)) hi = mid; else lo = mid; }
-      if (hi < best.d - 1e-3) best = { d: hi, sx, sy };
-    }
-    fitDist = Math.min(zoom[1], best.d * 1.02);
-    cam.shift = [best.sx, best.sy];
+    const f = frameView(o, cssW, cssH, obstacleRects());
+    fitDist = f.dist; framed = f.shift; if (!centred) cam.shift = framed;
     if (!userZoomed && !ease) cam.dist = fitDist;
+  }
+  /** The canvas's pixels for its size and o.sharpness (how many of them: above 1 lifts the limit, below 1 takes from what there is); whether they changed. */
+  function sharpen() {
+    const k = o.sharpness ?? 1, dpr = Math.min(window.devicePixelRatio || 1, o.maxDpr ?? 2, Math.sqrt(2.4e6 * Math.max(1, k) / (cssW * cssH))) * Math.sqrt(Math.min(1, k));
+    const was = renderer.size?.[0]; renderer.resize(Math.round(cssW * dpr), Math.round(cssH * dpr));
+    return renderer.size?.[0] !== was;
   }
   function resize() {
     const r = canvas.getBoundingClientRect();
     cssW = Math.max(1, r.width); cssH = Math.max(1, r.height);
-    const dpr = Math.min(window.devicePixelRatio || 1, o.maxDpr ?? 2, Math.sqrt(2.4e6 / (cssW * cssH)));
-    renderer.resize(Math.round(cssW * dpr), Math.round(cssH * dpr));
-    fit();
+    sharpen(); fit();
   }
 
   // ----- picking and input -----
@@ -173,7 +193,7 @@ export function createDioramaView(o) {
     const h = hit && handlers[hit.kind];
     if (h) drag = { mode: 'own', h, id: e.pointerId, s: h.start(hit, r, view), x: e.clientX, y: e.clientY, t: now, moved: 0 };
     else if (hit && hit.kind === 'water') {
-      drag = { mode: 'stir', id: e.pointerId, last: hit.point, t: now, lv: water.levelAt(hit.point[0], hit.point[2]) };
+      drag = { mode: 'stir', id: e.pointerId, last: hit.point, t: now, lv: water.levelAt(hit.point[0], hit.point[2]), at: hit.point, t0: now, x: e.clientX, y: e.clientY };
       water.stir(hit.point[0], hit.point[2], 0);
     } else if (hit && hit.kind === 'block') {
       block.grab();
@@ -184,9 +204,11 @@ export function createDioramaView(o) {
   function moveDrag(e) {
     const now = performance.now();
     if (drag.mode === 'orbit') {
-      cam.az -= (e.clientX - drag.x) * 0.0055;
-      cam.el = Math.min(1.35, Math.max(0.06, cam.el + (e.clientY - drag.y) * 0.0045));
-      drag.x = e.clientX; drag.y = e.clientY; dropEase();
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      drag.x = e.clientX; drag.y = e.clientY;
+      if (o.turn?.(dx, dy)) return;
+      const az = cam.az - dx * 0.0055, el = Math.min(1.35, Math.max(0.06, cam.el + dy * 0.0045));
+      Object.assign(cam, [{ az, el }, { az }, { el }].find((to) => free({ ...cam, ...to }))); dropEase();
     } else if (drag.mode === 'tilt') {
       const k = o.tiltMax / (0.26 * Math.min(cssW, cssH)), dx = (e.clientX - drag.x) * k, dy = (e.clientY - drag.y) * k;
       const ca = Math.cos(cam.az), sa = Math.sin(cam.az);
@@ -194,6 +216,7 @@ export function createDioramaView(o) {
       const d = [ca * dx + sa * dy, -sa * dx + ca * dy];
       block.setTarget(drag.t0[0] + d[1], drag.t0[1] - d[0]);
     } else if (drag.mode === 'stir') {
+      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) >= 6) drag.moved = true;
       const r = rayAt(e.clientX, e.clientY), p = planeHit(r, [0, drag.lv, 0], [0, 1, 0]);
       if (!p || Math.abs(p[0]) > water.half || Math.abs(p[2]) > water.half) { drag.last = null; return; }
       if (drag.last) {
@@ -217,6 +240,7 @@ export function createDioramaView(o) {
       if (!cancel && drag.h.tap && drag.moved < 6 && performance.now() - drag.t < 300) drag.h.tap(drag.s);
       else drag.h.end?.(drag.s, cancel);
     } else if (drag.mode === 'tilt') block.release();
+    else if (drag.mode === 'stir' && !cancel && !drag.moved && performance.now() - drag.t0 < 300) o.onWaterTap?.(drag.at);
     drag = null;
   }
   function endDrag(cancel = false, e = null) {
@@ -248,7 +272,10 @@ export function createDioramaView(o) {
     if (drag.mode === 'pinch') {
       if (ptrs.size < 2) return;
       const [a, b] = [...ptrs.values()];
-      cam.dist = Math.min(zoom[1], Math.max(zoom[0], (drag.dist0 * drag.d0) / (Math.hypot(a.x - b.x, a.y - b.y) || 1)));
+      const d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      if (o.zoom?.((drag.was ?? drag.d0) / d)) { drag.was = d; return; }
+      const dist = Math.min(zoom[1], Math.max(zoom[0], (drag.dist0 * drag.d0) / d));
+      if (free({ ...cam, dist })) cam.dist = dist;
       userZoomed = true; dropEase();
       return;
     }
@@ -285,28 +312,76 @@ export function createDioramaView(o) {
   on(window, 'blur', cancel);
   if (globalThis.document) on(document, 'visibilitychange', () => { if (document.hidden) cancel(); });
 
+  // ----- a flight from one view to another: round the target the short way; or, if things stand in that (o.clearance),
+  // over them, or straight there turning on the way and swinging out to a side, lower or higher -----
+  const goal = (e) => e.to || { ...cam0, dist: fitDist };
+  const eyeOf = (c) => { const ce = Math.cos(c.el); return [c.target[0] + c.dist * ce * Math.sin(c.az), c.target[1] + c.dist * Math.sin(c.el), c.target[2] + c.dist * ce * Math.cos(c.az)]; };
+  /** Whether the camera may stand so: clear of things, or at least no nearer to them than it is. */
+  const free = (c) => { if (!o.clearance) return true; const near = (q) => o.clearance(block.toLocal(eyeOf(q))), d = near(c); return d >= 0.1 || d >= near(cam); };
+  function onWay(e, s, t) {
+    const f = e.from, to = goal(e), mix = (a, b) => a + (b - a) * s, { lift = 0, side, up = 0, when = 0.5 } = e.way || {}, q = s / (s + (1 - s) * when / (1 - when)), out = 4 * q * (1 - q);   // farthest out at `when`
+    const turn = ((to.az - f.az + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+    const c = { az: f.az + turn * s, el: mix(f.el, to.el) + lift * out, dist: mix(f.dist, to.dist), target: f.target.map((v, k) => mix(v, to.target[k])) };
+    if (side !== undefined) {
+      const a = eyeOf(f), b = eyeOf(to), now = eyeOf(c), swing = [out * side * (b[2] - a[2]), out * up * Math.hypot(a[0] - b[0], a[2] - b[2]), out * side * (a[0] - b[0])];
+      c.target = c.target.map((v, k) => v + mix(a[k], b[k]) + swing[k] - now[k]);
+    }
+    // coming down from a view of the whole, the head turns evenly through the time of it and not with the flight, which has
+    // nearly arrived by then; nor by what was looked at, which the eye flies past
+    if (o.clearance && e.to && f.dist > 6) {
+      const q = Math.min(1, Math.max(0, (t - 0.12) / 0.88)), w = q * q * (3 - 2 * q), eye = eyeOf(c);
+      c.az = f.az + turn * w; c.el = f.el + (to.el - f.el) * w;
+      const ce = Math.cos(c.el); c.target = [eye[0] - c.dist * ce * Math.sin(c.az), eye[1] - c.dist * Math.sin(c.el), eye[2] - c.dist * ce * Math.cos(c.az)];
+    }
+    return c;
+  }
+  /** How far along a flight is at t (0 to 1): off at once and slowing; a long one down to a seat gathers way first. */
+  const pace = (e, t) => 1 - (1 - (o.clearance && e.to ? t ** 1.3 : t)) ** 3;
+  const WAYS = [{}, { lift: 0.35 }, { lift: 0.7 }, ...[0.5, 0.25, 0.8].flatMap((when) => [0, -0.05, -0.12, 0.15, 0.4].flatMap((up) => [0, 0.1, -0.1, 0.2, -0.2, 0.3, -0.3, 0.5, -0.5, 0.7, -0.7].map((side) => ({ side, up, when }))))];   // the plainest first
+  function steer(e) {
+    if (!o.clearance || !e.dur) return;
+    let least = Infinity, chosen = null;
+    for (const way of WAYS) {
+      e.way = way;
+      let hidden = way.side === undefined ? 0 : Math.abs(way.side) + Math.abs(way.up) + (way.when === 0.5 ? 0 : 0.5);   // of 60 moments of the flight, how many something fills the picture (and a little for going a longer way about)
+      for (let k = 1; k <= 60 && hidden < least; k++) {
+        const s = pace(e, k / 60);
+        const c = o.clearance(block.toLocal(eyeOf(onWay(e, s, k / 60)))); hidden += (s > 0.97 ? 0 : Math.max(0, 1 - c / 0.35)) + (c < 0.08 ? 15 : 0);   // (near a thing is a nuisance, but the last of it is the seat's own place; through a thing is worse, there too)
+      }
+      if (hidden < least - 0.05) { least = hidden; chosen = way; }
+    }
+    e.way = chosen;
+  }
+
   return {
     cam,
     get fitDist() { return fitDist; },
-    resize, rayAt, planeHit, setCursor, cancel,
+    resize, sharpen, rayAt, planeHit, setCursor, cancel, free,
     /** Size the canvas, frame the block and start at the framed distance. */
     start() { resize(); cam.dist = fitDist; setCursor(''); },
-    /** Ease back to the framed starting view. */
-    resetView() { userZoomed = false; ease = { t: 0, dur: o.reduced ? 0 : 0.7, from: pose(), to: null }; },
-    /** Ease to a view from eye looking at target (block-local points), as from a seat. Orbiting from there turns round the target. */
-    lookFrom(eye, target, dur = 1.1) {
+    /** Ease back to the framed starting view. near: turn, on the way, round a point this far before the eye (from a seat
+     * looking out: the seat stays in the picture, where round what it looked at the view would sweep over what lies beyond). */
+    resetView(dur = 0.7, near = 0) {
+      const from = pose(); if (near && from.dist > near) { const eye = eyeOf(from); from.target = eye.map((v, k) => v + (from.target[k] - v) * near / from.dist); from.dist = near; }
+      userZoomed = centred = false; ease = { t: 0, dur: o.reduced ? 0 : dur, from, to: null }; steer(ease);
+    },
+    /** What the mouse is over (the last pick's hit), or null: nothing, or no mouse. */
+    get hovered() { return hover?.hit ?? null; },
+    /** Ease to a view from eye looking at target (block-local points), as from a seat. Orbiting from there turns round the target.
+     * middle: the target in the middle of the window, whatever the framing had shifted the lens by. */
+    lookFrom(eye, target, dur = 1.1, middle = false) {
       const e = block.toWorld(eye), t = block.toWorld(target), d = [e[0] - t[0], e[1] - t[1], e[2] - t[2]], dist = Math.hypot(...d);
-      userZoomed = true;
+      userZoomed = true; centred ||= middle;
       ease = { t: 0, dur: o.reduced ? 0 : dur, from: pose(), to: { az: Math.atan2(d[0], d[2]), el: Math.asin(d[1] / dist), dist, target: t } };
+      steer(ease);
     },
     /** Once per frame: ease the camera after a reset or to a seat, answer the hover, and write the core uniforms. Returns the camera block. */
     frame(dt, U, time) {
       if (ease) {
         ease.t = ease.dur > 0 ? Math.min(1, ease.t + dt / ease.dur) : 1;
-        const s = 1 - (1 - ease.t) ** 3, f = ease.from, to = ease.to || { ...cam0, dist: fitDist };
-        const turn = ((to.az - f.az + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;   // the short way round
-        cam.az = f.az + turn * s; cam.el = f.el + (to.el - f.el) * s; cam.dist = f.dist + (to.dist - f.dist) * s;
-        cam.target = f.target.map((v, k) => v + (to.target[k] - v) * s);
+        const s = pace(ease, ease.t), f = ease.from, lens = centred ? [0, 0] : framed;
+        Object.assign(cam, onWay(ease, s, ease.t));
+        cam.shift = ease.t < 1 ? f.shift.map((v, k) => v + (lens[k] - v) * s) : lens;
         if (ease.t >= 1) ease = null;
       }
       view = camera(cam, cssW, cssH);
@@ -318,7 +393,7 @@ export function createDioramaView(o) {
       }
       const [W, H] = renderer.size, sun = o.sun;
       block.matrices(Mb, Mi);
-      U.set(Mb, UO.M); U.set(Mi, UO.MINV); U.set(sun.VP, UO.SUNVP);
+      U.set(Mb, UO.M); U.set(Mi, UO.MINV); U.set(sun.VP, UO.SUNVP); if (sun.far) U.set(sun.far.VP, UO.SUNFAR);
       U.set([view.eye[0], view.eye[1], view.eye[2], time], UO.EYE);
       U.set([block.shear[0], block.shear[1], block.squash, water.level], UO.WOB);
       U.set([sun.SUN[0], sun.SUN[1], sun.SUN[2], 0], UO.SUN);

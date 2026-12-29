@@ -15,6 +15,7 @@ import {
   cameraPosition,
   sin,
   cos,
+  sign,
   abs,
   pow,
   exp,
@@ -27,6 +28,7 @@ import {
   step,
   min,
   max,
+  cross,
   dot,
   length,
   normalize,
@@ -186,6 +188,7 @@ export function createSanctuaryWaterNodeMaterial({
   const uMineralStrength = uniform(0.0);
   const uBiolum = uniform(0.0);
   const uWakes = uniformArray(wakesArr);
+  const trailArr = Array.from({ length: 24 }, () => new THREE.Vector4()), uTrail = uniformArray(trailArr); // the wakes of ducks under way, two each: where, which way (x, z); how strong, how bent
   const uLamps = lamps.length ? uniformArray(lamps) : null;
 
   const uniforms = {
@@ -201,6 +204,7 @@ export function createSanctuaryWaterNodeMaterial({
     uMineralStrength,
     uBiolum,
     uWakes: { value: wakesArr },
+    uTrail: { value: trailArr },
   };
 
   const mat = new THREE.MeshBasicNodeMaterial({
@@ -352,6 +356,21 @@ export function createSanctuaryWaterNodeMaterial({
       });
     });
 
+    // a duck's wake: two arms opening behind it, feathered, with low waves across between them
+    Loop(trailArr.length / 2, ({ i }) => {
+      const at = uTrail.element(i.mul(2)), how = uTrail.element(i.mul(2).add(1));
+      If(how.x.greaterThan(0.01), () => {
+        const rel = p.sub(at.xy), way = at.zw, back = dot(rel, way).negate().add(0.10).toVar(), side = rel.x.mul(way.y).sub(rel.y.mul(way.x)).add(how.y.mul(back).mul(back).mul(0.5)).toVar();
+        If(back.greaterThan(0).and(back.lessThan(1.7)).and(abs(side).lessThan(0.85)), () => {
+          const wide = back.mul(0.36).add(0.06), off = abs(side).sub(wide).div(back.mul(0.030).add(0.038)), fades = exp(back.mul(-1.5)).mul(smoothstep(0.0, 0.14, back)).mul(smoothstep(1.7, 1.2, back)).mul(how.x);
+          const arm = off.mul(exp(off.mul(off).negate())).mul(sin(back.mul(34)).mul(0.35).add(0.75)), across = sin(back.mul(24)).mul(smoothstep(1.0, 0.5, abs(side).div(wide))).mul(0.16);
+          const right = vec2(way.y, way.x.negate());
+          grad.addAssign(right.mul(sign(side)).mul(0.94).add(way.mul(0.34)).mul(arm).add(way.mul(across)).mul(fades).mul(2.1));
+          wakeFoam.addAssign(exp(off.mul(off).negate()).mul(exp(back.mul(-3.2))).mul(fades).mul(how.x).mul(0.75));
+        });
+      });
+    });
+
     const rain = rainOn(wp).toVar();
     If(rain.greaterThan(0.02), () => {
       const r0 = rainRipples(p, uTime, rain);
@@ -473,6 +492,16 @@ const cloudHeap = Fn(([pIn]) => {
   return v;
 }).setLayout({ name: 'cloudHeap', type: 'float', inputs: [{ name: 'pIn', type: 'vec2' }] });
 
+/** The clear sky along `dir`: its height, the haze along the horizon, and at sundown, between the apricot and the blue, a
+ * band of pale gold and then one of thin green. The dome shows it and the sea mirrors it. */
+const clearSky = (u, dir) => {
+  const elev = clamp(dir.y, 0.0, 1.0), sun = normalize(u.uSunDir), gold = elev.sub(0.17).div(0.13), jade = elev.sub(0.36).div(0.17);
+  const setting = clamp(float(1.0).sub(sun.y.mul(2.1)), 0.0, 1.0).mul(float(1.0).sub(u.uNight)).mul(dot(dir.xz, sun.xz).mul(0.35).add(0.65));
+  return mix(u.uSky.mul(float(1.0).sub(elev.mul(0.22))), hazeToward(u, dir), exp(elev.mul(-5.2)).mul(0.94))
+    .add(vec3(0.420, 0.235, 0.075).mul(exp(gold.mul(gold).negate())).add(vec3(0.045, 0.110, 0.095).mul(exp(jade.mul(jade).negate()))).mul(setting))
+    .add(u.uSunTint.mul(pow(max(dot(dir, sun), 0.0), 10.0).mul(0.52)).mul(float(0.52).add(clamp(float(1.0).sub(abs(sun.y).mul(2.1)), 0.0, 1.0).mul(0.52))).mul(float(1.0).sub(u.uOvercast.mul(0.68))));
+};
+
 export function createSkyDomeNodeMaterial() {
   const clouds = createCloudSky();
   const { uSky, uHaze, uSunDir, uSunTint, uNight, uOvercast } = clouds.uniforms;
@@ -489,18 +518,10 @@ export function createSkyDomeNodeMaterial() {
 
   mat.colorNode = Fn(() => {
     const dir = normalize(positionLocal);
-    const elev = clamp(dir.y, 0.0, 1.0);
-    const horizonBand = exp(elev.mul(-5.2));
-    const col = mix(uSky.mul(float(1.0).sub(elev.mul(0.22))), hazeToward(uniforms, dir), horizonBand.mul(0.94)).toVar();
-
-    const sunDir = normalize(uSunDir);
-    // sundown: between the apricot and the blue lies a band of pale gold, then one of thin green
-    const setting = clamp(float(1.0).sub(sunDir.y.mul(2.1)), 0.0, 1.0).mul(float(1.0).sub(uNight)).mul(dot(dir.xz, sunDir.xz).mul(0.35).add(0.65));
-    const gold = elev.sub(0.17).div(0.13), jade = elev.sub(0.36).div(0.17);
-    col.addAssign(vec3(0.420, 0.235, 0.075).mul(exp(gold.mul(gold).negate())).add(vec3(0.045, 0.110, 0.095).mul(exp(jade.mul(jade).negate()))).mul(setting));
+    const col = clearSky(uniforms, dir).toVar(), sunDir = normalize(uSunDir);
     const sunDot = max(dot(dir, sunDir), 0.0);
-    const sunGlow = pow(sunDot, 10.0).mul(0.52).add(pow(sunDot, 180.0).mul(1.35));
-    const sunDisc = smoothstep(0.9978, 0.9992, sunDot).mul(2.1);
+    const sunGlow = pow(sunDot, 180.0).mul(1.35);
+    const moon = smoothstep(0.30, 0.55, uNight), sunDisc = smoothstep(0.9978, 0.9992, sunDot).mul(2.1).mul(float(1.0).sub(moon)); // the moon has a face of its own, below
     const twilight = clamp(float(1.0).sub(abs(sunDir.y).mul(2.1)), 0.0, 1.0);
     col.addAssign(uSunTint.mul(sunGlow.add(sunDisc)).mul(float(0.52).add(twilight.mul(0.52))).mul(float(1.0).sub(uOvercast.mul(0.68))));
 
@@ -514,14 +535,17 @@ export function createSkyDomeNodeMaterial() {
 
     const auroraAmt = smoothstep(0.34, 0.78, uNight).mul(float(0.16).add(uAuroraBoost.mul(1.0))).mul(float(1.0).sub(uOvercast.mul(0.75)));
     If(auroraAmt.greaterThan(0.02).and(dir.y.greaterThan(0.06)), () => {
-      const aCoord = vec2(dir.x.mul(3.4).add(sin(dir.z.mul(2.6).add(uTime.mul(0.22))).mul(0.85)), dir.y.mul(2.4));
-      const waveA = sin(aCoord.x.mul(2.3).add(uTime.mul(0.42))).mul(0.5).add(0.5);
-      const waveB = sin(aCoord.x.mul(4.1).sub(uTime.mul(0.31)).add(dir.z.mul(2.2))).mul(0.5).add(0.5);
-      const curtain = pow(waveA.mul(waveB), 1.65)
-        .mul(smoothstep(0.07, 0.24, dir.y))
-        .mul(float(1.0).sub(smoothstep(0.46, 0.78, dir.y)));
-      const auroraCol = mix(vec3(0.08, 0.92, 0.68), vec3(0.58, 0.24, 0.98), smoothstep(0.18, 0.56, dir.y));
-      col.addAssign(auroraCol.mul(curtain).mul(auroraAmt).mul(0.72));
+      // folded curtains hung over the bay: winding lines in the sky, each seen at ten heights at once, so every part of one draws up into a ray
+      const flat = vec2(dir.x, dir.z).div(dir.y.add(0.16)).mul(0.62), glow = vec3(0).toVar(), wide = length(flat).mul(0.030).add(0.030);
+      for (let k = 0; k < 10; k++) {
+        const up = k / 9, q = flat.mul(1 + up * 0.36), x = q.x.mul(0.9).add(uTime.mul(0.008));
+        const v = q.y.div(1.5).add(vnoise2(vec2(x, 3.1)).mul(1.1)).add(vnoise2(vec2(x.mul(3.7), uTime.mul(0.03))).mul(0.30)), line = fract(v).sub(0.5).abs();
+        const there = smoothstep(0.26, 0.82, vnoise2(vec2(x.mul(0.62).add(5), floor(v).mul(7.3).add(uTime.mul(0.012)))));   // a curtain thins and narrows a long way before it ends: none stops at a cut edge
+        const ray = vnoise2(vec2(q.x.mul(21).add(uTime.mul(0.12)), floor(v).mul(3.7))).mul(0.75).add(0.25);
+        glow.addAssign(mix(vec3(0.10, 0.95, 0.55), vec3(0.42, 0.22, 0.85), up).mul(smoothstep(wide.mul(there.mul(0.75).add(0.25)), 0.0, line)).mul(ray).mul(there).mul(1.25).mul((1 - up) ** 1.4 * 0.30 + 0.03));
+      }
+      const curtain = smoothstep(0.08, 0.22, dir.y).mul(float(1.0).sub(smoothstep(0.50, 0.85, dir.y)));
+      col.addAssign(glow.mul(curtain).mul(auroraAmt).mul(0.95));
     });
 
     If(uNight.greaterThan(0.14).and(dir.y.greaterThan(0.05)).and(uOvercast.lessThan(0.75)), () => {
@@ -542,10 +566,17 @@ export function createSkyDomeNodeMaterial() {
         const point = float(1.0).sub(smoothstep(size.mul(0.35), size, length(dir.sub(at))));
         const power = pow(fract(h.mul(417.3)), 7.0).mul(2.1).add(0.13);
         const twinkle = float(0.82).add(sin(uTime.mul(float(1.3).add(fract(h.mul(91.7)).mul(2.6))).add(h.mul(600.0))).mul(0.18));
-        const mask = smoothstep(0.03, 0.30, dir.y).mul(smoothstep(0.14, 0.68, uNight)).mul(float(1.0).sub(uOvercast));
+        const mask = smoothstep(0.9988, 0.9980, sunDot).mul(smoothstep(0.03, 0.30, dir.y)).mul(smoothstep(0.14, 0.68, uNight)).mul(float(1.0).sub(uOvercast));
         const starTint = mix(vec3(0.78, 0.88, 1.0), vec3(1.0, 0.86, 0.68), fract(h.mul(43.1)));
         col.addAssign(starTint.mul(point).mul(power).mul(twinkle).mul(mask));
       });
+    });
+    If(sunDot.greaterThan(0.9985).and(moon.greaterThan(0.001)), () => { // the moon: grey seas on it, darker toward its limb, and no star shines through
+      const right = normalize(cross(vec3(0, 1, 0), sunDir)), top = cross(sunDir, right), R = 0.031;
+      const m = vec2(dot(dir, right), dot(dir, top)).div(R), r2 = dot(m, m), seas = vnoise2(m.mul(1.55).add(3.7)).mul(0.65).add(vnoise2(m.mul(4.1).add(9.1)).mul(0.35));
+      const face = vec3(1.0, 0.965, 0.89).mul(mix(float(1.0), float(0.56), smoothstep(0.47, 0.66, seas))).mul(float(1.0).sub(r2.mul(0.28))).mul(1.55);
+      const edge = fwidth(r2).max(0.02);
+      col.assign(mix(col, face, smoothstep(float(1.0).add(edge), float(1.0).sub(edge), r2).mul(moon).mul(float(1.0).sub(uOvercast.mul(0.85)))));
     });
 
     col.assign(clouds.over(col, dir));
@@ -616,7 +647,7 @@ export function createCoastalOceanNodeMaterial({ shore = null, clouds = null, po
 
     const shallowBand = float(1.0).sub(smoothstep(0.0, 11.0, max(0.0, sd))).toVar();
     // what comes back up out of the water: next to nothing from the deep, more off the island's shelf; less under a low sun
-    const lit = smoothstep(-0.1, 0.6, uSunDir.y).mul(0.6).add(0.4).toVar();
+    const lit = smoothstep(-0.1, 0.6, uSunDir.y).mul(0.82).add(0.18).toVar();
     const shelf = uShallow.mul(lit).toVar();
     // under the pier and the arches little light goes in, and little comes back
     const open = shore ? share(skyAt(wp, vec3(0, 1, 0), 0.5), vec3(0, 1, 0)).toVar() : float(1), sunny = float(1).toVar();
@@ -630,7 +661,7 @@ export function createCoastalOceanNodeMaterial({ shore = null, clouds = null, po
       const bedAt = xz.sub(V.xz.div(max(V.y, 0.3)).mul(0.9)).add(slope.mul(0.8)), weed = smoothstep(0.42, 0.62, vnoise2(bedAt.mul(0.42)).mul(0.65).add(vnoise2(bedAt.mul(1.35)).mul(0.35))).mul(smoothstep(0.12, 0.5, V.y));
       shelf.mulAssign(mix(vec3(1), vec3(0.30, 0.36, 0.40), weed.mul(shallowBand)));
     });
-    const waterCol = mix(uSea.mul(vec3(1.2, 0.52, 0.56)).mul(lit).mul(open.mul(0.7).add(0.3)).add(vec3(0.001, 0.003, 0.004)), shelf, shallowBand.mul(0.36)).toVar();
+    const waterCol = mix(uSea.mul(vec3(1.2, 0.60, 0.42)).mul(lit).mul(open.mul(0.7).add(0.3)).add(vec3(0.001, 0.003, 0.004)), shelf, shallowBand.mul(0.36)).toVar();
 
     const crest = smoothstep(0.08, 0.34, wp.y.add(4.15));
     waterCol.addAssign(shelf.mul(crest).mul(float(0.14).sub(uNight.mul(0.06))));
@@ -639,9 +670,15 @@ export function createCoastalOceanNodeMaterial({ shore = null, clouds = null, po
     const nv = dot(N, V), facing = min(nv.add(sqrt(nv.mul(nv).add(0.010))).mul(0.5), 1);
     // a rough sea turns its facets to the eye: it never quite becomes a mirror toward the horizon
     const fresnel = float(0.02).add(float(0.98).mul(pow(float(1.0).sub(facing), exp(spread.mul(-2.69)).mul(5.0))).div(pow(spread, 1.5).mul(22.7).add(1.0))).toVar();
+    // under a low sun the near sea is dark and the far sea takes the sky's fire: the sky's rim is by far the brightest thing there is
+    const low = float(1).sub(smoothstep(0.04, 0.42, uSunDir.y)).mul(float(1).sub(uNight.mul(uNight).mul(0.95))).toVar();
+    fresnel.assign(min(fresnel.mul(low.mul(1.9).add(1)), 0.92));
     // (nor does a facet that leans too far mirror the horizon's bright rim: it shows the wave in front, so the look-up eases off)
-    const ry = reflect(V.negate(), N).y, up = ry.add(sqrt(ry.mul(ry).add(0.07))).mul(0.5).add(spread.mul(0.9)).toVar();
-    const reflCol = mix(hazeToward(uniforms, reflect(V.negate(), N)), uSky.mul(0.92), up.add(0.03).div(up.add(0.24)).mul(1.15)).mul(mix(0.92, 0.72, uNight)).toVar();
+    const ry = reflect(V.negate(), N).y, up = ry.add(sqrt(ry.mul(ry).add(0.05))).mul(0.5).add(spread.mul(0.55)).toVar();
+    const RN = reflect(V.negate(), N).toVar(), reflCol = clearSky(uniforms, normalize(vec3(RN.x, up.add(0.03), RN.z))).mul(mix(0.92, 0.72, uNight)).toVar();
+    reflCol.assign(mix(reflCol, uHaze, float(0.16).mul(float(1.0).sub(uNight)))); // the thin streaks high up, blurred together
+    // (at dusk the waves lean every which way, and most of what they find is the glow along the horizon)
+    reflCol.assign(mix(reflCol, hazeToward(uniforms, normalize(vec3(RN.x, 0.05, RN.z))).mul(1.1), low.mul(0.52)));
     if (clouds) {
       const R = reflect(V.negate(), N);
       reflCol.assign(mix(reflCol, clouds.over(reflCol, normalize(vec3(R.x, up.add(0.03), R.z)), float(1).sub(smoothstep(0.05, 0.55, length(R.xz))).mul(3.5).add(5.5)), 0.85));
@@ -660,16 +697,15 @@ export function createCoastalOceanNodeMaterial({ shore = null, clouds = null, po
 
     const L = normalize(uSunDir);
     const H = normalize(L.add(V));
-    const h2 = max(dot(N, H), 0.05).pow(2.0), lobe = rough.mul(0.5).add(0.0011);
+    const h2 = max(dot(N, H), 0.05).pow(2.0), lobe = rough.mul(0.5).add(0.0020);
     const glitter = exp(float(1.0).sub(h2).div(h2).div(lobe.mul(-2.0))).mul(float(0.0040).div(lobe)).mul(n2.mul(0.7).add(0.6));
     const sheen = pow(max(dot(N, H), 0.0), 60.0).mul(0.07);
-    waterCol.addAssign(uSunTint.mul(sunny).mul(glitter.add(sheen)).mul(float(1.0).sub(uNight.mul(0.32))).mul(float(1.0).sub(uOvercast.mul(0.72))));
+    waterCol.addAssign(uSunTint.mul(mix(vec3(1), vec3(0.95, 0.56, 0.24), low.mul(uNight.oneMinus()))).mul(sunny).mul(glitter.add(sheen)).mul(float(1.0).sub(uNight.mul(0.32))).mul(float(1.0).sub(uOvercast.mul(0.72))));
 
     const seaAurora = smoothstep(0.38, 0.80, uNight).mul(float(0.08).add(uAuroraBoost.mul(0.8))).mul(float(1.0).sub(uOvercast.mul(0.75)));
     If(seaAurora.greaterThan(0.02), () => {
-      const aWave = sin(xz.x.mul(0.08).add(uTime.mul(0.55))).mul(0.5).add(0.5);
-      const aTint = mix(vec3(0.06, 0.62, 0.48), vec3(0.36, 0.16, 0.68), aWave);
-      waterCol.addAssign(aTint.mul(fresnel).mul(seaAurora).mul(0.45));
+      const aTint = vec3(0.05, 0.60, 0.40).mul(vnoise2(xz.mul(vec2(0.011, 0.004)).add(uTime.mul(0.02)))); // a breath of green, wide and slow: the sea is far too rough to show the curtains
+      waterCol.addAssign(aTint.mul(fresnel).mul(seaAurora).mul(0.22));
     });
 
     // The pier's lantern: its light on the water (W/m2 on a flat patch), thrown back by the facets that happen to face it.

@@ -10,7 +10,6 @@ import {
   float,
   int,
   uint,
-  vec2,
   vec3,
   vec4,
   sin,

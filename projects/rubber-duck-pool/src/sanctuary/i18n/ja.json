@@ -1,36 +1,26 @@
 {
-  "lang": {
-    "label": "言語",
-    "ko": "한국어",
-    "en": "English",
-    "ja": "日本語"
-  },
   "ui": {
-    "back": "← 戻る (ESC)",
+    "back": "戻る",
     "brightness": "明るさ",
     "duckCount": "アヒルの数",
-    "radioOn": "📻 ラジオ ON",
-    "radioOff": "📻 ラジオ OFF",
-    "webglReturn": "WebGLに戻る (P)",
-    "pathTracerInit": "パストレーサーを準備中...",
+    "radioOn": "ラジオ ON",
+    "radioOff": "ラジオ OFF",
     "sanctuaryPool": "サンクチュアリのプール",
-    "soundMuted": "🔇 サウンドをミュート (M)",
-    "soundUnmuted": "🔊 サウンド ON (M)",
-    "webgpuOn": "WebGPUレンダラーはすでに動いています。"
+    "soundMuted": "音を消しました",
+    "soundUnmuted": "音を出しました"
   },
   "ride": {
-    "pet": "🐥 ピッ!",
+    "pet": "ピッ",
     "petTitle": "アヒルをなでる",
-    "next": "↺ 次のアヒル",
+    "next": "次のアヒル",
     "nextTitle": "水路を巡る次のアヒルに乗り換える",
-    "exit": "✕ 降りる",
-    "exitTitle": "ESC",
-    "rideWith": "🐥 {name} · クリックで一緒に乗る",
-    "rename": "✏️ 名前",
+    "exit": "降りる",
+    "rideWith": "{name}",
+    "rename": "名前",
     "renameTitle": "アヒルの名前を変更 (隠し暗号名も使えます)",
-    "hat": "🎩 帽子",
+    "hat": "帽子",
     "hatTitle": "3D帽子をきせかえる",
-    "toss": "🌊 ポチャン",
+    "toss": "ポチャン",
     "tossTitle": "アヒルを軽く跳ねさせて波紋をつくる (Space)"
   },
   "weather": {
@@ -41,22 +31,20 @@
     "rain": "しとしと雨"
   },
   "photo": {
-    "open": "📷",
     "openTitle": "ポストカード撮影モード (C)",
-    "snap": "📸 葉書を保存",
-    "exit": "✕ 終了 (C/ESC)",
-    "saved": "📸 サンクチュアリのポストカードを保存しました！",
-    "grade1": "📸 ★☆☆ 現地スケッチ · アヒル{count}羽 (+{shells}🐚)",
-    "grade2": "📸 ★★☆ 温泉ポストカード · アヒル{count}羽 (+{shells}🐚)",
-    "grade3": "📸 ★★★ 名作の一枚!! · アヒル{count}羽 (+{shells}🐚)"
+    "snap": "撮る",
+    "exit": "やめる",
+    "grade1": "現地スケッチ、アヒル{count}羽。貝 {shells}枚。",
+    "grade2": "よい葉書、アヒル{count}羽。貝 {shells}枚。",
+    "grade3": "額に入れたい一枚、アヒル{count}羽。貝 {shells}枚。"
   },
   "mineral": {
-    "label": "温泉入浴剤 (B)",
-    "yuzu": "🍊 柚子",
-    "hinoki": "🌲 檜",
-    "sakura": "🌸 桜",
-    "starlight": "✨ 星屑",
-    "infused": "♨️ {name}の入浴剤が温泉に溶け込みます！(45秒)"
+    "label": "入浴剤",
+    "yuzu": "柚子",
+    "hinoki": "檜",
+    "sakura": "桜",
+    "starlight": "星屑",
+    "infused": "{name}が湯に広がります。"
   },
   "thermal": {
     "cool": "爽快",
@@ -65,27 +53,24 @@
     "steaming": "湯気"
   },
   "ecology": {
-    "raceWinner": "🏆 銅スライダー競争優勝！ {name} ({time}秒 · +{shells}🐚)",
-    "bowlingStrike": "🎳 アヒルボウリング・ストライク!! {pins}羽連鎖 (+{shells}🐚)",
-    "bowlingStamp": "ストライク",
-    "skim": "🌊 水切り {count}段バウンス！",
-    "pearlFound": "🦪 潜水中に真珠を発見！ {name} (+{shells}🐚)",
-    "swirl": "🌀 温泉に渦巻きを起こしました！",
-    "fishingCrown": "👑 Sランク張力コンボ！ (+{shells}🐚)"
+    "raceWinner": "{name}が滑り台を一番で下りました。{time}秒。",
+    "skim": "{count}回跳ねました。",
+    "pearlFound": "{name}が真珠をくわえて上がりました。貝 {shells}枚。",
+    "swirl": "水が渦を巻きます。",
+    "fishingCrown": "見事な手応え、貝をもう{shells}枚。",
+    "bowlingStrike": "一度に{pins}羽"
   },
   "spectacle": {
-    "label": "スペシャル演出 (L·T·G·K)",
-    "lanterns": "🏮 天燈",
-    "tower": "🦆 3段タワー",
-    "geyser": "⛲ 間欠泉",
-    "gacha": "🥚 ガチャ",
-    "lanternToast": "🏮 24個のスカイランタンが夜空へと舞い上がります！",
-    "towerToast": "🦆 アヒル3段タワー完成！ゆらゆら揺れながら泳ぎます！",
-    "towerDisband": "💦 アヒルタワーがポチャンと崩れました！",
-    "geyserToast": "⛲ 温泉間欠泉が噴出！アヒル{count}羽が空へ飛び上がりました！",
-    "gachaCutin": "{tier} カプセル開封!!",
-    "gachaSub": "「{name}」がきらめきながらプールへ合流 (+{shells}🐚)",
-    "gachaStamp": "温泉ガチャ"
+    "label": "見どころ",
+    "lanterns": "天燈",
+    "tower": "3段の塔",
+    "geyser": "間欠泉",
+    "gacha": "カプセル",
+    "lanternToast": "二十四の灯りが海の上へ昇ります。",
+    "towerToast": "アヒルが三羽、重なりました。",
+    "towerDisband": "塔が崩れました。",
+    "geyserToast": "間欠泉がアヒル{count}羽を打ち上げました。",
+    "gachaSub": "プールに仲間入り。貝 {shells}枚。"
   },
   "filter": {
     "original": "標準",
@@ -95,39 +80,43 @@
     "archive1968": "1968"
   },
   "polaroid": {
-    "saveCard": "💾 記念カード保存",
-    "saveClean": "🖼️ 元画像保存",
-    "close": "✕ 閉じる",
+    "saveCard": "カードを保存",
+    "saveClean": "写真だけ保存",
+    "close": "閉じる",
     "title": "SUANBO HYDRO SANCTUARY"
   },
   "whisper": {
-    "yuzu": "🍊 香り高い柚子がプールに浮かびました — アヒルたちが寄ってきます。",
-    "collision": "⚡ アヒル同士がぶつかり、静かな波紋が広がりました。",
-    "overtake": "✨ 銅のスライダーで軽やかな追い抜きが起きました！",
-    "guitar": "🎵 囲炉裏のギターの音色に合わせてアヒルたちが跳ねています。",
-    "slideDrop": "🌊 銅スライダーの入口に乗せました — 勢いよく滑り降ります！"
+    "yuzu": "柚子が落ち、アヒルが寄ってきます。",
+    "collision": "アヒル同士がぶつかりました。",
+    "overtake": "滑り台で追い抜きがありました。",
+    "slideDrop": "銅の滑り台を下ります。"
   },
   "trait": {
-    "standard": "ゆったり",
-    "fast": "⚡ 高速滑走",
-    "bouncy": "🎈 弾む",
-    "magnet": "🧲 磁力",
-    "crown": "👑 王冠",
-    "hearth": "♨️ 湯気",
-    "nocturnal": "🌙 夜光"
+    "standard": "気ままな",
+    "fast": "速い",
+    "bouncy": "弾む",
+    "magnet": "引き寄せる",
+    "crown": "王冠",
+    "hearth": "湯気",
+    "nocturnal": "夜に光る"
   },
   "fishing": {
-    "cast": "🎣 釣り糸を投げる",
-    "cancel": "⏳ アタリ待ち...",
-    "waiting": "🌊 波音を聞きながらアタリを待っています...",
-    "bite": "✨ アタリ！今すぐ引き上げよう！",
-    "reeling": "🌀 リールを巻き続けよう! (クリック / Space)",
-    "reel": "⚡ 引き上げる!",
-    "caughtSpecies": "🐟 {rarity} 「{species}」 {cm}cm (+{shells}🐚)",
-    "caughtCollectible": "🍾 漂流物「{title}」を釣り上げました！3D図鑑に記録されました。",
-    "caughtHat": "🎩 新しい3D帽子「{label}」を獲得！アヒルにかぶせてみよう。",
-    "caughtClue": "📜 瓶の暗号メモを発見！温泉ラジオ端末(CLUES)で確認できます。",
-    "caughtGlass": "🐚 きらめくシーグラスを釣り上げました。"
+    "early": "早すぎました。浮きが沈むまで待ちます。",
+    "gone": "逃げました。糸はまだ出ています。",
+    "cast": "投げる",
+    "cancel": "待っています",
+    "waiting": "アタリを待ちます。",
+    "bite": "アタリです。巻いてください。",
+    "reeling": "巻き続けてください。",
+    "reel": "巻く",
+    "caughtSpecies": "{species}、{cm} cm、{rarity}。貝 {shells}枚。",
+    "caughtCollectible": "{title}が図鑑の海の棚に並びました。",
+    "caughtHat": "帽子も上がりました：{label}。",
+    "caughtClue": "瓶の中のメモです。湯屋の端末で CLUES と入力してください。",
+    "caughtGlass": "シーグラスです。",
+    "ready": "桟橋から投げてください。",
+    "count": "{count}匹",
+    "shells": "貝 {count}枚"
   },
   "bait": {
     "basic": "基本",
@@ -136,89 +125,90 @@
     "ink": "水彩"
   },
   "rarity": {
-    "common": "通常",
-    "uncommon": "良種",
-    "rare": "希少",
-    "mythic": "伝説"
+    "common": "よくいる",
+    "uncommon": "ときどきいる",
+    "rare": "珍しい",
+    "mythic": "めったに見ない"
   },
   "harmony": {
-    "unlocked": "🎸 和音達成! 「{title}」 — プール全体が合唱します! (+{shells}🐚)",
-    "hint": "4コード進行 (例: G-D-Em-C)"
+    "unlocked": "{title}。プール中が歌います。貝 {shells}枚。"
   },
   "shop": {
-    "title": "シーグラス交換所",
-    "pack_yuzu": "🍊 柚子エサ×3",
-    "pack_smore": "🔥 囲炉裏エサ×3",
-    "unlock_hat": "🎩 未解放の帽子",
-    "summon_duck": "✨ アヒルを招待",
-    "bought": "🐚 交換完了: {label}",
-    "noShells": "🐚 貝殻が足りません。釣り・依頼・集中タイマーで集めよう！",
-    "allHats": "🎩 すべての3D帽子を解放済みです！"
+    "title": "貝と交換",
+    "pack_yuzu": "柚子の餌 三つ",
+    "pack_smore": "囲炉裏の餌 三つ",
+    "unlock_hat": "新しい帽子",
+    "summon_duck": "新しいアヒル",
+    "bought": "{label}。どうぞ。",
+    "noShells": "貝が足りません。釣り、頼みごと、タイマーで集まります。",
+    "allHats": "帽子はすべて揃っています。"
   },
   "pomodoro": {
     "title": "集中タイマー",
-    "start": "▶ 開始",
-    "pause": "⏸ 一時停止",
-    "completed": "⏱️ 集中完了! +{shells}🐚 & 新客「{duck}」が到着!"
+    "start": "始める",
+    "pause": "止める",
+    "completed": "時間です。{duck}が会いに来ました。貝 {shells}枚。"
   },
   "requests": {
-    "title": "本日の観察依頼",
-    "completed": "⭐ 依頼達成! 「{title}」 (+{shells}🐚)",
-    "allDone": "✨ すべての観察依頼を達成しました！"
+    "title": "頼みごと",
+    "completed": "{title}。できました。貝 {shells}枚。",
+    "allDone": "頼みごとはすべて済みました。"
   },
   "drama": {
-    "poolPal": "♥ 仲良し誕生! {a} & {b} がプールの親友になりました！",
-    "palBadge": "♥ 親友: {name}"
+    "poolPal": "{a}と{b}は一緒に泳ぐようになりました。",
+    "palBadge": "{name}と仲良し"
   },
   "terminal": {
-    "open": "📟 端末",
-    "title": "HYDRO-ARCHIVE TERMINAL · 1968",
+    "open": "端末",
+    "title": "観測所の端末、1968",
     "placeholder": "コマンド入力 (HELP, SCAN, TUNE 88.4, DECODE ONSEN-7...)",
     "send": "実行"
   },
   "arrival": {
-    "arrived": "✨ 新しい来客！「{name}」が上段エメラルドプールに着水しました。"
+    "arrived": "{name}がプールに来ました。"
   },
   "stage": {
-    "upper_pool": "上段エメラルドプール",
-    "slide": "銅のスライダー",
-    "grotto": "渦の洞窟",
-    "intake_channel": "東の取水路",
-    "siphon_lift": "ガラスのサイフォン",
-    "return_tube": "ガラスのリターンチューブ"
+    "upper_pool": "上のプール",
+    "slide": "銅の滑り台",
+    "grotto": "洞窟",
+    "intake_channel": "水路",
+    "siphon_lift": "ガラスの昇降管",
+    "return_tube": "ガラス管"
   },
   "hover": {
-    "atelier": "🎨 水彩アトリエ · クリックで描く",
-    "library": "🏯 温泉書斎 · クリックで中へ",
-    "book": "📖 ラバーダック調査図鑑 · クリックでのぞく",
-    "ledger": "📘 サンクチュアリ管理手帳 · クリックで開く",
-    "noticeboard": "📌 玄関の芳名録掲示板 · クリックで付箋を見る",
-    "radio": "📻 ヴィンテージラジオ · クリックで温泉の音 ON/OFF",
-    "campfire": "🔥 囲炉裏焼き · クリックで焼く",
-    "skewerStand": "🍢 串立て · クリックで新しい竹串を取る",
-    "duckBin": "🐥 アヒル箱 · クリックで串にアヒルを追加",
-    "countDial": "🐥 アヒルの数ダイヤル · クリックで数を変える",
-    "brightnessDial": "💡 明るさダイヤル · クリックで明るさを調整",
-    "duckToSkewer": "🐥 {name}ダック · クリックで串に刺す",
-    "fishing": "🎣 海辺の釣り桟橋 · クリックして釣り糸を投げる"
+    "atelier": "アヒルを描く",
+    "library": "湯屋",
+    "book": "図鑑",
+    "ledger": "手帳",
+    "noticeboard": "掲示板",
+    "radio": "ラジオ",
+    "campfire": "囲炉裏",
+    "skewerStand": "新しい串",
+    "duckBin": "串にアヒルを刺す",
+    "countDial": "アヒルの数",
+    "brightnessDial": "明るさ",
+    "duckToSkewer": "{name}を串に刺す",
+    "fishing": "桟橋で釣る"
   },
   "focus": {
     "campfire": {
-      "manualRoast": "🍢 手で焼く",
+      "manualRoast": "焼く",
       "manualRoastTitle": "マウスで串を火の上に動かして焼く (クリック: 火に近づける / ホイール: 回す)",
-      "view": "🧭 視点",
+      "view": "見回す",
       "viewTitle": "囲炉裏のまわりでカメラを回す",
       "skewerTitle": "串に刺したアヒル (クリックで外す)",
       "binTitle": "アヒル箱から追加 (3Dの箱をクリックしてもOK)",
-      "ignite": "🔥 火をおこす",
+      "ignite": "火をおこす",
       "igniteTitle": "Sキー",
-      "newSkewer": "↺ 新しい串",
+      "newSkewer": "新しい串",
       "newSkewerTitle": "新しい串に交換 (3Dの串立てをクリックしてもOK)",
-      "release": "✨ 焼いたアヒルを浮かべる",
+      "release": "浮かべる",
       "releaseTitle": "こんがり焼けた特別なアヒルをサンクチュアリのプールに浮かべる",
-      "releaseGolden": "✨ ゴールデンダックを浮かべる",
-      "releaseCharred": "🔥 炭火ダックを浮かべる",
+      "releaseGolden": "金色のアヒルを浮かべる",
+      "releaseCharred": "炭火のアヒルを浮かべる",
       "emptySkewer": "空の串",
+      "raw": "炎に近づけてください。",
+      "warming": "温め中 {pct}%",
       "toasty": "こんがり {pct}%",
       "golden": "ゴールデン {pct}%",
       "charred": "焦げ {pct}%",
@@ -226,14 +216,14 @@
       "removeDuck": "{name}ダックを外す"
     },
     "atelier": {
-      "draw": "🖌️ 描く",
+      "draw": "描く",
       "undoTitle": "Ctrl/Cmd+Z",
       "redoTitle": "Ctrl/Cmd+Shift+Z",
       "dryTitle": "今の絵の具をすぐに乾かして定着",
       "sketch": "下絵",
       "sketchTitle": "下絵の表示/非表示",
       "paperTitle": "紙の質感を切り替える",
-      "release": "🐥 プールに浮かべる",
+      "release": "プールに浮かべる",
       "releaseTitle": "描いた水彩の模様を3Dのアヒルにまとわせ、プールに浮かべて図鑑に記録",
       "brushTools": "水彩筆ツール",
       "tools": "ツール",
@@ -244,7 +234,7 @@
       "waterTitle": "水分量 (Water)",
       "load": "絵の具の濃さ",
       "loadTitle": "絵の具の濃さ (Load)",
-      "view": "🧭 視点",
+      "view": "見回す",
       "toolBrush": "筆",
       "toolWater": "水ぬり",
       "toolPen": "ペン",
@@ -252,34 +242,24 @@
     }
   },
   "companion": {
-    "title": "そばに置くサンクチュアリ",
-    "audio": "サウンド",
-    "master": "全体の音量",
     "rain": "雨音",
     "hearth": "囲炉裏の火",
     "radio": "ラジオ",
     "water": "水音",
-    "mute": "ミュート",
-    "eco": "省エネモード",
-    "ecoOn": "🍃 省エネ ON",
-    "ecoOff": "🍃 省エネ OFF",
     "ecoHint": "フレームレートを下げてバッテリーとファンを休ませます",
     "time": "時間",
     "timeAuto": "現在時刻",
     "timeDay": "昼",
     "timeDusk": "夕暮れ",
     "timeNight": "夜",
-    "yuzuBtn": "🍊 柚子を浮かべる"
+    "yuzuBtn": "柚子"
   },
   "book": {
     "title": "ラバーダック調査図鑑",
-    "subtitle": "サンクチュアリで出会ったアヒルたちの記録",
-    "close": "図鑑を閉じる",
     "page": "{page} / {total}",
     "tabs": {
       "catalog": "図鑑",
       "atelier": "アトリエ",
-      "hearth": "囲炉裏",
       "sea": "漂流物",
       "secrets": "ひみつ"
     },
@@ -302,23 +282,16 @@
       "paintOne": "イーゼルで描いて「プールに浮かべる」を押すと登録されます"
     },
     "stamps": {
-      "found": "発見",
-      "unknown": "未発見",
-      "unlocked": "解放",
-      "new": "新着"
+      "unlocked": "解放"
     },
     "notes": {
-      "catalog": "サンクチュアリの水路を巡るアヒルたちを観察して記録しました。",
-      "atelier": "アトリエのイーゼルで描いた水彩のアヒルたちです。",
-      "atelierEmpty": "まだ描いたアヒルがいません。イーゼルで最初の一羽を描いてみましょう。",
       "hearth": "囲炉裏で焼き上げた特別なアヒルたちです。",
       "hearthLocked": "串をこんがり焼くと、このページが埋まります。",
-      "secrets": "サンクチュアリのあちこちに隠れた静かなひみつです。",
-      "secretLocked": "まだ見つかっていないひみつ"
+      "secrets": "サンクチュアリのあちこちに隠れた静かなひみつです。"
     },
     "turn": {
-      "tab": "📑 {name}のページへ",
-      "note": "📝 調査メモ (右ページをクリック: 次へ)",
+      "tab": "{name}",
+      "note": "次のメモ",
       "next": "次のページへ (p.{page}) →",
       "prev": "← 前のページへ (p.{page})",
       "first": "図鑑の最初のページ",
@@ -326,11 +299,11 @@
     }
   },
   "toast": {
-    "atelierJoined": "🎨 「{name}」がサンクチュアリのプールに加わり、図鑑に記録されました!",
-    "hearthJoined": "🔥 「{name}」がサンクチュアリの水路に加わりました!",
-    "hearthUnlocked": "🔥 特別解放! 「{name}」をプールに浮かべられます。",
-    "secretUnlocked": "🔓 ひみつ発見! 「{secret}」 · {duck}がプールにやって来ました。",
-    "allSecrets": "🌙 サンクチュアリのひみつをすべて見つけました。ゆっくり休んでいってください。"
+    "atelierJoined": "{name}がプールと図鑑に加わりました。",
+    "hearthJoined": "{name}がプールに入りました。",
+    "hearthUnlocked": "{name}を浮かべられます。",
+    "secretUnlocked": "ひみつ：{secret}。{duck}がやって来ました。",
+    "allSecrets": "ここのひみつはすべて見つかりました。ゆっくりどうぞ。"
   },
   "secret": {
     "allFound": "すべてのひみつを見つけました。",
@@ -381,87 +354,79 @@
     "custom": "アトリエ水彩ダック"
   },
   "quirk": {
-    "valveLabel": "真鍮の水温バルブ",
-    "valveHint": "手動調整 (+0.2° / -0.1° · 機密適温 ???)",
-    "resonanceCutin": "水温 38.4°C 同調！",
-    "resonanceSub": "水安堡第3観測所 — 全個体が0.05秒で一斉に瞬きした",
-    "tiltBtn": "🧻 角度",
-    "tiltTitle": "何の意味もないタオル・帽子の角度調整 (+7°)",
-    "tilt0": "角度 0.0° — 怪しいほど完璧な水平",
-    "tilt7": "角度 +7.0° — 温泉マナーの王道",
-    "tilt14": "角度 +14.0° — ちょっとお洒落気取り",
-    "tilt21": "角度 +21.0° — 重力とギリギリの交渉中",
-    "tiltSlip": "角度 +28.0° — ずり落ちた！（ポンッ！と頭に戻る）",
-    "squeezeBtn": "💦 ぎゅっ",
-    "squeezeTitle": "長押しでクチバシ水鉄砲を発射（手間の儀式）",
-    "squeezeJet": "💦 ぷしゅーっ！高圧クチバシ水鉄砲が炸裂！（反動で後退）",
-    "grudgeWhisper": "💢 3回連続で投げられたアヒルが意地になってカメラを睨んでいます。",
-    "subliminal1": "[水安堡第3観測所 · 1968] 水温38.4°C — 1号個体がレンズを見ている",
-    "subliminal2": "[機密] 01号の左頬0.9mmのほくろは塗装不良ではない",
-    "redactedClick": "🖋️ 黒塗り検閲インクを削り取り、機密注釈を暴きました！",
-    "redactedClassic": "1968年試作1号。左頬0.9mmのほくろが署名。タオルの中を見た職員はいない。",
-    "redactedCherry": "ベレー帽は必ず左に-11°傾ける。直しても3秒後には斜めに戻る。",
-    "redactedDaisy": "書斎の机から逆に観察者を記録する。記録官の万年筆が消える原因。",
-    "redactedTemp": "水温がちょうど38.4°Cに達すると、全個体が停止して一斉にこちらを見つめる。",
-    "stampMode": "🔴 判子ぺたぺた",
-    "stampModeOn": "🔴 判子モード ON (紙面クリック)",
-    "stampSlammed": "🔴 水安堡の機密印を紙面に勢いよく押しました！",
-    "cutinRareCatch": "大物ヒット！！",
-    "cutinHarmony": "温泉大合唱！！",
-    "cutinArchivist": "記録官、降臨！！",
-    "hoverBurp": "…ぽこっ。（視線に気づいたアヒルが小さな泡をひとつ吐きました）",
-    "camerasLabel": "公式視点スクリプト (1–4)",
+    "valveLabel": "湯温",
+    "resonanceCutin": "38.4°C",
+    "resonanceSub": "すべてのアヒルが一斉に瞬きしました。",
+    "tiltBtn": "傾ける",
+    "tiltTitle": "帽子を傾ける",
+    "tilt0": "まっすぐ。",
+    "tilt7": "7度。",
+    "tilt14": "14度。なかなか粋です。",
+    "tilt21": "21度。もう持ちません。",
+    "tiltSlip": "ずり落ちて、戻りました。",
+    "squeezeBtn": "ぎゅっ",
+    "squeezeTitle": "押して水をため、離すと飛ばします",
+    "squeezeJet": "水を飛ばして後ろへ下がりました。",
+    "grudgeWhisper": "三度投げられたアヒルがにらんでいます。",
+    "redactedClick": "墨の下にメモがありました。",
+    "redactedClassic": "1968年の1号。左頬に0.9mmのほくろ。タオルの下を見た者はいない。",
+    "redactedCherry": "ベレー帽をまっすぐ被らない。いつも左に11度。",
+    "redactedDaisy": "机に座り、記録する人を記録する。万年筆が消える。",
+    "redactedTemp": "ちょうど38.4°Cで、みな止まってこちらを見る。",
+    "stampMode": "判子",
+    "stampModeOn": "判子、紙面を押す",
+    "stampSlammed": "少し曲がって押せました。",
+    "cutinRareCatch": "大物",
+    "cutinHarmony": "合唱",
+    "hoverBurp": "視線に気づいて泡をひとつ吐きました。",
+    "camerasLabel": "視点",
     "camWater": "水面",
-    "camIso": "ジオラマ",
+    "camIso": "上から",
     "camStudy": "書斎",
     "camNight": "星明り",
-    "diveBtn": "🤿 潜水",
-    "sleepBtn": "💤 お昼寝",
-    "poseHatch": "🥚 模様の卵がパカッと割れて新しいアヒルが孵化しました！",
-    "poseDive": "🤿 しっぽを上げて温泉の中へ勢いよく潜りました！",
-    "poseSleep": "💤 0.4Hzのゆったりした呼吸で気持ちよくうたた寝しています。",
+    "diveBtn": "潜る",
+    "sleepBtn": "昼寝",
+    "poseDive": "しっぽを上げて水の中へ。",
+    "poseSleep": "眠りました。",
     "seal": "水安堡",
-    "stampApproved": "水安堡 極秘承認",
-    "stampBigCatch": "水安堡 大漁",
-    "stampChorus": "水安堡 合唱",
     "stampSecret": "38.4°C 極秘"
   },
   "ledger": {
-    "title": "サンクチュアリ管理手帳",
-    "subtitle": "水安堡温泉 環境・サウンド・スペシャル演出",
-    "leftHeading": "I. 環境・サウンド・時間",
-    "rightHeading": "II. 温泉演出・タイマー・交換所",
-    "close": "手帳を閉じる (ESC)",
-    "fishShortcut": "🎣 釣り桟橋",
-    "photoShortcut": "📷 撮影",
-    "ecoShortcut": "🍃 省エネ"
+    "title": "この場所",
+    "rightHeading": "今日",
+    "close": "閉じる",
+    "fishShortcut": "桟橋",
+    "photoShortcut": "カメラ",
+    "ecoShortcut": "省エネ",
+    "sound": "音",
+    "arrival": "次のアヒル {pct}%"
   },
   "noticeboard": {
-    "header": "水安堡温泉 芳名録掲示板",
-    "empty": "まだ付箋は貼られていません。\nアヒルたちが遊ぶとメモが増えていきます！",
-    "doneStamp": "完了 ✓",
-    "newBadge": "新着",
+    "header": "本日の湯",
+    "empty": "まだ何も貼られていません。\n起きたことがここに書かれます。",
+    "doneStamp": "済",
+    "newBadge": "新",
     "count": "付箋 {count}枚",
-    "clearBtn": "🧹 掲示板を整理",
-    "peelBtn": "🗒️ 選択付箋をはがす",
-    "welcome1": "♨️ 水安堡温泉 開湯 · 水温 37.6°C · アヒルたちが遊泳中",
-    "welcome2": "📘 左の青い手帳: 環境・演出操作 · 右の図鑑: アヒル記録"
+    "clearBtn": "すべてはがす",
+    "peelBtn": "この付箋をはがす",
+    "welcome1": "本日営業。お湯は37.6°Cです。",
+    "welcome2": "机の青い手帳でこの場所を変えられます。もう一冊はアヒルの図鑑です。"
   },
   "tip": {
-    "yuzu": "上のプールに香りのよいゆずを浮かべる (Y)",
-    "arrival": "次のミステリーダックが来るまで",
-    "fish": "釣り桟橋へ行く (F)",
-    "lang": "言語を切り替える (KO/EN/JA)",
+    "yuzu": "プールに柚子を浮かべる (Y)",
+    "arrival": "次のアヒルが来るまで",
+    "fish": "桟橋へ行く (F)",
+    "lang": "言語",
     "lanterns": "スカイランタンを24個飛ばす (L)",
     "tower": "アヒルを3段に積む (T)",
-    "geyser": "間欠泉を噴き上げる (G / 水面をダブルクリック)",
-    "gacha": "ミステリーダックのカプセルを開ける (K)",
-    "valveDown": "手動で冷ます (-0.1°C)",
-    "valveUp": "手動で温める (+0.2°C)",
-    "dive": "水の中へ頭からもぐる",
-    "sleep": "ゆったり0.4Hzの湯けむり昼寝",
-    "chords": "焚き火ギターのコード (1〜6キー · G-D-Em-C)",
-    "chordSeq": "4コードのハーモニーの進み具合"
+    "geyser": "間欠泉を噴き上げる (G、または水面を二度押す)",
+    "gacha": "アヒル入りのカプセルを開ける (K)",
+    "valveDown": "0.1°C冷ます",
+    "valveUp": "0.2°C温める",
+    "dive": "頭から潜る",
+    "sleep": "温かい湯の上で昼寝",
+    "chords": "ギターのコード (1〜6)",
+    "chordSeq": "ここまでの歌"
   },
   "variety": {
     "classic": "クラシック",
@@ -470,5 +435,10 @@
     "daisy": "デイジー",
     "tiger": "タイガー",
     "lavender": "ラベンダー"
+  },
+  "guide": {
+    "first": "アヒルを押すと一緒に漂います。",
+    "touch": "アヒルを押すと一緒に漂います。",
+    "places": "机、イーゼル、囲炉裏、桟橋、湯屋を押してみてください。"
   }
 }

@@ -203,7 +203,7 @@ a spiral conch seashell, cream and peach colored with soft brown bands, glossy p
 
 ## E. 예약: 오리 벽화 (사용자가 Tripo로 다시 만들 것, 2026-10-25)
 
-지금은 카툰 벽화(`tools/props_mural.py`)를 그대로 씁니다. 나중에 Tripo로 만든 벽화와 바꿀 때 `window.__pool.mural(...)` 전환 기능으로 나란히 비교합니다.
+지금 벽화는 `tools/resort`에서 만든 것입니다(`public/props/resort.bin`).
 
 **크기와 자리.** 왼쪽 담의 안쪽 면에 붙습니다. 길이 약 15 m(7.5유닛)이고, 높이는 바닥에서 둥근 창 아래까지 약 1.2 m(0.6유닛)입니다. 창은 다섯 개이고 아랫부분이 1.2–1.9 m 높이에 있어, 창 사이 벽에는 해와 구름만 들어갈 자리가 있습니다. Tripo는 아주 긴 물체를 잘 만들지 못하므로 다섯 조각으로 나눠 주세요.
 

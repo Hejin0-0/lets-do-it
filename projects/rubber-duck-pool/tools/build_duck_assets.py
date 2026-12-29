@@ -1,494 +1,239 @@
-# The twenty-four runtime ducks: twelve classic designs (models/duck-NN-*.glb) and twelve unexpected designs
-# (models/unexpected-NN-*.glb) built on the shared base mesh from duck-02-mint.glb + duck-11-crown.glb, plus each
-# unexpected design's extra meshes cut down to at most 1,500 triangles per design, turned into the pool's space
-# (beak along +x, y up, standing on y = 0, about 0.175 tall).
+# The fifteen ducks of the pool, from their models (assets/02_models/ducks/*.glb, or the folder in DUCKS; read, never
+# written). Each design keeps its own shape and its own pictures: turned into the pool's space (beak along +x, y up,
+# standing on y = 0, the body 0.175 tall), its small and hidden parts cut down, its stuffs told apart by a kind a vertex.
 # Run with npm run assets:ducks (Blender 5: blender -b --factory-startup -P tools/build_duck_assets.py).
-# Writes public/ducks/duck.bin (vertices: position, normal, uv/rgb, kind/b as 9 float32; then uint32 indices),
-# and src/pool/duck-shape.js (counts, physics spheres, the head for hats, and unexpected design extra ranges).
-import array
-import bpy
-import bmesh
-import math
+# Writes public/flock/flock.bin (vertices of 28 bytes: position 3 x f32; normal 3 x i16 and the kind; uv 2 x u16; colour
+# and roughness 4 x u8; then u32 indices; of each the solid parts' first, then the see-through ones'), src/pool/duck-shape.js (each design's index ranges, the physics spheres, the
+# head for hats), and into DUCK_TMP_DIR two pictures a design for tools/build-ducks.mjs to pack: <id>.png (colour, with
+# (1 + metal) / 2 in its alpha) and <id>-skin.png (the normal's x and y, y down the picture, and the roughness).
 import os
-import tempfile
-from collections import deque
+import sys
+import bmesh
+import bpy
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-SRC = os.path.join(ROOT, 'models')
-OUT = os.path.join(ROOT, 'public', 'ducks')
+SRC = os.environ.get('DUCKS') or os.path.join(ROOT, 'assets', '02_models', 'ducks')
+OUT = os.path.join(ROOT, 'public', 'flock')
+TMP = os.environ['DUCK_TMP_DIR']
 SHAPE = os.path.join(ROOT, 'src', 'pool', 'duck-shape.js')
+TALL, PX = 0.175, 1024
+SMALLER = {'08-snorkel_diver': 0.9}   # its ring stands out past the body: a little smaller, it keeps off the walls
 
-SCALE = 0.175   # the model stands 1.0 tall; the pool's duck about 0.175
-RATIO = {'DuckBody': 0.055, 'DuckBeak': 0.022, 'DuckEye_L': 0.04, 'DuckEye_R': 0.04, 'DuckCrown': 0.045}
-KIND = {'DuckEyeCatchlight': 1, 'DuckCrownGold': 2}   # every other material samples the albedo atlas: kind 0
-BASE_NAMES = {'DuckBody', 'DuckBeak', 'DuckEye_L', 'DuckEye_R'}
-MAX_EXTRA_TRIS = 1500
-
-UNEXPECTED = [
-    ('13-teapot', 'unexpected-01-porcelain-teapot'),
-    ('14-terrarium', 'unexpected-02-moss-terrarium'),
-    ('15-citrus', 'unexpected-03-citrus-peel'),
-    ('16-cloud', 'unexpected-04-cloud-weather'),
-    ('17-bookbinder', 'unexpected-05-bookbinder'),
-    ('18-ramen', 'unexpected-06-ramen-bowl'),
-    ('19-moon', 'unexpected-07-lunar-crater'),
-    ('20-radio', 'unexpected-08-retro-radio'),
-    ('21-magnet', 'unexpected-09-magnetic'),
-    ('22-snow-globe', 'unexpected-10-snow-globe'),
-    ('23-mosaic', 'unexpected-11-mosaic-fountain'),
-    ('24-lantern', 'unexpected-12-deepsea-lantern'),
-]
+SKIN, PLAIN, METAL, CANDY, GLINT, SHELL, LIQUID, JELLY = 0, 1, 2, 3, 4, 10, 11, 12   # from SHELL on: see-through, drawn apart
+KINDS = [('Catchlight', GLINT), ('Beak', CANDY), ('MelonSoda_Beak', PLAIN), ('Water', LIQUID), ('MelonSoda_Jelly', JELLY), ('Collar', METAL), ('CollarCobalt', PLAIN), ('Glass_', SHELL)]
+CUT = {'Duck_03_ShipCaptain': 8000, 'Duck_03_GlassShell': 5200, 'Duck_03_WaterWaves': 1600, 'Duck_03_Eyes': 900, 'Duck_09_Bubbles': 800, 'Duck_09_IceCreamCherry': 3600,
+       'Duck_12_GlassHelmet': 2600, 'Duck_12_HelmetCollar': 1600, 'Duck_13_Eyes': 900, 'Duck_13_GlassShell': 5200, 'Duck_13_Koi_A': 1500, 'Duck_13_Koi_B': 1500,
+       'Duck_13_LotusLilypad': 3200, 'Duck_13_Pebbles': 2600, 'Duck_13_PondWater': 1500}   # the most triangles of a part
+TILE = {'Duck_13_Koi_A': (0, 0), 'Duck_13_Koi_B': (0, 0), 'Duck_13_LotusLilypad': (1, 0)}   # parts that share one picture: which quarter
 
 
-def imported(name):
-    """Import one GLB; its mesh objects by node name."""
-    before = set(bpy.data.objects)
-    bpy.ops.import_scene.gltf(filepath=os.path.join(SRC, name))
-    return {o.name.split('.')[0]: o for o in bpy.data.objects if o not in before and o.type == 'MESH'}
+def kind_of(mat):
+    got = SKIN if picture(mat, 'Base Color') and 'Cork' not in mat.name else PLAIN
+    if got == PLAIN:
+        for word, k in KINDS:
+            if word in mat.name and not (word == 'Glass_' and got not in (PLAIN,)):
+                got = k
+                if word != 'Beak' and word != 'Water' and word != 'Collar':
+                    break
+        if mat.name.startswith('Glass_') and mat.name.endswith('Beak'):
+            got = CANDY
+    return got
 
 
-def by_material(o):
-    """One object per material slot, so a catchlight is never collapsed into its eye."""
-    parts = []
-    for i, slot in enumerate(o.material_slots):
-        me = o.data.copy()
-        bm = bmesh.new()
-        bm.from_mesh(me)
-        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index != i], context='FACES')
-        bm.to_mesh(me)
-        bm.free()
-        if not me.polygons:
-            continue
-        n = bpy.data.objects.new(o.name + ':' + slot.material.name, me)
-        n.matrix_world = o.matrix_world.copy()
-        bpy.context.collection.objects.link(n)
-        parts.append((n, o.name.split('.')[0], slot.material.name))
-    return parts
+def head_of(p, c, r0):
+    """The ball a design's own head is (x and y of its middle, its radius), looked for about the plain duck's (c, r0): the one
+    most of the skin round it lies on, so that a crest, goggles or the bill count for nothing."""
+    p = p[(p[:, 1] > c[1] - 0.02) & (np.sqrt((p[:, 0] - c[0]) ** 2 + (p[:, 1] - c[1]) ** 2 + p[:, 2] ** 2) < r0 * 1.4)].astype(float)
+    cell = np.unique(np.round(p / 0.004), axis=0, return_index=True)[1]   # as many points for a place finely meshed as for a plain one
+    p = p[cell]
+    best, at, step = -1, (c[0], c[1], r0), 0.008
+    while step > 0.0004:
+        x0, y0, q0 = at
+        for x in x0 + step * np.arange(-2, 3):
+            for y in y0 + step * np.arange(-2, 3):
+                d = np.sqrt((p[:, 0] - x) ** 2 + (p[:, 1] - y) ** 2 + p[:, 2] ** 2)
+                for r in q0 + step * np.arange(-2, 3):
+                    n = np.exp(-((d - r) / 0.002) ** 2).sum()
+                    if n > best:
+                        best, at = n, (x, y, r)
+        step /= 2
+    return [round(float(v), 4) for v in at]
 
 
-def cut(o, ratio):
-    """The object's mesh with a collapse decimate applied, in world space, smooth shaded."""
-    if ratio < 1:
-        m = o.modifiers.new('cut', 'DECIMATE')
-        m.decimate_type = 'COLLAPSE'
-        m.ratio = ratio
-        m.use_collapse_triangulate = True
-    me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
-    me.transform(o.matrix_world)
-    for p in me.polygons:
-        p.use_smooth = True
-    return me
+def principled(mat):
+    return next(n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
 
 
-def mat_props(mat):
-    """Extract (rgb, is_glass) from a Blender material's Principled BSDF."""
-    rgb = (0.8, 0.8, 0.8)
-    alpha = 1.0
-    trans = 0.0
-    if mat and mat.node_tree:
-        for n in mat.node_tree.nodes:
-            if n.type == 'BSDF_PRINCIPLED':
-                c = n.inputs['Base Color'].default_value
-                rgb = (round(float(c[0]), 4), round(float(c[1]), 4), round(float(c[2]), 4))
-                if 'Alpha' in n.inputs:
-                    alpha = float(n.inputs['Alpha'].default_value)
-                if 'Transmission Weight' in n.inputs:
-                    trans = float(n.inputs['Transmission Weight'].default_value)
-                break
-    return rgb, (trans > 0.1 or alpha < 0.99)
+def picture(mat, socket):
+    """The image behind an input of the material, through a separate-colour or normal-map node."""
+    todo = [link.from_node for link in principled(mat).inputs[socket].links]
+    while todo:
+        n = todo.pop()
+        if n.type == 'TEX_IMAGE':
+            return n.image
+        todo += [link.from_node for i in n.inputs for link in i.links]
+    return None
 
 
-def split_extra_by_head(o, pool_fn, head_y):
-    """
-    Weld coincident vertices, triangulate, and partition connected components (islands) purely by geometry:
-    islands lying wholly above head.centre[1] (min_y > head_y) get above_head=True; all others get above_head=False.
-    """
+def pixels(img):
+    """The picture as it is stored, rows from the bottom, at PX square."""
+    if img.size[0] != PX:
+        img = img.copy()
+        img.scale(PX, PX)
+    a = np.empty(PX * PX * 4, np.float32)
+    img.pixels.foreach_get(a)
+    return a.reshape(PX, PX, 4)
+
+
+def save(name, a):
+    img = bpy.data.images.new(name, PX, PX, alpha=True)
+    img.alpha_mode = 'CHANNEL_PACKED'
+    img.pixels.foreach_set(np.clip(a, 0, 1).astype(np.float32).ravel())
+    img.filepath_raw = os.path.join(TMP, name + '.png')
+    img.file_format = 'PNG'
+    img.save()
+
+
+def part_mesh(o, most):
+    """The object's mesh in world space, triangles only, cut down to at most `most` of them (seams welded first)."""
     me = o.data.copy()
     me.transform(o.matrix_world)
+    tris = sum(len(p.vertices) - 2 for p in me.polygons)
+    if not most or tris <= most:
+        return me
     bm = bmesh.new()
     bm.from_mesh(me)
-    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
-    bmesh.ops.triangulate(bm, faces=bm.faces)
-    bm.verts.ensure_lookup_table()
-    bm.faces.ensure_lookup_table()
-
-    visited = set()
-    below_faces = []
-    above_faces = []
-    below_islands = 0
-    above_islands = 0
-
-    for v in bm.verts:
-        if v.index in visited or not v.link_faces:
-            continue
-        comp_v = []
-        comp_f = set()
-        q = deque([v])
-        visited.add(v.index)
-        while q:
-            cur = q.popleft()
-            comp_v.append(cur)
-            for f in cur.link_faces:
-                comp_f.add(f.index)
-            for e in cur.link_edges:
-                other = e.other_vert(cur)
-                if other.index not in visited:
-                    visited.add(other.index)
-                    q.append(other)
-        min_y = min(pool_fn(cv.co)[1] for cv in comp_v)
-        if min_y > head_y:
-            above_faces.extend(comp_f)
-            above_islands += 1
-        else:
-            below_faces.extend(comp_f)
-            below_islands += 1
-
-    out = []
-    for above_head, keep_set, n_islands in ((False, set(below_faces), below_islands), (True, set(above_faces), above_islands)):
-        if not keep_set:
-            continue
-        bm_part = bm.copy()
-        bm_part.faces.ensure_lookup_table()
-        del_faces = [f for f in bm_part.faces if f.index not in keep_set]
-        if del_faces:
-            bmesh.ops.delete(bm_part, geom=del_faces, context='FACES')
-        me_part = bpy.data.meshes.new(f'{o.name}_{"hat" if above_head else "base"}')
-        bm_part.to_mesh(me_part)
-        bm_part.free()
-        for p in me_part.polygons:
-            p.use_smooth = True
-        pts = [pool_fn(v.co) for v in me_part.vertices]
-        span = max(max(p[k] for p in pts) - min(p[k] for p in pts) for k in range(3)) if pts else 0.01
-        out.append({
-            'name': o.name.split('.')[0],
-            'mesh': me_part,
-            'above_head': above_head,
-            'islands': n_islands,
-            'raw_tris': len(me_part.polygons),
-            'avg_span': span / max(1, n_islands),
-        })
-
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    bm.to_mesh(me)
     bm.free()
-    bpy.data.meshes.remove(me)
-    return out
-
-
-def decimate_extra_parts(parts, max_tris=MAX_EXTRA_TRIS):
-    """Cut down a design's extra parts so their sum is at most max_tris while preserving silhouettes."""
-    total_raw = sum(p['raw_tris'] for p in parts)
-    weights = [p['raw_tris'] * ((p['avg_span'] / SCALE) ** 0.75) for p in parts]
-    w_sum = sum(weights) or 1.0
-    targets = []
-    for p, w in zip(parts, weights):
-        if total_raw <= max_tris:
-            targets.append(p['raw_tris'])
-        else:
-            floor_t = min(p['raw_tris'], max(24, p['islands'] * 14))
-            alloc = int(round(max_tris * (w / w_sum)))
-            targets.append(max(floor_t, min(p['raw_tris'], alloc)))
-
-    while sum(targets) > max_tris:
-        idx = max(range(len(targets)), key=lambda i: targets[i] - min(parts[i]['raw_tris'], max(24, parts[i]['islands'] * 12)))
-        targets[idx] -= 1
-
-    for p, targ in zip(parts, targets):
-        obj = bpy.data.objects.new('tmp_' + p['name'], p['mesh'])
-        bpy.context.collection.objects.link(obj)
-        if p['raw_tris'] > targ:
-            ratio = targ / p['raw_tris']
-            for _ in range(8):
-                mod = obj.modifiers.new('cut', 'DECIMATE')
-                mod.decimate_type = 'COLLAPSE'
-                mod.ratio = max(0.01, min(1.0, ratio))
-                mod.use_collapse_triangulate = True
-                ev = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
-                tris_now = sum(len(poly.vertices) - 2 for poly in ev.data.polygons)
-                obj.modifiers.remove(mod)
-                if tris_now <= targ:
-                    break
-                ratio *= 0.92
-            mod = obj.modifiers.new('cut', 'DECIMATE')
-            mod.decimate_type = 'COLLAPSE'
-            mod.ratio = max(0.01, min(1.0, ratio))
-            mod.use_collapse_triangulate = True
-        me_eval = bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
-        for poly in me_eval.polygons:
-            poly.use_smooth = True
-        bpy.data.objects.remove(obj, do_unlink=True)
-        bpy.data.meshes.remove(p['mesh'])
-        p['mesh'] = me_eval
-
-    # Final safety pass if sum still exceeds max_tris by a few triangles
-    while sum(sum(len(poly.vertices) - 2 for poly in p['mesh'].polygons) for p in parts) > max_tris:
-        biggest = max(parts, key=lambda p: len(p['mesh'].polygons))
-        cur_tris = sum(len(poly.vertices) - 2 for poly in biggest['mesh'].polygons)
-        excess = sum(sum(len(poly.vertices) - 2 for poly in p['mesh'].polygons) for p in parts) - max_tris
-        obj = bpy.data.objects.new('tmp_trim', biggest['mesh'])
-        bpy.context.collection.objects.link(obj)
-        mod = obj.modifiers.new('cut', 'DECIMATE')
-        mod.decimate_type = 'COLLAPSE'
-        mod.ratio = max(0.05, (cur_tris - excess - 2) / cur_tris)
-        mod.use_collapse_triangulate = True
-        me_eval = bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
-        for poly in me_eval.polygons:
-            poly.use_smooth = True
-        bpy.data.objects.remove(obj, do_unlink=True)
-        bpy.data.meshes.remove(biggest['mesh'])
-        biggest['mesh'] = me_eval
-
-
-def extract_extra_part(me, rgb, pool_fn, pool_dir_fn):
-    """Extract smooth-shaded vertices (pos3, nrm3, rgb3) and local triangle indices from a decimated extra mesh."""
-    me.calc_loop_triangles()
-    part_verts = []
-    part_indices = []
-    seen = {}
-    r, g, b = rgb
-    for t in me.loop_triangles:
-        for li in t.loops:
-            vi = me.loops[li].vertex_index
-            n = me.corner_normals[li].vector
-            key = (vi, round(n.x, 3), round(n.y, 3), round(n.z, 3))
-            if key not in seen:
-                seen[key] = len(part_verts) // 9
-                part_verts += [*pool_fn(me.vertices[vi].co), *pool_dir_fn(n), r, g, b]
-            part_indices.append(seen[key])
-    return part_verts, part_indices, len(me.loop_triangles)
+    tmp = bpy.data.objects.new('cut', me)
+    bpy.context.collection.objects.link(tmp)
+    m = tmp.modifiers.new('cut', 'DECIMATE')
+    m.ratio, m.use_collapse_triangulate = most / tris, True
+    me = bpy.data.meshes.new_from_object(tmp.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    bpy.data.objects.remove(tmp)
+    me.shade_smooth()
+    return me
 
 
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    layout = imported('duck-02-mint.glb')   # the base mesh's UVs, which every albedo atlas is painted on
-    crown = imported('duck-11-crown.glb')
-
-    # Blender has the glTF's +y as +z and its +z as -y: the duck faces -y. The pool's duck faces +x, so a point
-    # (x, y, z) in Blender is (-y, z, -x) in the pool, scaled, the body centred over the origin.
-    body = layout['DuckBody']
-    ys = [(body.matrix_world @ v.co).y for v in body.data.vertices]
-    centre = (min(ys) + max(ys)) / 2
-
-    def pool(c):
-        return (-(c.y - centre) * SCALE, c.z * SCALE, -c.x * SCALE)
-
-    def pool_dir(n):
-        return (-n.y, n.z, -n.x)
-
-    # physics and the head for hats, from the whole body in the pool's space
-    pts = [pool(body.matrix_world @ v.co) for v in body.data.vertices]
-
-    def box(sel):
-        return [min(p[k] for p in sel) for k in range(3)], [max(p[k] for p in sel) for k in range(3)]
-    lo, hi = box(pts)
-    head_lo, head_hi = box([p for p in pts if p[1] > 0.62 * SCALE])
-    head_r = (head_hi[2] - head_lo[2]) / 2
-    head = ((head_lo[0] + head_hi[0]) / 2, head_hi[1] - head_r, 0.0)
-    low_lo, low_hi = box([p for p in pts if p[1] < 0.5 * SCALE])
-    body_r = 0.46 * min(low_hi[0] - low_lo[0], low_hi[2] - low_lo[2])
-    body_c = ((low_lo[0] + low_hi[0]) / 2, body_r * 0.75, 0.0)
-    tail_lo, tail_hi = box([p for p in pts if p[0] < lo[0] + 0.22 * (hi[0] - lo[0])])
-    tail_r = 0.5 * min(tail_hi[1] - tail_lo[1], tail_hi[2] - tail_lo[2])
-    tail_c = (tail_lo[0] + tail_r, (tail_lo[1] + tail_hi[1]) / 2, 0.0)
-
-    # the base meshes: each part cut down on its own, catchlights untouched
-    meshes = []
-    for name, o in list(layout.items()) + [('DuckCrown', crown['DuckCrown'])]:
-        for part, base, mat in by_material(o):
-            ratio = 1 if mat == 'DuckEyeCatchlight' else RATIO.get(base, 1)
-            meshes.append((cut(part, ratio), KIND.get(mat, 0), base + ':' + mat))
-
-    verts, index, tris = [], [], {}
-    for me, kind, label in meshes:
-        me.calc_loop_triangles()
-        uv = me.uv_layers.active.data if me.uv_layers else None
-        seen = {}
-        for t in me.loop_triangles:
-            for li in t.loops:
-                vi = me.loops[li].vertex_index
-                n = me.corner_normals[li].vector
-                u, v = (uv[li].uv[0], 1 - uv[li].uv[1]) if uv else (0.0, 0.0)   # glTF's v runs down the image
-                key = (vi, round(u, 5), round(v, 5), round(n.x, 3), round(n.y, 3), round(n.z, 3))
-                if key not in seen:
-                    seen[key] = len(verts) // 9
-                    verts += [*pool(me.vertices[vi].co), *pool_dir(n), u, v, float(kind)]
-                index.append(seen[key])
-        tris[label] = len(me.loop_triangles)
-
-    base_vertices = len(verts) // 9
-    base_indices = len(index)
-
-    # Composite the classic beak and eye UVs (right half, u >= 0.5) from duck-01-classic-albedo.png onto each
-    # unexpected design's albedo in a temporary directory for build-ducks.mjs (never writing into models/).
-    tmp_dir = os.environ.get('DUCK_TMP_DIR') or tempfile.gettempdir()
-    os.makedirs(tmp_dir, exist_ok=True)
-    classic_im = bpy.data.images.load(os.path.join(SRC, 'duck-01-classic-albedo.png'))
-    cw, ch = classic_im.size
-    classic_px = np.array(classic_im.pixels[:], dtype=np.float32).reshape((ch, cw, 4))
-
-    # Process the 12 unexpected designs
-    design_records = []
-    for design_id, stem in UNEXPECTED:
-        # Composite atlas PNG into tmp_dir
-        src_im = bpy.data.images.load(os.path.join(SRC, f'{stem}-albedo.png'))
-        sw, sh = src_im.size
-        px = np.array(src_im.pixels[:], dtype=np.float32).reshape((sh, sw, 4))
-        px[:, sw // 2:, :] = classic_px[:, cw // 2:, :]
-        out_im = bpy.data.images.new(f'{design_id}_atlas', width=sw, height=sh, alpha=True)
-        out_im.pixels[:] = px.ravel().tolist()
-        out_im.filepath_raw = os.path.join(tmp_dir, f'{design_id}-albedo.png')
-        out_im.file_format = 'PNG'
-        out_im.save()
-        bpy.data.images.remove(out_im)
-        bpy.data.images.remove(src_im)
-
-        objs = imported(f'{stem}.glb')
-        body_obj = objs.get('DuckBody')
-        body_glass = False
-        if body_obj and body_obj.material_slots and body_obj.material_slots[0].material:
-            _, body_glass = mat_props(body_obj.material_slots[0].material)
-
-        parts = []
-        for name, o in sorted(objs.items()):
-            if name in BASE_NAMES:
-                continue
-            mat = o.material_slots[0].material if o.material_slots else None
-            rgb, is_glass = mat_props(mat)
-            for sub in split_extra_by_head(o, pool, head[1]):
-                sub['rgb'] = rgb
-                sub['glass'] = is_glass
-                parts.append(sub)
-
-        decimate_extra_parts(parts, MAX_EXTRA_TRIS)
-
-        extracted = []
-        for p in parts:
-            pv, pi, pt = extract_extra_part(p['mesh'], p['rgb'], pool, pool_dir)
-            bpy.data.meshes.remove(p['mesh'])
-            extracted.append({
-                'name': p['name'],
-                'above_head': p['above_head'],
-                'glass': p['glass'],
-                'rgb': p['rgb'],
-                'verts': pv,
-                'indices': pi,
-                'triangles': pt,
-            })
-
-        for o in objs.values():
-            bpy.data.objects.remove(o, do_unlink=True)
-
-        design_records.append({
-            'id': design_id,
-            'stem': stem,
-            'body_glass': body_glass,
-            'parts': extracted,
-        })
-
-    # Pack extra vertices into three contiguous vertex ranges:
-    # 1) [base_vertices, hat_vertex_start): opaque always-shown extra vertices
-    # 2) [hat_vertex_start, glass_vertex_start): opaque above-head extra vertices (hidden when wearing a hat)
-    # 3) [glass_vertex_start, total_vertices): glass extra vertices (dithered in fragment shader)
-    opaque_always_verts = []
-    opaque_hat_verts = []
-    glass_verts = []
-
-    for rec in design_records:
-        for p in rec['parts']:
-            if p['glass']:
-                p['v_base'] = len(glass_verts) // 9
-                glass_verts.extend(p['verts'])
-            elif p['above_head']:
-                p['v_base'] = len(opaque_hat_verts) // 9
-                opaque_hat_verts.extend(p['verts'])
-            else:
-                p['v_base'] = len(opaque_always_verts) // 9
-                opaque_always_verts.extend(p['verts'])
-
-    hat_vertex_start = base_vertices + len(opaque_always_verts) // 9
-    glass_vertex_start = hat_vertex_start + len(opaque_hat_verts) // 9
-    verts.extend(opaque_always_verts)
-    verts.extend(opaque_hat_verts)
-    verts.extend(glass_verts)
-
-    extras_meta = {}
-    for rec in design_records:
-        first_index = len(index)
-        always_indices = 0
-        hat_indices = 0
-        part_list = []
-
-        # Emit always-shown parts first, then hat-hidden (aboveHead) parts
-        for want_hat in (False, True):
-            for p in rec['parts']:
-                if p['above_head'] != want_hat:
-                    continue
-                if p['glass']:
-                    v_offset = glass_vertex_start + p['v_base']
-                elif p['above_head']:
-                    v_offset = hat_vertex_start + p['v_base']
-                else:
-                    v_offset = base_vertices + p['v_base']
-                for idx in p['indices']:
-                    index.append(v_offset + idx)
-                if want_hat:
-                    hat_indices += len(p['indices'])
-                else:
-                    always_indices += len(p['indices'])
-                part_list.append({
-                    'name': p['name'],
-                    'triangles': p['triangles'],
-                    'aboveHead': p['above_head'],
-                    'glass': p['glass'],
-                    'color': list(p['rgb']),
-                })
-
-        total_idx = always_indices + hat_indices
-        total_tris = total_idx // 3
-        tris[rec['id']] = total_tris
-        extras_meta[rec['id']] = {
-            'firstIndex': first_index,
-            'indices': total_idx,
-            'alwaysIndices': always_indices,
-            'hatFirstIndex': first_index + always_indices,
-            'hatIndices': hat_indices,
-            'triangles': total_tris,
-            'bodyGlass': rec['body_glass'],
-            'parts': part_list,
-        }
-
     os.makedirs(OUT, exist_ok=True)
-    with open(os.path.join(OUT, 'duck.bin'), 'wb') as f:
-        array.array('f', verts).tofile(f)
-        array.array('I', index).tofile(f)
+    names = sorted(f[:-4] for f in os.listdir(SRC) if f[:2].isdigit() and f.endswith('.glb'))
+    verts, index, count, designs = {False: [], True: []}, {False: [], True: []}, {False: 0, True: 0}, []
+    for name in ['base_reference'] + names:
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        bpy.ops.import_scene.gltf(filepath=os.path.join(SRC, name + '.glb'))
+        bpy.context.view_layer.update()
+        S = TALL * SMALLER.get(name, 1)
+        colour, skin, runs, top = np.ones((PX, PX, 4), np.float32), np.ones((PX, PX, 4), np.float32), {False: [], True: []}, 0
+        colour[..., :3], colour[..., 3], skin[..., :3] = 0.5, 0.5, (0.5, 0.5, 0.5)
+        for o in sorted((o for o in bpy.data.objects if o.type == 'MESH'), key=lambda o: o.name):
+            me = part_mesh(o, CUT.get(o.name.split('.')[0]))
+            me.calc_loop_triangles()
+            n = len(me.loops)
+            co = np.empty(len(me.vertices) * 3, np.float32)
+            me.vertices.foreach_get('co', co)
+            vi = np.empty(n, np.int32)
+            me.loops.foreach_get('vertex_index', vi)
+            nrm = np.empty(n * 3, np.float32)
+            me.corner_normals.foreach_get('vector', nrm)
+            uv = np.zeros(n * 2, np.float32)
+            if me.uv_layers:
+                me.uv_layers.active.data.foreach_get('uv', uv)
+            tri = np.empty(len(me.loop_triangles) * 3, np.int32)
+            me.loop_triangles.foreach_get('loops', tri)
+            mi = np.empty(len(me.loop_triangles), np.int32)
+            me.loop_triangles.foreach_get('material_index', mi)
+            tri, uv = tri.reshape(-1, 3), uv.reshape(-1, 2)
+            # Blender has the model looking along -y with z up: (x, y, z) is (-y, z, -x) in the pool
+            p, d = co.reshape(-1, 3)[vi], nrm.reshape(-1, 3)
+            p, d = np.stack([-p[:, 1], p[:, 2], -p[:, 0]], 1) * S, np.stack([-d[:, 1], d[:, 2], -d[:, 0]], 1)
+            top = max(top, float(p[:, 1].max()))
+            if name == 'base_reference':
+                body = p
+                continue
+            quarter = TILE.get(o.name.split('.')[0])
+            if quarter is not None:
+                uv = np.stack([uv[:, 0] * 0.5 + 0.5 * quarter[0], uv[:, 1] * 0.5 + 0.5 * (1 - quarter[1])], 1)
+            for slot, mat in enumerate(me.materials):
+                t = tri[mi == slot]
+                if not len(t):
+                    continue
+                kind, B = kind_of(mat), principled(mat)
+                rgb, rough = [1, 1, 1], B.inputs['Roughness'].default_value
+                if kind == SKIN:
+                    maps = [pixels(picture(mat, s)) for s in ('Base Color', 'Normal', 'Roughness')]
+                    where = (slice(None), slice(None)) if quarter is None else (slice(PX // 2 * (1 - quarter[1]), PX // 2 * (2 - quarter[1])), slice(PX // 2 * quarter[0], PX // 2 * (quarter[0] + 1)))
+                    if quarter is not None:
+                        maps = [m[::2, ::2] for m in maps]
+                    colour[where][..., :3], colour[where][..., 3] = maps[0][..., :3], (1 + maps[2][..., 2]) / 2
+                    skin[where][..., 0], skin[where][..., 1], skin[where][..., 2] = maps[1][..., 0], 1 - maps[1][..., 1], maps[2][..., 1]
+                elif 'Cork' in mat.name:
+                    rgb = [0.42, 0.22, 0.10]
+                else:
+                    rgb = list(B.inputs['Base Color'].default_value)[:3]
+                if mat.name == 'Duck_Eye':   # they sit under the jelly's skin: out through it
+                    for side in (1, -1):
+                        own = np.unique(t.ravel())
+                        own = own[p[own, 2] * side > 0]
+                        mid = p[own].mean(0)
+                        p[own] = mid + (p[own] - mid) * 1.22 + np.array([0.0012, 0, 0.0012 * side])
+                row = np.zeros(len(t) * 3, np.dtype([('p', '<f4', 3), ('n', '<i2', 4), ('t', '<u2', 2), ('c', 'u1', 4)]))
+                l = t.ravel()
+                row['p'] = np.round(p[l], 6)
+                row['n'][:, :3] = np.round(d[l] * 32767)
+                row['n'][:, 3] = kind
+                row['t'] = np.round(np.clip(np.stack([uv[l, 0], 1 - uv[l, 1]], 1), 0, 1) * 65535)
+                row['c'] = np.round(np.clip([*(np.power(np.clip(rgb, 0, 1), 1 / 2.2)), rough], 0, 1) * 255)
+                once, back = np.unique(row, return_inverse=True)
+                clear = kind >= SHELL
+                verts[clear].append(once)
+                runs[clear].append(back.astype(np.uint32) + count[clear])
+                count[clear] += len(once)
+                print(f'  {name} {o.name}/{mat.name[:24]} kind {kind}: {len(t)} triangles, {len(once)} vertices')
+        if name == 'base_reference':
+            continue
+        at = [sum(map(len, index[k])) for k in (False, True)]
+        for k in (False, True):
+            index[k] += runs[k]
+        designs.append(dict(id=name, solid=[at[0], sum(map(len, runs[False]))], clear=[at[1], sum(map(len, runs[True]))], top=round(top, 4)))
+        save(name, colour)
+        save(name + '-skin', skin)
 
-    f3 = lambda p: '[' + ', '.join('%.4f' % x for x in p) + ']'
+    # physics and the head for hats, from the plain duck every design was made over
+    def box(sel):
+        return sel.min(0), sel.max(0)
+    lo, hi = box(body)
+    head_lo, head_hi = box(body[body[:, 1] > 0.62 * TALL])
+    head_r = (head_hi[2] - head_lo[2]) / 2
+    crown_lo, crown_hi = box(body[body[:, 1] > 0.88 * TALL])   # above the bill
+    head = (float((crown_lo[0] + crown_hi[0]) / 2), float(head_hi[1] - head_r), 0.0)
+    low_lo, low_hi = box(body[body[:, 1] < 0.5 * TALL])
+    body_r = 0.46 * min(low_hi[0] - low_lo[0], low_hi[2] - low_lo[2])
+    tail_lo, tail_hi = box(body[body[:, 0] < lo[0] + 0.22 * (hi[0] - lo[0])])
+    tail_r = 0.5 * min(tail_hi[1] - tail_lo[1], tail_hi[2] - tail_lo[2])
+    spheres = [[(low_lo[0] + low_hi[0]) / 2, body_r * 0.75, 0, body_r], [tail_lo[0] + tail_r, (tail_lo[1] + tail_hi[1]) / 2, 0, tail_r], [head[0], head[1], 0, head_r]]
+    r4 = lambda a: '[' + ', '.join(f'{round(float(v), 4) + 0:g}' for v in a) + ']'
+    with open(os.path.join(OUT, 'flock.bin'), 'wb') as f:
+        for k in (False, True):
+            f.write(np.concatenate(verts[k]).tobytes())
+        for k in (False, True):
+            f.write(np.concatenate(index[k]).astype('<u4').tobytes())
+    for d in designs:
+        own = [np.concatenate(verts[k])['p'][np.unique(np.concatenate(index[k])[at:at + n])] for k, (at, n) in ((False, d['solid']), (True, d['clear'])) if n and not (k and 'astronaut' in d['id'])]   # a glass duck's head is glass; the astronaut's is inside its helmet
+        d['head'] = head_of(np.concatenate(own), head, head_r)
     with open(SHAPE, 'w') as f:
-        f.write('// Made by tools/build_duck_assets.py from models/duck-*.glb and models/unexpected-*.glb (npm run assets:ducks); not edited by hand.\n')
-        f.write('// The runtime duck mesh in public/ducks/duck.bin (vertices: position, normal, uv/rgb, kind/b as 9 float32; then uint32\n')
-        f.write('// indices), and the duck in the pool\'s space: bounds, physics spheres [x, y, z, r], its head (centre, radius), and extras.\n')
-        f.write('export const DUCK_SHAPE = {\n')
-        f.write('  vertices: %d, indices: %d, baseVertices: %d, baseIndices: %d, hatVertexStart: %d, glassVertexStart: %d,\n' % (
-            len(verts) // 9, len(index), base_vertices, base_indices, hat_vertex_start, glass_vertex_start))
-        f.write('  triangles: { %s },\n' % ', '.join("'%s': %d" % kv for kv in tris.items()))
-        f.write('  bounds: [%s, %s],\n' % (f3(lo), f3(hi)))
-        f.write('  spheres: [%s, %s, %s],\n' % (f3((*body_c, body_r)), f3((*tail_c, tail_r)), f3((*head, head_r))))
-        f.write('  head: { centre: %s, r: %.4f },\n' % (f3(head), head_r))
-        f.write('  extras: {\n')
-        for design_id, _ in UNEXPECTED:
-            em = extras_meta[design_id]
-            parts_js = ', '.join(
-                "{ name: '%s', triangles: %d, aboveHead: %s, glass: %s, color: [%.4f, %.4f, %.4f] }" % (
-                    p['name'], p['triangles'], 'true' if p['aboveHead'] else 'false',
-                    'true' if p['glass'] else 'false', p['color'][0], p['color'][1], p['color'][2])
-                for p in em['parts']
-            )
-            f.write("    '%s': { firstIndex: %d, indices: %d, alwaysIndices: %d, hatFirstIndex: %d, hatIndices: %d, triangles: %d, bodyGlass: %s, parts: [%s] },\n" % (
-                design_id, em['firstIndex'], em['indices'], em['alwaysIndices'], em['hatFirstIndex'],
-                em['hatIndices'], em['triangles'], 'true' if em['bodyGlass'] else 'false', parts_js))
-        f.write('  },\n')
-        f.write('};\n')
-    print('DUCK', len(verts) // 9, 'vertices,', len(index) // 3, 'triangles:', tris)
+        f.write('// Made by tools/build_duck_assets.py from the duck models (npm run assets:ducks); not edited by hand.\n')
+        f.write('// stride: bytes a vertex; vertices, indices: how many of the solid and of the see-through parts, in that order in public/flock/flock.bin;\n// designs: the first index and the count of each one\'s, how high it stands and the ball its head is (x and y of the middle, radius: hats); spheres: [x, y, z, r] the body floats on;\n// head: where a hat sits.\n')
+        f.write(f'export const DUCK_SHAPE = {{\n  stride: 28,\n  vertices: [{count[False]}, {count[True]}], indices: [{sum(map(len, index[False]))}, {sum(map(len, index[True]))}],\n  bounds: [{r4(lo)}, {r4(hi)}],\n')
+        f.write(f'  spheres: [{", ".join(r4(s) for s in spheres)}],\n  head: {{ centre: {r4(head)}, r: {round(float(head_r), 4)} }},\n  designs: {{\n')
+        for d in designs:
+            f.write(f"    '{d['id']}': {{ solid: {d['solid']}, clear: {d['clear']}, top: {d['top']}, head: {d['head']} }},\n")
+        f.write('  },\n};\n')
+    print(f'{len(designs)} ducks: {sum(count.values())} vertices, {sum(map(len, index[False] + index[True])) // 3} triangles')
 
 
 main()

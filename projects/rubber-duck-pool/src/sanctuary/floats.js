@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { coarsen } from './lod.js';
 import { whereItReaches } from './stylized-look.js';
 import { noise } from './noise.js';
+import { basinEdge, poolEdge } from './grounds.js';
 
 // The pool's inflatables, blown up from welded sheets: each skin knows how far along its weld a point lies and how far from
 // it, and gathers into puckers there, as vinyl does where a flat sheet is bent round a curve.
@@ -281,6 +282,30 @@ export function clearOfFloats(x, y, z, room = 0.2) {
   return [x, z];
 }
 
+const TOUCH = 0.40; // a duck's side against a lantern's
+/** What is light enough to be pushed aside: `m` drifts out of the way of `ducks` ([{ obj }]) and comes back to its place. The
+ * two never go through each other, nor `m` through the pool's wall. */
+export function makeWay(m, ducks, dt) {
+  const { at } = m.userData.float, o = m.userData.pushed ??= { x: 0, z: 0, vx: 0, vz: 0 };
+  let ax = -0.5 * o.x - 1.1 * o.vx, az = -0.5 * o.z - 1.1 * o.vz;
+  for (const { obj } of ducks) {
+    const dx = at[0] + o.x - obj.position.x, dz = at[2] + o.z - obj.position.z, d = Math.hypot(dx, dz), deep = 0.44 - d;
+    if (deep > 0 && Math.abs(obj.position.y - at[1]) < 0.5) { ax += (dx / (d + 0.01)) * deep * 26; az += (dz / (d + 0.01)) * deep * 26; }
+  }
+  o.vx += ax * dt; o.vz += az * dt; o.x += o.vx * dt; o.z += o.vz * dt;
+  const x0 = o.x, z0 = o.z, edge = at[1] > -1 ? poolEdge : basinEdge;
+  for (let pass = 0; pass < 4; pass++) {
+    for (const { obj } of ducks) {
+      const dx = at[0] + o.x - obj.position.x, dz = at[2] + o.z - obj.position.z, d = Math.hypot(dx, dz);
+      if (d < TOUCH && Math.abs(obj.position.y - at[1]) < 0.5) { const k = (TOUCH - d) / (d + 1e-4); o.x += dx * k; o.z += dz * k; }
+    }
+    const x = at[0] + o.x, z = at[2] + o.z, over = edge(x, z) + 0.26;
+    if (over > 0) { const e = 0.02, gx = edge(x + e, z) - edge(x - e, z), gz = edge(x, z + e) - edge(x, z - e), l = Math.hypot(gx, gz) || 1; o.x -= (gx / l) * over; o.z -= (gz / l) * over; }
+  }
+  if (dt > 0) { o.vx += ((o.x - x0) / dt) * 0.35; o.vz += ((o.z - z0) / dt) * 0.35; const v = Math.hypot(o.vx, o.vz); if (v > 1.2) { o.vx *= 1.2 / v; o.vz *= 1.2 / v; } }
+  return o;
+}
+
 /** Puts the inflatables in the water. `tick(t)` rides them; `carried(at)` gives a rider sitting at `at` on the flamingo its
  * place now. */
 export function launchFloats(root, scene, sunDir) {
@@ -294,7 +319,7 @@ export function launchFloats(root, scene, sunDir) {
     mesh.name = `Float_${f.name}`; mesh.castShadow = mesh.receiveShadow = true; mesh.raycast = () => {}; mesh.userData.float = f;
     group.add(mesh); coarsen(mesh); for (const m of group.children) m.userData.float ??= f;
   }
-  const tick = (t) => { for (const m of group.children) { ride(m.userData.float, t, now); m.position.copy(now.p); m.rotation.copy(now.r); } };
+  const tick = (t, ducks = [], dt = 0) => { for (const m of group.children) { ride(m.userData.float, t, now); m.position.copy(now.p); m.rotation.copy(now.r); if (m.userData.float.light) { const o = makeWay(m, ducks, Math.min(dt, 0.05)); m.position.x += o.x; m.position.z += o.z; m.rotation.z -= o.vx * 0.22; m.rotation.x += o.vz * 0.22; } } };
   tick(0);
   group.updateMatrixWorld(true);
   scene.add(group);

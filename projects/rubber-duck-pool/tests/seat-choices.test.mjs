@@ -153,7 +153,7 @@ async function withSeatMenuEnv(fn) {
   const el = Object.fromEntries(keys.map(k => [k, new El()]));
   for (const k of keys.filter(k => k !== 'dialog')) el.dialog.append(el[k]);
   el['.seat-duck'].options = [new El()];
-  const ui = new El(); ui.append(el.dialog); ui.querySelector = k => el[k];
+  const ui = new El(); ui.append(el.dialog); ui.querySelector = k => el[k] ??= new El();
   const old = { document: globalThis.document, window: globalThis.window, innerWidth: globalThis.innerWidth, innerHeight: globalThis.innerHeight };
   globalThis.document = Object.assign(new EventTarget(), { createElement: tag => tag === 'div' ? ui : new El(), activeElement: null, hidden: false });
   globalThis.window = new EventTarget(); globalThis.innerWidth = 1280; globalThis.innerHeight = 720;
@@ -171,7 +171,7 @@ for (const chair of ['pool', 'sea']) for (const inSight of [false, true]) test(`
       root, seats, seating, toPx: () => [100, 300], fallback, signal: controller.signal,
       boat: { state: () => ({ out: false, adrift: 1, inSight, brought: [], found: 0, total: 12 }) },
       choices: { ducks: () => ({ options: [], value: null }), hour: () => 12 },
-      bookView: { isOpen: false }, sound: { on: () => true },
+      bookView: { isOpen: false }, sound: { level: () => 7, set() {} },
     });
     seating.sit(0); seating.update(1); menu.frame();
     assert.equal(el['.seat-boat'].textContent, `Something is adrift.${inSight && chair !== 'sea' ? ' The sea chair looks out on it.' : ''} Pages found: 0 of 12.`);
@@ -180,7 +180,7 @@ for (const chair of ['pool', 'sea']) for (const inSight of [false, true]) test(`
   });
 });
 
-for (const refuse of [false, true]) test(`boat send ${refuse ? 'reports a real refusal and measures the panel again' : 'ignores a second click before the next frame'}`, async () => {
+for (const refuse of [false, true]) test(`boat send ${refuse ? 'reports a real refusal and keeps it' : 'ignores a second click before the next frame'}`, async () => {
   await withSeatMenuEnv(({ createSeatMenu, el, root, fallback, controller }) => {
     let out = false, calls = 0;
     const seats = [{ id: 'pool', label: 'Pool chair', side: [0, 0], y: 0 }];
@@ -189,18 +189,17 @@ for (const refuse of [false, true]) test(`boat send ${refuse ? 'reports a real r
       root, seats, seating, toPx: () => [100, 500], fallback, signal: controller.signal,
       boat: { state: () => ({ out, adrift: 1, brought: [], found: 0, total: 12 }), send: () => { calls++; if (refuse || out) return false; out = true; return true; } },
       choices: { ducks: () => ({ options: [], value: null }), hour: () => 12 },
-      bookView: { isOpen: false }, sound: { on: () => true },
+      bookView: { isOpen: false }, sound: { level: () => 7, set() {} },
     });
     seating.sit(0); seating.update(1); menu.frame();
-    const send = el['.seat-send'], report = el['.seat-boat'], panel = el.dialog;
+    const send = el['.seat-send'], report = el['.seat-boat'];
     assert.match(report.textContent, /^Something is adrift\./);
     const before = report.textContent;
     send.dispatchEvent(new Event('click'));
     if (refuse) {
       assert.equal(report.textContent, 'The boat cannot get there just now.');
-      panel.offsetHeight = 240; menu.frame();
+      menu.frame();
       assert.equal(report.textContent, 'The boat cannot get there just now.');
-      assert.equal(panel.style.transform, 'translate(112.0px, 248.0px)');
     } else {
       assert.equal(report.textContent, before);
       send.dispatchEvent(new Event('click'));
@@ -224,7 +223,7 @@ test('hour slider follows the clock again and clears stale notes after standing 
       root, seats, seating, toPx: () => [100, 300], fallback, signal: controller.signal,
       boat: { state: () => ({ out: false, adrift: 1, brought: [], opened: false, away: false, found: 0, total: 12, complete: false }), send: () => !refuse },
       choices: { ducks: () => ({ options: [], value: null, notice: null }), chooseDuck: () => true, chooseHour: h => (now = h), hour: () => now },
-      bookView: { isOpen: false, close() {}, open() {} }, goHome() {}, sound: { on: () => soundOn, set: v => { soundOn = v; } },
+      bookView: { isOpen: false, close() {}, open() {} }, goHome() {}, sound: { level: () => (soundOn ? 7 : 0), set: (n) => { soundOn = n > 0; } },
     });
     const sit = () => { seating.sit(0); seating.update(1); menu.frame(); };
     const stand = () => { seating.stand('button'); menu.frame(); };
@@ -284,7 +283,7 @@ for (const picked of [16, choices.HOUR_MAX]) for (const tick of [0, 1 / 60]) tes
       root, seats, seating, toPx: () => [100, 300], fallback, signal: controller.signal,
       boat: { state: () => ({ out: false, adrift: 0, brought: [], found: 0, total: 12 }) },
       choices: { ducks: () => ({ options: [], value: null }), chooseHour: h => (now = h), hour: () => now },
-      bookView: { isOpen: false }, sound: { on: () => true },
+      bookView: { isOpen: false }, sound: { level: () => 7, set() {} },
     });
     seating.sit(0); seating.update(1); menu.frame();
     const hour = el['.seat-hour'], note = el['.seat-hour-note'];
@@ -316,7 +315,7 @@ for (const selected of [null, 1]) test(`sitting again after No duck ${selected =
       root, seats, seating, toPx: () => [100, 300], fallback, signal: controller.signal,
       boat: { state: () => ({ out: false, adrift: 0, brought: [], found: 0, total: 12 }) },
       choices: { ducks: () => ({ options: [{ id: 1, label: 'Pip' }], value, notice: null }), chooseDuck: id => { value = id; return true; }, hour: () => 12 },
-      bookView: { isOpen: false }, sound: { on: () => true },
+      bookView: { isOpen: false }, sound: { level: () => 7, set() {} },
     });
     seating.sit(0); seating.update(1); menu.frame();
     duck.value = ''; duck.dispatchEvent(new Event('change')); menu.frame();
@@ -340,7 +339,7 @@ test('sitting again while watching the same duck announces it again', async () =
       root, seats, seating, toPx: () => [100, 300], fallback, signal: controller.signal,
       boat: { state: () => ({ out: false, adrift: 0, brought: [], found: 0, total: 12 }) },
       choices: { ducks: () => ({ options: [{ id: 1, label: 'Pip' }], value, notice: null }), hour: () => 12 },
-      bookView: { isOpen: false }, sound: { on: () => true },
+      bookView: { isOpen: false }, sound: { level: () => 7, set() {} },
     });
     seating.sit(0); seating.update(1); menu.frame();
     assert.equal(note.textContent, 'Watching Pip.');
@@ -351,7 +350,7 @@ test('sitting again while watching the same duck announces it again', async () =
   });
 });
 
-test('sit buttons pass world keys while standing and moving; seated controls pass only Escape', async () => {
+test('sit buttons pass world keys while standing and moving; seated controls pass only M and Escape', async () => {
   await withSeatMenuEnv(({ createSeatMenu, el, root, fallback, controller }) => {
     const seats = ['Pool chair', 'Sea chair'].map((label, i) => ({ id: i ? 'sea' : 'pool', label, side: [0, 0], y: 0 }));
     const seating = createSeating({ seats }), received = [];
@@ -359,7 +358,7 @@ test('sit buttons pass world keys while standing and moving; seated controls pas
       root, seats, seating, toPx: () => [100, 300], fallback, signal: controller.signal,
       boat: { state: () => ({ out: false, adrift: 0, brought: [], found: 0, total: 12 }) },
       choices: { ducks: () => ({ options: [], value: null, notice: null }), hour: () => 12 },
-      bookView: { isOpen: false }, sound: { on: () => true },
+      bookView: { isOpen: false }, sound: { level: () => 7, set() {} },
     });
     window.addEventListener('keydown', e => received.push(e.code), { signal: controller.signal });
     const buttons = root.children[0].children.filter(c => c.className === 'seat-sit');
@@ -378,7 +377,7 @@ test('sit buttons pass world keys while standing and moving; seated controls pas
         for (const [key, code] of [['w', 'KeyW'], ['r', 'KeyR'], ['m', 'KeyM'], ['Escape', 'Escape']]) {
           document.activeElement.dispatchEvent(Object.assign(new Event('keydown', { bubbles: true, cancelable: true }), { key, code }));
         }
-        assert.deepEqual(received, phase === 'seated' ? ['Escape'] : ['KeyW', 'KeyR', 'KeyM', 'Escape'], `${button.textContent}: ${phase}`);
+        assert.deepEqual(received, phase === 'seated' ? ['KeyM', 'Escape'] : ['KeyW', 'KeyR', 'KeyM', 'Escape'], `${button.textContent}: ${phase}`);
         assert.equal(seating.phase, 'standing'); menu.frame();
       }
     }

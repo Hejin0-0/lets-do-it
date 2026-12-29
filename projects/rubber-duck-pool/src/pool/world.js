@@ -10,11 +10,13 @@ import { createFloaters } from '@lid/diorama/floaters.js';
 import { createFoam } from '@lid/diorama/foam.js';
 import { pickBlock } from '@lid/diorama/view.js';
 import { P } from './layout.js';
-import { DUCK_FLOAT, MAX_DUCKS, DESIGNS, PROPELLER, nameOf, pickDesign, arrivalDesign } from './ducks.js';
+import { DUCK_FLOAT, MAX_DUCKS, DESIGNS, COMMON, FIRST, PROPELLER, nameOf, pickDesign, arrivalDesign, arrivalHat, wearable } from './ducks.js';
 import { STATIONS } from './radio.js';
 import { oceanAt } from './ocean.js';
 import { offshore, isleH, isleNormal, isleSd } from './island.js';
 import { createRescue, reachable } from './rescue.js';
+import { createHouse } from './house.js';
+import { give } from './habits.js';
 import { COLLECTIBLES, openShelf } from './collectibles.js';
 import { COOLER_SITES } from './cooler-sites.js';
 import { createCoolerState } from './cooler-state.js';
@@ -105,7 +107,7 @@ const ring = (R, r) => Array.from({ length: 10 }, (_, i) => { const a = (i / 10)
 export const TOYS = [
   { kind: 'flamingo', spheres: ring(0.3, 0.103), rho: 0.12, at: [-0.5 * P.K, P.LU + 0.02, -0.55 * P.K] },
   { kind: 'palmring', spheres: ring(0.28, 0.11), rho: 0.12, at: [0.6 * P.K, P.LU + 0.02, -0.2 * P.K] },
-  { kind: 'ball', spheres: [[0, 0, 0, 0.165]], rho: 0.25, at: [-1.45 * P.K, P.LAWN + 0.17, 1.35 * P.K] },
+  { kind: 'ball', spheres: [[0, 0, 0, 0.165]], rho: 0.25, at: [-0.925 * P.K, P.LAWN + 0.17, 1.6 * P.K] },
 ];
 
 // One spot per catalogue item, in its order: all in the part of the big pool the pool chair looks over (its seated view
@@ -118,6 +120,7 @@ const SUMMON_RADIUS = 0.12, SUMMON_DENSITY = 0.25, SUMMON_CLEAR = 0.05;   // cle
 // beside and above the pool; HOVER: how high over the item it takes it; HANG: the item below the gull; CLEAR: the least
 // it flies over the ground; FLAP: wing beats a second.
 const FETCH_IN = 2.4, FETCH_GRAB = 0.6, FETCH_OUT = 2.8, FETCH_FAR = 12, FETCH_HIGH = 5, FETCH_HOVER = 0.2, FETCH_HANG = 0.14, FETCH_CLEAR = 0.35, FETCH_FLAP = 2.2;
+const FETCH_HOLD = 8;   // while the book lies open over the pool (W.holdGulls) a gull waits to set out, so that it is seen; but not longer than this
 // Where else a summoned item may go when its own spot is taken: open water in the big pool on a half-unit grid, deep
 // enough (not the steps), clear of the slide's mouth and the ladder.
 const SUMMON_GRID = (() => {
@@ -129,7 +132,7 @@ const SUMMON_GRID = (() => {
 })();
 
 export function createWorld(opts = {}) {
-  const R = P.rng(opts.seed || 14);
+  const R = P.rng(opts.seed || 14), dress = P.rng((opts.seed || 14) ^ 0x4a7);   // dress: what the ducks that come have on
   const T = terrainGrid(P.GN, P.HALF, P.terrainH);
   const water = createShallowWater({ N: P.GN, half: P.HALF, terrain: T, regions: regionMap(P.GN, P.HALF, T, P.regionSeed), levels: [P.LU, P.LL] });
   const block = createBlock({ half: P.HALF, tiltMax: P.TILT_MAX, g: P.G });
@@ -175,7 +178,8 @@ export function createWorld(opts = {}) {
   };
   let coolerOpen = COOLER_SITES.map(() => false);
   const onProps = (dt) => {
-    const open = W.coolers.open, moved = open.some((v, i) => v !== coolerOpen[i]);
+    const open = W.coolers.open, turned = open.flatMap((v, i) => (v !== coolerOpen[i] ? [i] : [])), moved = turned.length > 0;
+    for (const i of turned) events.push({ type: open[i] ? 'coolerOpen' : 'coolerShut', x: COOLER_SITES[i].at[0], y: COOLER_SITES[i].at[1], z: COOLER_SITES[i].at[2] });
     coolerOpen = open;
     resting.length = 0;
     for (const b of floaters.bodies) {
@@ -215,7 +219,9 @@ export function createWorld(opts = {}) {
     // none has, the one with the most room
     const own = SUMMON_SPOTS[i], room = ([sx,sz]) => Math.min(Infinity, ...floaters.bodies.map(b => Math.hypot(b.p[0] - sx, b.p[2] - sz) - b.rad - SUMMON_RADIUS));
     const spots = [own, ...SUMMON_SPOTS.filter((_, k) => k !== i), ...[...SUMMON_GRID].sort((a, b) => Math.hypot(a[0]-own[0], a[1]-own[1]) - Math.hypot(b[0]-own[0], b[1]-own[1]))];
-    const {kind} = COLLECTIBLES[i], [x,z] = spots.find(s => room(s) >= SUMMON_CLEAR) ?? spots.reduce((best, s) => room(s) > room(best) ? s : best);
+    // in sight of the pool chair, not behind a float
+    const [ex,,ez] = P.SEATS[0].eye, seen = ([sx,sz]) => { const dx = sx - ex, dz = sz - ez, l2 = dx*dx + dz*dz; return !W.inflatables.some(b => { const t = ((b.p[0]-ex)*dx + (b.p[2]-ez)*dz) / l2; return t > 0 && t < 1 && Math.hypot(b.p[0]-ex-dx*t, b.p[2]-ez-dz*t) < (b.reach ?? P.SWAN.R + P.SWAN.r) + SUMMON_RADIUS; }); };
+    const {kind} = COLLECTIBLES[i], [x,z] = spots.find(s => room(s) >= SUMMON_CLEAR && seen(s)) ?? spots.find(s => room(s) >= SUMMON_CLEAR) ?? spots.reduce((best, s) => room(s) > room(best) ? s : best);
     const body = floaters.add({ spheres: [[0,0,0,SUMMON_RADIUS]], rho: SUMMON_DENSITY, p: [x,P.LU+0.02,z], mu: 0.3, e: 0.5 });
     body.summonId = id; body.reach = SUMMON_RADIUS;
     summoned.push({id,kind,body});
@@ -229,7 +235,7 @@ export function createWorld(opts = {}) {
     if (item.fetch) return 'leaving';
     if (item.body.state === 'held') floaters.throw(item.body, [0, 0, 0]);
     const a = R() * TAU, [x,,z] = item.body.p;
-    item.fetch = { t: 0, away: a + Math.PI * (0.6 + 0.8 * R()), from: [x + FETCH_FAR * Math.cos(a), P.LU + FETCH_HIGH, z + FETCH_FAR * Math.sin(a)], gull: null, alpha: 0, flap: R() };
+    item.fetch = { t: 0, held: 0, away: a + Math.PI * (0.6 + 0.8 * R()), from: [x + FETCH_FAR * Math.cos(a), P.LU + FETCH_HIGH, z + FETCH_FAR * Math.sin(a)], gull: null, alpha: 0, flap: R() };
     events.push({type:'sendBack',id});
     return 'sent';
   };
@@ -237,7 +243,7 @@ export function createWorld(opts = {}) {
   function stepFetches(dt) {
     for (const item of [...summoned]) {
       const f = item.fetch;
-      if (!f) continue;
+      if (!f || (W.holdGulls && f.t === 0 && (f.held += dt) < FETCH_HOLD)) continue;
       f.t += dt; f.flap = (f.flap + dt * FETCH_FLAP) % 1;
       if (f.t < FETCH_IN) {   // coming down, slowing, onto the item where it floats now
         const u = f.t / FETCH_IN, h = 1 - (1 - u) ** 2, [x,y,z] = item.body.p, top = y + FETCH_HOVER;
@@ -269,7 +275,7 @@ export function createWorld(opts = {}) {
     if (slot < 0) return null;
     const a = R() * TAU, body = floaters.add({ ...DUCK_FLOAT, p, q: [0, Math.sin(a / 2), 0, Math.cos(a / 2)] });
     body.v = v.slice(); body.w = [(R() - 0.5) * 2, (R() - 0.5) * 2, (R() - 0.5) * 2];
-    const d = { slot, body, colour, hat, state: 'float', s: 0, vs: 0, wait: 0, laps: 0, id: ++W.made, inRound: 0 };
+    const d = { slot, body, colour, hat: wearable(colour, hat), state: 'float', s: 0, vs: 0, wait: 0, laps: 0, id: ++W.made, inRound: 0 };
     d.stats = { slides: 0, lifts: 0, laps: 0, bestLap: null, lastLap: null, flights: 0, seaTrips: 0, rescued: 0 };
     d.name = nameOf(d.id);
     body.duck = d;
@@ -330,12 +336,12 @@ export function createWorld(opts = {}) {
     return true;
   };
   /** Colour or dress the chosen duck (or the ones to come, with none chosen). */
-  W.setColour = (i) => { if (W.selected) W.selected.colour = i; else W.next.colour = i; };
-  W.setHat = (i) => { if (W.selected) W.selected.hat = i; else W.next.hat = i; };
-  W.mixUp = () => { for (const d of W.ducks) { d.colour = pickDesign(R); if (d.hat !== PROPELLER) d.hat = Math.floor(R() * PROPELLER); } };   // a flyer keeps its propeller
+  W.setColour = (i) => { const d = W.selected; if (!d) W.next.colour = i; else if (d.hat !== PROPELLER || wearable(i, PROPELLER)) { d.colour = i; d.hat = wearable(i, d.hat); } };   // a flyer needs its head bare
+  W.setHat = (i) => { if (W.selected) W.selected.hat = wearable(W.selected.colour, i); else W.next.hat = i; };
+  W.mixUp = () => { for (const d of W.ducks) { const flyer = d.hat === PROPELLER; do d.colour = pickDesign(R); while (flyer && !wearable(d.colour, PROPELLER)); if (!flyer) d.hat = wearable(d.colour, Math.floor(R() * PROPELLER)); } };   // a flyer keeps its propeller
   /** A flyer: a duck in a propeller cap, dropped into the big pool. Now and then it takes off; some flights take it out to sea. */
   W.addFlyer = () => {
-    const d = makeDuck(P.DROP.slice(), W.next.colour, PROPELLER);
+    const d = makeDuck(P.DROP.slice(), wearable(W.next.colour, PROPELLER) ? W.next.colour : 0, PROPELLER);
     if (!d) return null;
     dropIn(d); d.flyT = FLY_WAIT * (0.6 + 0.8 * R());
     events.push({ type: 'arrive', x: P.DROP[0], z: P.DROP[2], colour: d.colour, id: d.id });
@@ -416,12 +422,70 @@ export function createWorld(opts = {}) {
     events.push({ type: 'whee', x: b.p[0], z: b.p[2] });
   }
 
+  /** Duck d thrown through the air from a to b, T seconds and H high. */
+  function toss(d, a, b, T, H) {
+    const l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1;
+    if (d.body.state !== 'held') floaters.grab(d.body);
+    d.body.p = a.slice(); d.body.ghost = true; d.state = 'fly'; d.s = 0; d.lapStart = null;
+    d.fly = { a: a.slice(), b, T, H, out: false, dir: [(b[0] - a[0]) / l, (b[2] - a[2]) / l], tossed: true };
+    events.push({ type: 'whee', x: a[0], z: a[2] });
+  }
+  /** The floating ducks nearest (x, z), at most n of them, in the big pool. */
+  const nearest = (x, z, n) => W.ducks.filter((d) => d.state === 'float' && d.body.state !== 'held' && d.hat !== PROPELLER && water.isWet(d.body.p[0], d.body.p[2]) && water.regionAt(d.body.p[0], d.body.p[2]) === P.UP)
+    .sort((p, q) => Math.hypot(p.body.p[0] - x, p.body.p[2] - z) - Math.hypot(q.body.p[0] - x, q.body.p[2] - z)).slice(0, n);
+  /** What the pool house's valves do out here (house.js): soap bubbles off both pools, the slide in a rush, the round pool turning. */
+  let rushT = 0, called = false;
+  function stepValves(dt) {
+    const H = W.house, [rx, rz, rr] = P.ROUND;
+    if (H.soap > 0) for (let i = 0; i < 2; i++) if (R() < dt * 34) {
+      const round = R() < 0.35, a = R() * TAU, k = Math.sqrt(R()) * 0.9, x = round ? rx + Math.cos(a) * rr * k : (R() * 2 - 1) * P.HALF, z = round ? rz + Math.sin(a) * rr * k : (R() * 2 - 1) * P.HALF;
+      if (water.isWet(x, z)) { const y = water.surface(x, z); events.push({ type: 'puff', kind: 'soap', at: [x, y, z], n: 1 + Math.floor(R() * 3) }); foam.add(x, z, 0.5, 0.05); }
+    }
+    if (H.boost > 0) {
+      foam.add(P.MOUTH[0] + (R() - 0.5) * 0.2, P.MOUTH[1] - 0.05, 0.4, 0.05);
+      if (H.boost > 2 && (rushT -= dt) < 0) { rushT = 1.5; const [d] = nearest(P.MOUTH[0], P.MOUTH[1], 1); if (d) toss(d, d.body.p, [P.MOUTH[0], P.LU + 0.03, P.MOUTH[1]], 0.75, 0.42); }
+    } else rushT = 0;
+    if (!(H.whirl > 0)) { called = false; return; }
+    if (!called) {   // a few ducks and the beach ball are thrown in
+      called = true; const inside = W.ducks.filter((d) => d.state === 'float' && d.inRound > 0).length;
+      nearest(rx, rz, Math.max(0, 3 - inside)).forEach((d, i) => { const a = 2.1 * i + 0.4; toss(d, d.body.p, [rx + Math.cos(a) * rr * 0.55, P.LL + 0.03, rz + Math.sin(a) * rr * 0.55], 0.95 + 0.25 * i, 0.55); });
+      const ball = W.toys.find((b) => b.toy === 'ball');
+      if (ball && ball.state !== 'held') { const T = 1.0, q = [ball.p[0], ball.p[1] + 0.12, ball.p[2]], to = [rx - rr * 0.4, P.LL + 0.1, rz - rr * 0.3]; ball.p = q; floaters.throw(ball, [(to[0] - q[0]) / T, (to[1] - q[1]) / T + 0.5 * P.G * T, (to[2] - q[2]) / T]); }
+    }
+    for (let k = 0; k < 3; k++) { const q = rr * (0.12 + 0.82 * R()), a = W.time * 2.6 * (0.35 / (q / rr + 0.25)) + (k * TAU) / 3 - 3.2 * Math.log(q / rr + 0.12); foam.add(rx + Math.cos(a) * q, rz + Math.sin(a) * q, 0.12, 0.035); }
+    water.addVolume(rx, rz, -0.0011, 0.13); { const a = R() * TAU; water.addVolume(rx + Math.cos(a) * rr * 0.8, rz + Math.sin(a) * rr * 0.8, 0.0011, 0.13); }
+    if (R() < dt * 30) { const a = R() * TAU; bubbles.emit(rx + Math.cos(a) * 0.08, P.LL - 0.06 - 0.2 * R(), rz + Math.sin(a) * 0.08, 0.004 + 0.007 * R()); }
+    const swirl = Math.min(1, H.whirl / 2);
+    for (const b of [...W.ducks.filter((d) => d.state === 'float').map((d) => d.body), ...W.toys]) {
+      const dx = b.p[0] - rx, dz = b.p[2] - rz, q = Math.hypot(dx, dz);
+      if (b.state === 'held' || q > rr || b.p[1] > P.LL + 0.12) continue;
+      const v = 1.05 * swirl * Math.min(1, q / 0.18), k = Math.min(1, dt * 5), n = q || 1;
+      b.v[0] += ((-dz / n) * v - (dx / n) * 0.10 - b.v[0]) * k; b.v[2] += ((dx / n) * v - (dz / n) * 0.10 - b.v[2]) * k; b.sleep = false;
+    }
+  }
+
   // ----- the slide, the drain, the tube back up -----
   let drainT = 3;
+  /** On a ride (the slide, the clear tube) a duck is drawn nose down or up along it, and leaning into its bends, more the
+   * faster (bank): d.lean, which the body itself, upright and facing its way, knows nothing of. */
+  function lean(d, path, dt, bank) {
+    const at = (s) => path.at(Math.max(0, Math.min(path.len, s))), a = at(d.s - 0.07), m = at(d.s), c = at(d.s + 0.07), k = 1 - Math.exp(-dt * 9);
+    const ends = Math.min(Math.hypot(m[0] - a[0], m[2] - a[2]), Math.hypot(c[0] - m[0], c[2] - m[2])), turn = Math.atan2(c[2] - m[2], c[0] - m[0]) - Math.atan2(m[2] - a[2], m[0] - a[0]);
+    const bend = ends > 0.03 ? Math.atan2(Math.sin(turn), Math.cos(turn)) / 0.07 : 0, up = Math.atan2(c[1] - a[1], Math.hypot(c[0] - a[0], c[2] - a[2]));
+    const l = d.lean ??= { up: 0, roll: 0 };
+    l.up += (Math.max(-0.9, Math.min(0.9, up)) - l.up) * k; l.roll += (Math.max(-0.5, Math.min(0.5, bend * d.vs * d.vs * bank)) - l.roll) * k;
+  }
   function stepRides(dt) {
     const S = P.slide;
     for (const d of W.ducks) {
       const b = d.body;
+      if (b.state === 'free' && d.state === 'float' && Math.min(b.airT, b.ground) > 0.05 && Math.hypot(b.v[0], b.v[2]) > 1.1) {   // thrown, it turns over in the air the way it goes, the faster the more; the body stays upright, this is only drawn
+        const l = d.lean ??= { up: 0, roll: 0 }, [x, y, z, w] = b.q, turn = Math.min(9, 2.4 * Math.hypot(b.v[0], b.v[2])) * dt, way = Math.atan2(b.v[0] * 2 * (x * z + w * y) + b.v[2] * (1 - 2 * (x * x + y * y)), b.v[0] * (1 - 2 * (y * y + z * z)) + b.v[2] * 2 * (x * z - w * y));
+        l.up -= turn * Math.cos(way); l.roll += turn * Math.sin(way);
+      } else if (d.lean && d.state !== 'slide' && d.state !== 'tube') {
+        const near = (v) => Math.atan2(Math.sin(v), Math.cos(v)); d.lean.up = near(d.lean.up); d.lean.roll = near(d.lean.roll);
+        const k = Math.exp(-dt * 7); d.lean.up *= k; d.lean.roll *= k; if (Math.abs(d.lean.up) + Math.abs(d.lean.roll) < 0.005) d.lean = null;   // off the ride, or down in the water, it comes level
+      }
       if (d.state === 'fly') {   // in the air under its propeller: up, across, down
         const f = d.fly, k = d.s * d.s * (3 - 2 * d.s);
         d.s = Math.min(1, d.s + dt / f.T); d.spin = (d.spin || 0) + dt * 45;
@@ -432,7 +496,10 @@ export function createWorld(opts = {}) {
         if (d.s >= 1) {
           b.pickable = false;
           if (f.out) { d.state = 'sea'; d.seaT = 0; W.escaped++; d.stats.seaTrips++; events.push({ type: 'escaped', id:d.id, x: b.p[0], z: b.p[2] }); }
-          else { d.state = 'float'; b.ghost = false; floaters.throw(b, [0, -0.2, 0]); b.w = [0, 0, 0]; d.flyT = FLY_WAIT * (0.6 + 0.8 * R()); }
+          else if (f.tossed) {
+            d.state = 'float'; b.ghost = false; floaters.throw(b, [f.dir[0] * 0.55, (-Math.PI * f.H) / f.T, f.dir[1] * 0.55]); b.w = [0, 0, 0];
+            events.push({ type: 'splash', x: b.p[0], z: b.p[2], speed: 1.6 }); if (d.look?.kind === 2) { d.hiss = 3.2; events.push({ type: 'house', what: 'hiss', id: d.id, x: b.p[0], z: b.p[2] }); }
+          } else { d.state = 'float'; b.ghost = false; floaters.throw(b, [0, -0.2, 0]); b.w = [0, 0, 0]; d.flyT = FLY_WAIT * (0.6 + 0.8 * R()); }
         }
         continue;
       }
@@ -448,16 +515,17 @@ export function createWorld(opts = {}) {
 
         continue;
       }
-      if (d.state === 'aboard') { b.pickable = false; continue; }
+      if (d.state === 'aboard' || d.state === 'house') { b.pickable = false; continue; }
       if (d.state === 'slide') {   // down the flume: faster as it goes, facing the way it is going
-        d.vs = Math.min(0.9, d.vs + 0.9 * dt);
+        const rush = W.house.boost > 0; d.vs = rush ? Math.min(2.6, d.vs + 3.2 * dt) : d.vs > 0.9 ? Math.max(0.9, d.vs - 2 * dt) : Math.min(0.9, d.vs + 0.9 * dt);
         d.s += d.vs * dt;
-        const a = S.at(d.s - 0.03), p = S.at(d.s), yaw = Math.atan2(p[2] - a[2], p[0] - a[0]);
+        const a = S.at(d.s - 0.03), p = S.at(d.s), yaw = Math.atan2(p[2] - a[2], p[0] - a[0]); lean(d, S, dt, 0.45);
         b.p = [p[0], p[1] + 0.006, p[2]]; b.v = [0, 0, 0]; b.w = [0, 0, 0]; b.q = [0, Math.sin(-yaw / 2), 0, Math.cos(-yaw / 2)];
+        if (d.vs > 0.45 && Math.floor(W.time * 14) !== Math.floor((W.time - dt) * 14)) { const c = Math.cos(yaw), s = Math.sin(yaw); events.push({ type: 'puff', kind: 'bow', at: [p[0] + c * 0.07, p[1] + 0.015, p[2] + s * 0.07], n: 2, along: [c * d.vs, s * d.vs] }); }
         if (d.s >= S.len) {
           d.state = 'float'; b.pickable = false; W.slides++;
           const end=S.at(S.len),back=S.at(S.len-.08),direction=end.map((v,i)=>v-back[i]),length=Math.hypot(...direction)||1;
-          floaters.throw(b, [direction[0]/length*d.vs*.8, -0.05, direction[2]/length*d.vs*.8]);
+          floaters.throw(b, d.vs > 1.4 ? [direction[0]/length*d.vs*.42, 2.3, direction[2]/length*d.vs*.42] : [direction[0]/length*d.vs*.8, -0.05, direction[2]/length*d.vs*.8]);   // in a rush it is thrown up off the end
           events.push({ type: 'splash', x: b.p[0], z: b.p[2], speed: 1.2, slide: true });
         }
         continue;
@@ -472,7 +540,8 @@ export function createWorld(opts = {}) {
       }
       if (d.state === 'pump') {
         d.s=Math.min(1,d.s+dt/.6);const a=d.pumpFrom,t=P.tube.at(0),k=d.s*d.s*(3-2*d.s);
-        b.p=a.map((v,i)=>v+(t[i]-v)*k);b.v=[0,0,0];b.w=[0,0,0];
+        const over=Math.min(1,k*1.6),far=Math.hypot(t[0]-a[0],t[2]-a[2]);   // drawn under the tube's rim, then up inside it
+        b.p=[a[0]+(t[0]-a[0])*over,a[1]+(t[1]-a[1])*k-Math.min(.17,far)*Math.sin(Math.PI*k),a[2]+(t[2]-a[2])*over];b.v=[0,0,0];b.w=[0,0,0];
         if(d.s>=1){b.pickable=true;d.state='tube';d.s=0;d.vs=.8;}
         continue;
       }
@@ -481,7 +550,7 @@ export function createWorld(opts = {}) {
         const atOutlet = T.len - d.s < .65;
         d.vs = Math.min(atOutlet ? TUBE_EXIT_SPEED : TUBE_SPEED, d.vs + (atOutlet ? 18 : 2) * dt);
         d.s += d.vs * dt;
-        const a = T.at(d.s - 0.03), p = T.at(d.s), yaw = Math.atan2(p[2] - a[2], p[0] - a[0]);
+        const a = T.at(d.s - 0.03), p = T.at(d.s), yaw = Math.atan2(p[2] - a[2], p[0] - a[0]); lean(d, T, dt, 0.03);
         const tangent=T.at(Math.min(T.len,d.s+.03)).map((v,i)=>v-a[i]),len=Math.hypot(...tangent)||1;
         const floorOffset=(-P.TUBE_R+.025)*Math.sqrt(Math.max(0,1-(tangent[1]/len)**2));
         b.p = [p[0], p[1] + floorOffset, p[2]]; b.v = [0, 0, 0]; b.w = [0, 0, 0]; b.q = [0, Math.sin(-yaw / 2), 0, Math.cos(-yaw / 2)];
@@ -497,10 +566,17 @@ export function createWorld(opts = {}) {
       if (b.state === 'held') continue;
       if (d.hat === PROPELLER && (d.flyT = (d.flyT ?? FLY_WAIT) - dt) < 0) { takeOff(d); continue; }
       const reg = water.isWet(b.p[0], b.p[2]) ? water.regionAt(b.p[0], b.p[2]) : -1;
+      if (d.bounce > 0 && reg >= 0 && b.v[1] < -0.5 && b.p[1] < water.surface(b.p[0], b.p[2]) + 0.035) {   // pumped just right (house.js), it bounces off the water
+        b.v[1] *= -0.80; water.addVolume(b.p[0], b.p[2], -0.0006, 0.07); foam.add(b.p[0], b.p[2], 0.5, 0.05); events.push({ type: 'plop', x: b.p[0], z: b.p[2] }, { type: 'squeak', id: d.id, colour: d.colour, x: b.p[0], z: b.p[2] });
+      }
       // A duck touching the shallow entry step is carried back toward deep water, rather than left on the tile.
       if(reg===P.UP&&P.terrainH(b.p[0],b.p[2])>P.LU-.10){
         const dx=P.DROP[0]-b.p[0],dz=P.DROP[2]-b.p[2],len=Math.hypot(dx,dz)||1;
         b.v[0]+=dx/len*.65*W.currentK*dt;b.v[2]+=dz/len*.65*W.currentK*dt;
+      }
+      if (reg === P.UP) {
+        easeOffTube(b, 0.10, dt);
+        const x = b.p[0] - 0.4, z = b.p[2] + 0.66, l = Math.hypot(x, z); if (l < 0.6) { const k = 0.07 * W.currentK * dt * (1 - l / 0.6) / (l + 0.02); b.v[0] += (x + 0.01) * k; b.v[2] += z * k; }   // the eye of the big pool's round, where nothing moves: a duck slips off it
       }
       // near the slide's mouth, the outflow draws a duck in; one at a time onto the slide
       const dm = Math.hypot(b.p[0] - P.MOUTH[0], b.p[2] - P.MOUTH[1]);
@@ -522,7 +598,7 @@ export function createWorld(opts = {}) {
     }
     for (const b of [...W.toys, ...floating()]) {   // the toys float clear of the slide's mouth and the rim; one that ends up in the round pool comes back out of the fountain
       const dm = Math.hypot(b.p[0] - P.MOUTH[0], b.p[2] - P.MOUTH[1]);
-      if (b.state !== 'held' && water.isWet(b.p[0], b.p[2]) && water.regionAt(b.p[0], b.p[2]) === P.UP) easeOffRim(b, b.reach, dt);
+      if (b.state !== 'held' && water.isWet(b.p[0], b.p[2]) && water.regionAt(b.p[0], b.p[2]) === P.UP) { easeOffRim(b, b.reach, dt); easeOffTube(b, b.reach, dt); }
       const inLo = b.state !== 'held' && b.toy !== 'ball' && water.isWet(b.p[0], b.p[2]) && water.regionAt(b.p[0], b.p[2]) === P.LO;
       b.inRound = inLo ? (b.inRound || 0) + dt : 0;
       if (b.inRound > 15) { b.inRound = 0; b.p = [P.LANDING[0],P.LU+.12,P.LANDING[1]]; floaters.throw(b, [0, 0.1, 0.15]); events.push({ type: 'pop', x: b.p[0], z: b.p[2] }); }
@@ -543,6 +619,14 @@ export function createWorld(opts = {}) {
   /** The big pool's rim stands only 0.05 above its water: a float reaching within a hand of it (reach: its outer
    * radius) is eased back toward the middle before it touches, so the current never holds it against the rim, where
    * it shook on the stone (or washes it over). */
+  /** The tube's mouth dips to the water: what floats goes round it, not through its glass. */
+  function easeOffTube(b, reach, dt) {
+    const x = b.p[0] + 2.17, z = b.p[2] + 0.15, l = Math.hypot(x, z) || 1, over = P.TUBE_R + 0.03 + reach - l;
+    if (z > 0 && x < 0.7) b.v[0] += 0.22 * W.currentK * dt;   // out of the corner behind it
+    if (over <= 0 || b.p[1] > P.LU + 0.12) return;
+    const nx = x / l + (z > 0 ? 0.7 : 0), nz = z / l, into = Math.min(0, b.v[0] * nx + b.v[2] * nz), push = over * 60 * dt - into * Math.min(1, dt * 12);
+    b.v[0] += nx * push * 0.4; b.v[2] += nz * push * 0.4;
+  }
   function easeOffRim(b, reach, dt) {
     const e = 0.02, over = reach + 0.06 + P.mainD(b.p[0], b.p[2]);
     if (over <= 0) return;
@@ -650,7 +734,7 @@ export function createWorld(opts = {}) {
     if (W.arrivals && (W.arriveT -= dt) < 0) {   // now and then a duck of a design not in the pools yet drops in (ducks.js arrivalDesign)
       W.arriveT = ARRIVE[0] + (ARRIVE[1] - ARRIVE[0]) * R();
       const colour = arrivalDesign(R, new Set(W.ducks.map((d) => d.colour)));
-      const d = colour === null ? null : makeDuck(P.DROP.slice(), colour, 0);
+      const d = colour === null ? null : makeDuck(P.DROP.slice(), colour, arrivalHat(dress, colour, new Set(W.ducks.map((q) => q.hat))));
       if (d) { dropIn(d); events.push({ type: 'arrive', x: d.body.p[0], z: d.body.p[2], colour: d.colour, id: d.id }); }
     }
     // the inflatables (the rings and the swan): held, pressed or carried, the air goes out of them; let go, they fill again
@@ -661,6 +745,7 @@ export function createWorld(opts = {}) {
     if (W.day.run) W.day.hour = (W.day.hour + (dt * 24) / DAY_SECONDS) % 24;
     if (W.race.running) { W.race.t+=dt; if (W.race.t>=RACE_TIMEOUT) endRace(); }
     stepRides(dt);
+    W.house.step(dt); stepValves(dt);
     collectibles.step(W.time + dt);
     rescue.step(dt);
     stepSwan(dt);
@@ -668,7 +753,9 @@ export function createWorld(opts = {}) {
     floaters.feed();
     for (let k = 0; k < 2; k++) { floaters.step(dt / 2); onProps(dt / 2); }
     settleSwanOnDeck(dt);
+    if (!W.reduced) for (const d of W.ducks) give(d, dt, d.body.state === 'held');
     for (const e of floaters.events) if (e.type === 'splash' || e.type === 'knock' || e.type === 'land') events.push({ type: e.type, x: e.x, z: e.z, speed: e.speed });
+    for (const e of events) if (e.type === 'splash' && e.speed >= 0.7) for (let k = 0; k < 12; k++) foam.add(e.x + 0.12 * Math.cos(k * TAU / 12), e.z + 0.12 * Math.sin(k * TAU / 12), 0.30 * Math.min(1.6, e.speed), 0.085);   // the white it leaves
     floaters.events.length = 0;
     stepFetches(dt);
     for (const x of [...W.ducks.filter((d) => d.state === 'float').map((d) => d.body), ...W.toys, ...floating(), W.swan]) {   // anything lost off the edge comes back into the big pool
@@ -700,22 +787,29 @@ export function createWorld(opts = {}) {
     const collected = [...(opts.collected ?? []), ...(collectibles?.api.list.filter(item=>item.state==='collected').map(item=>item.id) ?? [])];
     collectibles=createCollectibles(resetOpts.visit ?? opts.visit ?? opts.seed ?? 14, () => W.time, collected, opts.occluders); W.collectibles=collectibles.api;
     rescue=createRescue(W,dropIn,collectibles); W.boat=rescue.boat;
+    const kept = W.house?.saved() ?? opts.house;   // the bottles on its shelf outlast the visit
+    W.house = createHouse(W, { rand: R, fly: toss, grab: (d) => { outOfRace(d); floaters.grab(d.body); d.body.ghost = true; d.body.pickable = false; d.lapStart = null; },
+      arrive: (colour) => { const d = makeDuck(P.DROP.slice(), colour, 0); if (d) { dropIn(d); events.push({ type: 'arrive', x: d.body.p[0], z: d.body.p[2], colour: d.colour, id: d.id }); } return d; } });
+    W.house.restore(kept);
     W.ducks = []; W.selected = null; W.slides = 0; W.returns = 0; W.made = 0; W.escaped = 0; queue = 0;
     W.glass = { s: 0.35, turn: 0, wait: 0, turns: 0 }; W.radio = false; W.station = 0; W.day = { hour: 15, run: true }; W.coolers.reset();
     W.toys = TOYS.map((t) => { const b = floaters.add({ spheres: t.spheres, rho: t.rho, p: t.at.slice(), mu: 0.3, e: 0.5 }); b.toy = t.kind; b.reach = Math.max(...t.spheres.map(([x, , z, r]) => Math.hypot(x, z) + r)); return b; });
     const S = P.SWAN, yaw = Math.atan2(-(S.into[1] - S.at[1]), S.into[0] - S.at[0]);   // facing the pool
     W.swan = floaters.add({ spheres: ring16(S.R, S.r), rho: 0.1, p: [S.at[0], P.TER + S.r + 0.004, S.at[1]], q: [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)], mu: 0.6, e: 0.2 });
+    if (opts.swanAfloat) W.swan.p = [2.12, P.LU + 0.02, 0.12];   // the page's, already in the water, by the slide's end of the pool
     W.swan.toy = 'swan'; W.swanT = SWAN_WAIT * 0.5; W.swanAway = 9; W.swanLast = null;
     W.inflatables = [...W.toys.filter((b) => b.toy !== 'ball'), W.swan];
     for (const b of W.inflatables) b.deflate = 0;   // 0 full of air, 1 flat
-    // the ducks already in the water (one, unless asked for more): most in the big pool, every fourth in the round one;
-    // the first twelve each a classic design of its own; then more come in their own time (arrivals), some unexpected
-    const designs = Array.from({ length: 12 }, (_, i) => i);
+    // the ducks already in the water: one (ducks.js FIRST), in the open water before the floats, where a visit's first look
+    // falls; or as many as asked for, most in the big pool, every fourth in the round one;
+    // the first ten each an everyday design of its own; then more come in their own time (arrivals), some unexpected
+    const designs = COMMON.slice();
     for (let i = designs.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [designs[i], designs[j]] = [designs[j], designs[i]]; }
+    const lone = opts.ducks === undefined;
     for (let i = 0; i < (opts.ducks ?? 1); i++) {
-      const a = R() * TAU, colour = i < designs.length ? designs[i] : pickDesign(R), hat = i < 6 ? 0 : Math.floor(R() * PROPELLER);   // any hat but the propeller (that is a flyer's)
+      const a = R() * TAU, colour = lone ? FIRST : i < designs.length ? designs[i] : pickDesign(R), hat = i < 6 ? 0 : wearable(colour, Math.floor(R() * PROPELLER));   // any hat but the propeller (that is a flyer's)
       if (i % 4 === 3) makeDuck([P.ROUND[0] + Math.cos(a) * P.ROUND[2] * 0.6, P.LL + 0.04, P.ROUND[1] + Math.sin(a) * P.ROUND[2] * 0.6], colour, hat);
-      else { const p = P.loop.at(((i * 0.618) % 1) * P.loop.len); makeDuck([p[0] + (R() - 0.5) * 0.15, P.LU + 0.04, p[1] + (R() - 0.5) * 0.15], colour, hat); }
+      else { const p = P.loop.at((lone ? 0.64 : (i * 0.618) % 1) * P.loop.len); makeDuck([p[0] + (R() - 0.5) * 0.15, P.LU + 0.04, p[1] + (R() - 0.5) * 0.15], colour, hat); }
     }
     W.arrivals = opts.arrivals !== false; W.arriveT = ARRIVE[0] + (ARRIVE[1] - ARRIVE[0]) * R();
     events.length = 0;
@@ -730,6 +824,16 @@ export function createWorld(opts = {}) {
   // a floating thing or a prop to use (the hourglass, the radio, a cooler, a seat), whichever is nearer, else the open water;
   // the ground is not picked (a drag there looks round), nor is anything behind a prop that is only scenery (a parasol's
   // canopy, a post). The seat sat in is not: the seated eye looks out past it
+  /** A hand put in the water at (x, z): a little splash, its rings, and what floats near is pushed off. */
+  W.dabble = (x, z) => {
+    if (!water.isWet(x, z)) return;
+    water.addVolume(x, z, -0.0022, 0.11); foam.add(x, z, 0.5, 0.07);
+    events.push({ type: 'splash', x, z, speed: 0.9 });
+    for (const b of [...W.ducks.filter((d) => d.state === 'float').map((d) => d.body), ...W.toys]) {
+      const dx = b.p[0] - x, dz = b.p[2] - z, far = Math.hypot(dx, dz); if (b.state === 'held' || far > 1 || far < 1e-4 || Math.abs(b.p[1] - water.surface(x, z)) > 0.3) continue;
+      const push = 0.45 * (1 - far) ** 2; b.v[0] += dx / far * push; b.v[2] += dz / far * push;
+    }
+  };
   W.pick = (o, d, seated = null) => {
     const raw = floaters.pick(o, d), hit = raw && !W.summons.leaving(raw.body.summonId) ? raw : null;
     solids.pose();

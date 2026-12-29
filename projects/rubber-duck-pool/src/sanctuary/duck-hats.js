@@ -1,9 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { DESIGNS, HATS } from '../pool/ducks.js';
+import { HATS } from '../pool/ducks.js';
 import { weatherMaterial } from './stylized-look.js';
-
-export { DESIGNS, HATS };
 
 export const SIGNATURE_HATS = Object.freeze({
   '01-classic': 'towel',

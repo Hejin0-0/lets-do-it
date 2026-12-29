@@ -1,16 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { COOLER_SHAPES } from '../src/pool/cooler-shapes.js';
 import { createCoolerState } from '../src/pool/cooler-state.js';
 import { COOLER_SITES } from '../src/pool/cooler-sites.js';
 import { createWorld } from '../src/pool/world.js';
-import { PLACEMENTS, PROP_FLOATS, poseProps } from '../src/pool/props.js';
+import { PLACEMENTS, PROP_FLOATS, SHAPES, poseProps } from '../src/pool/props.js';
 
-test('cooler parts contain the body and a separate lid', () => {
-  const { vertices, indices, models } = COOLER_SHAPES;
-  assert.ok(models.cooler.vertices > 0 && models.cooler_lid.vertices > 0);
-  assert.equal(readFileSync(new URL('../public/props/resort-cooler.bin', import.meta.url)).byteLength, vertices * 40 + indices * 4);
+test('the cooler and its lid are separate models, the lid shut on the box', () => {
+  const box = SHAPES.cooler.bounds, lid = SHAPES.cooler_lid.bounds;
+  assert.ok(Math.abs(lid[0][1] - box[1][1]) < .01, `lid from ${lid[0][1]}, box to ${box[1][1]}`);
+  for (const k of [0, 2]) assert.ok(Math.abs((lid[0][k] + lid[1][k]) - (box[0][k] + box[1][k])) < .02 && lid[1][k] - lid[0][k] > .9 * (box[1][k] - box[0][k]), 'over the whole box');
 });
 
 test('each cooler opens and closes independently', () => {

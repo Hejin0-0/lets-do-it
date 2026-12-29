@@ -25,7 +25,7 @@ const stageU = (name) => CIRCUIT_STAGES.find((s) => s.name === name);
 const SLIDE_U0 = stageU('slide').u0;
 const SLIDE_U1 = stageU('slide').u1;
 const LIFT_U0 = stageU('intake_channel').u0;
-const SLIDE_GAP_U = 0.006;
+const SLIDE_GAP_U = 0.024;   // one is well down before the next goes
 const SLIDE_CROWD_U = 0.003;
 
 const UPPER_BOX = { x0: -5.8, x1: 9.8, y0: -2.9, y1: 6.2 };

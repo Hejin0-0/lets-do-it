@@ -1,10 +1,11 @@
 import * as THREE from 'three/webgpu';
-import { atan, attribute, float, modelWorldMatrix, positionLocal, positionWorld, select, smoothstep, texture, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, dot, float, mix, modelWorldMatrix, positionLocal, positionWorld, select, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { letLightThrough } from './floats.js';
 import { glass } from './waterworks.js';
 import { uStylizedNight, uSunDir } from './stylized-look.js';
 import { coarseOf, pair } from './lod.js';
+import { noise } from './noise.js';
 
 // The fifteen ducks. The chunks still carry the ducks they were modelled with: each of the fifteen takes the place of one of
 // those in the water, and the rest go. The game's rules (a duck's weight, voice, what calls it) are kept by design id, so a
@@ -137,13 +138,50 @@ function shell(from) {
   return m;
 }
 
-/** The plain duck wearing a painting: wrapped round it once, its bill and eyes left as they are. */
+/** The plain duck wearing a painting of a duck: seen from either side it is the duck on the sheet, painted over where that
+ * was (the study's duck: its middle and size, its eyes and its bill, of the sheet's width and height from the top left).
+ * Its own eyes stay; its bill takes the painted bill's colours, and where the sheet has those the skin takes what is beside them. */
+const DRAWN = { mid: [0.3867, 0.4766], size: [0.2400, 0.3125], bill: [0.4700, 0.4260, 0.046, 0.044], eyes: [[0.4225, 0.3985, 0.017, 0.021], [0.4795, 0.3780, 0.010, 0.017]] };
 export function wearPainting(duck, picture) {
   duck.traverse((o) => {
     if (!o.isMesh || !o.material.map) return;
     const m = o.material = o.material.clone(), own = texture(m.map).rgb, p = positionLocal;
-    const skin = smoothstep(0.2, 0.4, own.g.div(own.r.max(0.02))).mul(smoothstep(0.1, 0.3, own.r));
-    m.colorNode = own.mix(texture(picture, vec2(atan(p.x, p.z).div(Math.PI * 2).add(0.5), p.y)).rgb, skin);
+    const eye = smoothstep(0.16, 0.05, own.r), bill = smoothstep(0.42, 0.30, own.g.div(own.r.max(0.02))).mul(smoothstep(0.42, 0.48, p.y));
+    const at = (q) => texture(picture, vec2(q.x, q.y.oneMinus())).rgb, { mid, size } = DRAWN;
+    const beside = (q, [x, y, rx, ry]) => { const d = q.sub(vec2(x, y)).div(vec2(rx, ry)); return vec2(x, y).add(d.div(d.length().clamp(0.02, 1)).mul(vec2(rx, ry))); };
+    const flat = vec2(p.z.mul(size[0] / 1.149 * 0.92).add(mid[0]), p.y.sub(0.5).mul(-size[1] * 0.92).add(mid[1]));
+    const skin = at([DRAWN.bill, ...DRAWN.eyes].reduce(beside, flat)), [bx, by, brx, bry] = DRAWN.bill;
+    const beak = at(vec2(bx, by).add(vec2(p.z.sub(0.46).mul(4), p.y.sub(0.66).mul(-5)).clamp(-0.6, 0.6).mul(vec2(brx, bry))));
+    m.colorNode = mix(mix(skin, beak, bill), own, eye);
     m.userData.weathered = true;
   });
+}
+
+const uRoast = uniform(0).onObjectUpdate(({ object }) => object.userData.roast?.level ?? 0), uHeat = uniform(0).onObjectUpdate(({ object }) => object.userData.roast?.heat ?? 0);
+const roastable = new Map();
+/** A skin that browns as a marshmallow does: in patches and from below, tan, then brown, then black, with the last of
+ * the fire still in the cracks of the black. */
+function toRoast(from) {
+  if (roastable.has(from)) return roastable.get(from);
+  const m = from.clone(), p = positionLocal, patch = noise(p.mul(4.2)).mul(0.62).add(noise(p.mul(11)).mul(0.28)).mul(0.6).add(0.5), low = float(1).sub(p.y.clamp(0, 1));
+  const brown = smoothstep(0.02, 0.5, uRoast.mul(1.6).sub(patch.mul(0.55)).add(low.mul(uRoast).mul(0.3))), black = smoothstep(0, 0.3, uRoast.sub(0.72).mul(1.9).sub(patch.mul(0.38)));
+  const own = vec3(from.colorNode ?? (from.map ? texture(from.map).rgb.mul(from.color) : from.color)), light = dot(own, vec3(0.3, 0.59, 0.11));
+  const tan = mix(vec3(0.95, 0.56, 0.20), vec3(0.36, 0.135, 0.035), smoothstep(0.4, 0.85, uRoast.add(patch.sub(0.5).mul(0.5))));
+  m.colorNode = mix(mix(own, tan.mul(light.mul(0.95).add(0.06)), brown.mul(0.92)), vec3(0.016, 0.012, 0.010), black);
+  m.roughnessNode = mix(mix(float(from.roughnessNode ?? (from.roughnessMap ? texture(from.roughnessMap).g.mul(from.roughness) : from.roughness)), float(0.55), brown), float(0.92), black);
+  m.metalnessNode = float(from.metalnessNode ?? (from.metalnessMap ? texture(from.metalnessMap).b.mul(from.metalness) : from.metalness)).mul(float(1).sub(brown));
+  if (from.clearcoat) m.clearcoatNode = float(from.clearcoat).mul(float(1).sub(brown.mul(0.55))).mul(float(1).sub(black));
+  if (from.transparent) m.opacityNode = mix(float(from.opacityNode ?? from.opacity), float(0.96), brown.mul(0.8));
+  const crack = smoothstep(0.045, 0, noise(p.mul(7)).abs()).mul(black).mul(smoothstep(-0.1, 0.35, noise(p.mul(3.1).add(5))));
+  m.emissiveNode = vec3(from.emissiveNode ?? 0).mul(float(0.22).mul(float(1).sub(brown)))   /* (beside a fire a duck's own glow is next to nothing) */.add(vec3(1, 0.20, 0.025).mul(crack.mul(uHeat.mul(1.6).add(0.10)))).add(vec3(0.30, 0.08, 0.01).mul(uHeat.mul(brown).mul(0.10)));
+  m.receivedShadowPositionNode = null; // (no light through it any more: that kept its old colour)
+  m.userData.weathered = true;
+  roastable.set(from, m);
+  return m;
+}
+/** Make a duck one that can be roasted: how far it has gone (level 0..1) and how hot it is now (heat 0..1) are its own. */
+export function roasting(duck) {
+  const roast = { level: 0, heat: 0 };
+  duck.traverse((o) => { if (o.isMesh) { o.userData.roast = roast; o.material = toRoast(o.material); } });
+  return roast;
 }

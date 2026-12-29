@@ -70,7 +70,7 @@ export function createPoolLight() {
     const c = mix(texture(target.texture, at.div(TILE)).r, texture(target.texture, turned.div(TILE)).r, patch);
     return mix(float(1), base.add(c.mul(gain)), smoothstep(0.0, 0.10, depth).mul(float(1).sub(dull.mul(0.86)))); // cloud throws no net
   });
-  const shine = () => net(mix(float(0.46), float(0.62), night), mix(float(0.60), float(0.40), night));
+  const shine = () => net(mix(float(0.46), float(0.80), night), mix(float(0.60), float(0.20), night));
 
   return {
     texture: target.texture,
@@ -95,7 +95,7 @@ export function createPoolLight() {
           // The net is what the sun and the lamps throw: it lies on their light alone and is gone from a float's shadow.
           m.setupLightingModel = function (builder) {
             const model = THREE.MeshPhysicalNodeMaterial.prototype.setupLightingModel.call(this, builder), direct = model.direct.bind(model);
-            const thrown = net(mix(float(0.35), float(0.45), night), mix(float(1.35), float(0.58), night)).toVar();
+            const thrown = net(mix(float(0.35), float(0.70), night), mix(float(1.35), float(0.30), night)).toVar();
             model.direct = (data, b) => direct({ ...data, lightColor: data.lightColor.mul(thrown) }, b);
             return model;
           };

@@ -1,36 +1,26 @@
 {
-  "lang": {
-    "label": "언어",
-    "ko": "한국어",
-    "en": "English",
-    "ja": "日本語"
-  },
   "ui": {
-    "back": "← 돌아가기 (ESC)",
+    "back": "돌아가기",
     "brightness": "밝기",
     "duckCount": "러버덕 수",
-    "radioOn": "📻 라디오 ON",
-    "radioOff": "📻 라디오 OFF",
-    "webglReturn": "WebGL 복귀 (P)",
-    "pathTracerInit": "Path Tracer 초기화 중...",
+    "radioOn": "라디오 켜짐",
+    "radioOff": "라디오 꺼짐",
     "sanctuaryPool": "성소 풀",
-    "soundMuted": "🔇 성소 소리 음소거 (M)",
-    "soundUnmuted": "🔊 성소 소리 켜짐 (M)",
-    "webgpuOn": "WebGPU 실시간 하이브리드 렌더러가 활성화되어 있습니다."
+    "soundMuted": "소리 끔",
+    "soundUnmuted": "소리 켬"
   },
   "ride": {
-    "pet": "🐥 삑!",
+    "pet": "삑",
     "petTitle": "오리 쓰다듬기",
-    "next": "↺ 다음 오리",
+    "next": "다음 오리",
     "nextTitle": "다음 순환 오리로 갈아타기",
-    "exit": "✕ 내리기",
-    "exitTitle": "ESC",
-    "rideWith": "🐥 {name} · 클릭해 함께 타기",
-    "rename": "✏️ 이름",
+    "exit": "내리기",
+    "rideWith": "{name}",
+    "rename": "이름",
     "renameTitle": "오리 이름 변경 (비밀 암호명 입력 가능)",
-    "hat": "🎩 모자",
+    "hat": "모자",
     "hatTitle": "3D 모자 갈아씌우기",
-    "toss": "🌊 퐁당",
+    "toss": "퐁당",
     "tossTitle": "오리를 살짝 튀겨 물결 만들기 (Space)"
   },
   "weather": {
@@ -41,22 +31,20 @@
     "rain": "빗방울"
   },
   "photo": {
-    "open": "📷",
     "openTitle": "엽서 포토 모드 (C)",
-    "snap": "📸 엽서 저장",
-    "exit": "✕ 나가기 (C/ESC)",
-    "saved": "📸 성소 엽서가 저장되었습니다!",
-    "grade1": "📸 ★☆☆ 현장 스케치 · 오리 {count}마리 (+{shells}🐚)",
-    "grade2": "📸 ★★☆ 수안보 화보 · 오리 {count}마리 (+{shells}🐚)",
-    "grade3": "📸 ★★★ 거장의 엽서!! · 오리 {count}마리 (+{shells}🐚)"
+    "snap": "사진 찍기",
+    "exit": "나가기",
+    "grade1": "현장 스케치, 오리 {count}마리. 조개 {shells}개.",
+    "grade2": "좋은 엽서, 오리 {count}마리. 조개 {shells}개.",
+    "grade3": "액자에 넣을 사진, 오리 {count}마리. 조개 {shells}개."
   },
   "mineral": {
-    "label": "온천 입욕제 (B)",
-    "yuzu": "🍊 유자",
-    "hinoki": "🌲 히노키",
-    "sakura": "🌸 벚꽃",
-    "starlight": "✨ 별빛",
-    "infused": "♨️ {name} 입욕제가 온천수에 퍼집니다! (45초)"
+    "label": "입욕제",
+    "yuzu": "유자",
+    "hinoki": "히노키",
+    "sakura": "벚꽃",
+    "starlight": "별빛",
+    "infused": "{name} 향이 물에 퍼집니다."
   },
   "thermal": {
     "cool": "시원",
@@ -65,27 +53,24 @@
     "steaming": "열기"
   },
   "ecology": {
-    "raceWinner": "🏆 구리 슬라이드 레이스 우승! {name} ({time}초 · +{shells}🐚)",
-    "bowlingStrike": "🎳 러버덕 볼링 스트라이크!! {pins}마리 연쇄 충돌 (+{shells}🐚)",
-    "bowlingStamp": "수안보 스트라이크",
-    "skim": "🌊 물수제비 {count}단 바운스!",
-    "pearlFound": "🦪 잠수 중 진주 발견! {name} (+{shells}🐚)",
-    "swirl": "🌀 온천수에 소용돌이 물결을 일으켰습니다!",
-    "fishingCrown": "👑 S-랭크 장력 콤보! (+{shells}🐚)"
+    "raceWinner": "{name}이(가) 미끄럼틀을 가장 빨리 내려왔습니다. {time}초.",
+    "skim": "{count}번 튀었습니다.",
+    "pearlFound": "{name}이(가) 진주를 물고 올라왔습니다. 조개 {shells}개.",
+    "swirl": "물이 소용돌이칩니다.",
+    "fishingCrown": "손맛이 좋았습니다. 조개 {shells}개 더.",
+    "bowlingStrike": "한 번에 {pins}마리"
   },
   "spectacle": {
-    "label": "성소 스페셜 연출 (L·T·G·K)",
-    "lanterns": "🏮 천등",
-    "tower": "🦆 3단탑",
-    "geyser": "⛲ 간헐천",
-    "gacha": "🥚 가챠",
-    "lanternToast": "🏮 24개의 스카이 랜턴이 수안보 밤하늘로 떠오릅니다!",
-    "towerToast": "🦆 오리 3단 탑 완성! 균형을 잡으며 온천을 유영합니다!",
-    "towerDisband": "💦 오리 3단 탑이 퐁당 흩어졌습니다!",
-    "geyserToast": "⛲ 온천 간헐천 분출! 오리 {count}마리가 공중으로 솟구쳤습니다!",
-    "gachaCutin": "{tier} 캡슐 개봉!!",
-    "gachaSub": "「{name}」이(가) 반짝이며 성소 풀에 합류했습니다 (+{shells}🐚)",
-    "gachaStamp": "수안보 가챠"
+    "label": "펼치기",
+    "lanterns": "천등",
+    "tower": "3단 탑",
+    "geyser": "간헐천",
+    "gacha": "캡슐",
+    "lanternToast": "등불 스물네 개가 바다 위로 떠오릅니다.",
+    "towerToast": "오리 세 마리가 차곡차곡 올라탔습니다.",
+    "towerDisband": "탑이 흩어졌습니다.",
+    "geyserToast": "간헐천이 오리 {count}마리를 띄워 올렸습니다.",
+    "gachaSub": "풀에 새로 왔습니다. 조개 {shells}개."
   },
   "filter": {
     "original": "원본",
@@ -95,39 +80,43 @@
     "archive1968": "1968"
   },
   "polaroid": {
-    "saveCard": "💾 엽서 카드 저장",
-    "saveClean": "🖼️ 원본 저장",
-    "close": "✕ 닫기",
+    "saveCard": "카드 저장",
+    "saveClean": "사진만 저장",
+    "close": "닫기",
     "title": "SUANBO HYDRO SANCTUARY"
   },
   "whisper": {
-    "yuzu": "🍊 향긋한 온천 유자가 풀에 떨어졌습니다 — 오리들이 모여듭니다.",
-    "collision": "⚡ 상부 풀에서 오리들이 부딪혀 잔잔한 물결이 퍼집니다.",
-    "overtake": "✨ 구리 슬라이드에서 날렵한 추월이 일어났습니다!",
-    "guitar": "🎵 모닥불 기타 선율에 풀의 오리들이 리듬을 탑니다.",
-    "slideDrop": "🌊 오리를 구리 슬라이드 입구에 올려 신나게 미끄러집니다!"
+    "yuzu": "유자가 떨어지자 오리들이 모여듭니다.",
+    "collision": "오리 둘이 부딪혔습니다.",
+    "overtake": "미끄럼틀에서 앞지르기가 나왔습니다.",
+    "slideDrop": "구리 미끄럼틀로 내려갑니다."
   },
   "trait": {
-    "standard": "유유자적",
-    "fast": "⚡ 고속질주",
-    "bouncy": "🎈 탄성충돌",
-    "magnet": "🧲 자력인력",
-    "crown": "👑 왕관권위",
-    "hearth": "♨️ 온천증기",
-    "nocturnal": "🌙 야광발광"
+    "standard": "유유한",
+    "fast": "빠른",
+    "bouncy": "통통 튀는",
+    "magnet": "끌어당기는",
+    "crown": "왕관 쓴",
+    "hearth": "김 나는",
+    "nocturnal": "밤에 빛나는"
   },
   "fishing": {
-    "cast": "🎣 낚싯대 던지기",
-    "cancel": "⏳ 입질 대기 중",
-    "waiting": "🌊 파도 소리를 들으며 입질을 기다리는 중...",
-    "bite": "✨ 입질! 지금 릴을 감으세요!",
-    "reeling": "🌀 릴을 계속 감으세요! (클릭 / Space)",
-    "reel": "⚡ 릴 감기!",
-    "caughtSpecies": "🐟 {rarity} 「{species}」 {cm}cm (+{shells}🐚)",
-    "caughtCollectible": "🍾 표류물 획득! 「{title}」이(가) 3D 도감 선반에 등록되었습니다.",
-    "caughtHat": "🎩 새 3D 모자 획득! 「{label}」을(를) 오리에게 씌워 보세요.",
-    "caughtClue": "📜 병 속 암호 메모 획득! 온천 라디오 터미널(CLUES)에서 확인하세요.",
-    "caughtGlass": "🐚 반짝이는 바다 유리 조각을 건져 올렸습니다."
+    "early": "너무 일렀습니다. 찌가 잠길 때까지 기다리세요.",
+    "gone": "놓쳤습니다. 줄은 아직 물에 있습니다.",
+    "cast": "던지기",
+    "cancel": "기다리는 중",
+    "waiting": "입질을 기다립니다.",
+    "bite": "입질입니다. 감으세요.",
+    "reeling": "계속 감으세요.",
+    "reel": "감기",
+    "caughtSpecies": "{species}, {cm} cm, {rarity}. 조개 {shells}개.",
+    "caughtCollectible": "{title}이(가) 도감 바다 선반에 놓였습니다.",
+    "caughtHat": "모자도 올라왔습니다: {label}.",
+    "caughtClue": "병 속 쪽지입니다. 온천 터미널에서 CLUES를 입력하세요.",
+    "caughtGlass": "바다 유리 조각입니다.",
+    "ready": "부두에서 던지세요.",
+    "count": "{count}마리",
+    "shells": "조개 {count}개"
   },
   "bait": {
     "basic": "기본",
@@ -136,89 +125,90 @@
     "ink": "수채"
   },
   "rarity": {
-    "common": "일반",
-    "uncommon": "고급",
+    "common": "흔함",
+    "uncommon": "드묾",
     "rare": "희귀",
-    "mythic": "전설"
+    "mythic": "거의 볼 수 없음"
   },
   "harmony": {
-    "unlocked": "🎸 하모니 완성! 「{title}」 — 풀의 오리들이 합창합니다! (+{shells}🐚)",
-    "hint": "4코드 진행 (예: G-D-Em-C)"
+    "unlocked": "{title}. 풀 전체가 따라 부릅니다. 조개 {shells}개."
   },
   "shop": {
-    "title": "바다 조개 상점",
-    "pack_yuzu": "🍊 유자 미끼×3",
-    "pack_smore": "🔥 화로 미끼×3",
-    "unlock_hat": "🎩 미해금 모자",
-    "summon_duck": "✨ 오리 초대",
-    "bought": "🐚 교환 완료: {label}",
-    "noShells": "🐚 조개가 부족해요. 낚시·의뢰·집중 타이머로 모아 보세요!",
-    "allHats": "🎩 모든 3D 모자를 이미 해금했어요!"
+    "title": "조개로 바꾸기",
+    "pack_yuzu": "유자 미끼 셋",
+    "pack_smore": "화로 미끼 셋",
+    "unlock_hat": "새 모자",
+    "summon_duck": "새 오리",
+    "bought": "{label}. 받았습니다.",
+    "noShells": "조개가 모자랍니다. 낚시, 부탁, 타이머로 모으세요.",
+    "allHats": "모자를 모두 가지고 있습니다."
   },
   "pomodoro": {
     "title": "집중 타이머",
-    "start": "▶ 시작",
-    "pause": "⏸ 멈춤",
-    "completed": "⏱️ 집중 완료! +{shells}🐚 & 새 손님 「{duck}」 도착!"
+    "start": "시작",
+    "pause": "멈춤",
+    "completed": "시간이 다 됐습니다. {duck}이(가) 찾아왔습니다. 조개 {shells}개."
   },
   "requests": {
-    "title": "오늘의 관찰 의뢰",
-    "completed": "⭐ 의뢰 달성! 「{title}」 (+{shells}🐚)",
-    "allDone": "✨ 모든 성소 관찰 의뢰를 완료했습니다!"
+    "title": "부탁",
+    "completed": "{title}. 해냈습니다. 조개 {shells}개.",
+    "allDone": "부탁을 모두 들어주었습니다."
   },
   "drama": {
-    "poolPal": "♥ 단짝 탄생! {a} & {b}이(가) 풀 베스트 프렌드가 되었습니다!",
-    "palBadge": "♥ 단짝: {name}"
+    "poolPal": "{a}와(과) {b}이(가) 이제 함께 헤엄칩니다.",
+    "palBadge": "{name}의 단짝"
   },
   "terminal": {
-    "open": "📟 터미널",
-    "title": "HYDRO-ARCHIVE TERMINAL · 1968",
+    "open": "터미널",
+    "title": "관측소 터미널, 1968",
     "placeholder": "명령 입력 (HELP, SCAN, TUNE 88.4, DECODE ONSEN-7...)",
     "send": "실행"
   },
   "arrival": {
-    "arrived": "✨ 새 손님 도착! 「{name}」이(가) 상부 에메랄드 풀에 착수했습니다."
+    "arrived": "{name}이(가) 풀에 왔습니다."
   },
   "stage": {
-    "upper_pool": "상부 에메랄드 풀",
-    "slide": "구리 슬라이드 하강",
-    "grotto": "하부 소용돌이 동굴",
-    "intake_channel": "동측 취수로",
-    "siphon_lift": "유리 사이펀 상승",
-    "return_tube": "상부 유리 리턴 튜브"
+    "upper_pool": "위쪽 풀",
+    "slide": "구리 미끄럼틀",
+    "grotto": "동굴",
+    "intake_channel": "수로",
+    "siphon_lift": "유리 승강관",
+    "return_tube": "유리관"
   },
   "hover": {
-    "atelier": "🎨 수채화 아틀리에 · 클릭해 그리기",
-    "library": "🏯 일본풍 온천 서재 · 클릭해 안으로 들어가기",
-    "book": "📖 러버덕 조사 도감 · 클릭해 들여다보기",
-    "ledger": "📘 성소 관리 수첩 · 클릭해 펼치기",
-    "noticeboard": "📌 집 앞 방명록 게시판 · 클릭해 메모 보기",
-    "radio": "📻 빈티지 라디오 · 클릭해 온천 사운드 ON/OFF",
-    "campfire": "🔥 이로리 화로구이 · 클릭해 직접 굽기",
-    "skewerStand": "🍢 꼬치 대 · 클릭해 새 대나무 꼬치 집기",
-    "duckBin": "🐥 러버덕 통 · 클릭해 꼬치에 오리 추가",
-    "countDial": "🐥 러버덕 수 조절판 · 클릭해 수량 변경",
-    "brightnessDial": "💡 밝기 다이얼 · 클릭해 성소 밝기 조절",
-    "duckToSkewer": "🐥 {name} 덕 · 클릭해 꼬치에 꽂기",
-    "fishing": "🎣 해안 절벽 낚시터 · 클릭해 표류물과 모자 낚기"
+    "atelier": "오리 그리기",
+    "library": "온천 서재",
+    "book": "도감",
+    "ledger": "수첩",
+    "noticeboard": "게시판",
+    "radio": "라디오",
+    "campfire": "화로",
+    "skewerStand": "새 꼬치",
+    "duckBin": "꼬치에 오리 꽂기",
+    "countDial": "오리 수",
+    "brightnessDial": "밝기",
+    "duckToSkewer": "{name} 꼬치에 꽂기",
+    "fishing": "부두에서 낚시"
   },
   "focus": {
     "campfire": {
-      "manualRoast": "🍢 직접 굽기",
+      "manualRoast": "굽기",
       "manualRoastTitle": "마우스로 꼬치를 화로 위에 움직여 직접 굽기 (클릭: 불에 가까이 / 휠: 회전)",
-      "view": "🧭 시점",
+      "view": "둘러보기",
       "viewTitle": "화로 주변 카메라 회전",
       "skewerTitle": "꼬치에 꽂힌 오리 (클릭하면 제거)",
       "binTitle": "러버덕 통에서 오리 추가 (3D 통 직접 클릭도 가능)",
-      "ignite": "🔥 지피기",
+      "ignite": "지피기",
       "igniteTitle": "S 키",
-      "newSkewer": "↺ 새 꼬치",
+      "newSkewer": "새 꼬치",
       "newSkewerTitle": "새 꼬치로 교체 (3D 꼬치 대 클릭도 가능)",
-      "release": "✨ 구운 덕 띄우기",
+      "release": "풀에 띄우기",
       "releaseTitle": "노릇하게 구워진 특수 러버덕을 성소 풀에 띄우기",
-      "releaseGolden": "✨ 골든 덕 띄우기",
-      "releaseCharred": "🔥 숯불 덕 띄우기",
+      "releaseGolden": "골든 덕 띄우기",
+      "releaseCharred": "숯불 덕 띄우기",
       "emptySkewer": "빈 꼬치",
+      "raw": "불꽃 가까이 대 보세요.",
+      "warming": "데우는 중 {pct}%",
       "toasty": "노릇 {pct}%",
       "golden": "골든 {pct}%",
       "charred": "그을림 {pct}%",
@@ -226,14 +216,14 @@
       "removeDuck": "{name} 덕 제거"
     },
     "atelier": {
-      "draw": "🖌️ 그리기",
+      "draw": "그리기",
       "undoTitle": "Ctrl/Cmd+Z",
       "redoTitle": "Ctrl/Cmd+Shift+Z",
       "dryTitle": "현재 물감 즉시 건조/고정",
       "sketch": "밑그림",
       "sketchTitle": "밑그림 표시/숨김",
       "paperTitle": "종이 질감 전환",
-      "release": "🐥 풀에 띄우기",
+      "release": "풀에 띄우기",
       "releaseTitle": "지금 그린 수채화 무늬를 3D 러버덕에 입혀 성소 풀에 띄우고 도감에 기록",
       "brushTools": "수채화 붓 도구",
       "tools": "도구",
@@ -244,7 +234,7 @@
       "waterTitle": "수분량 (Water)",
       "load": "물감 농도",
       "loadTitle": "물감 농도 (Load)",
-      "view": "🧭 시점",
+      "view": "둘러보기",
       "toolBrush": "붓",
       "toolWater": "물칠",
       "toolPen": "펜",
@@ -252,34 +242,24 @@
     }
   },
   "companion": {
-    "title": "곁에 두는 성소",
-    "audio": "소리",
-    "master": "전체 볼륨",
     "rain": "빗소리",
     "hearth": "화롯불",
     "radio": "라디오",
     "water": "물소리",
-    "mute": "음소거",
-    "eco": "절전 모드",
-    "ecoOn": "🍃 절전 ON",
-    "ecoOff": "🍃 절전 OFF",
     "ecoHint": "프레임을 낮춰 배터리와 팬을 아껴요",
     "time": "시간",
     "timeAuto": "실제 시각",
     "timeDay": "낮",
     "timeDusk": "해질녘",
     "timeNight": "밤",
-    "yuzuBtn": "🍊 유자 띄우기"
+    "yuzuBtn": "유자"
   },
   "book": {
     "title": "러버덕 조사 도감",
-    "subtitle": "성소에서 만난 오리들의 기록",
-    "close": "도감 닫기",
     "page": "{page} / {total}",
     "tabs": {
       "catalog": "도감",
       "atelier": "아틀리에",
-      "hearth": "화로",
       "sea": "표류물",
       "secrets": "비밀"
     },
@@ -293,7 +273,7 @@
     "atelier": {
       "heading": "내 수채화 덕 & 화로 특선",
       "hearthHeading": "이로리 화로 해금 개체",
-      "rideBtn": "🐥 함께 타기",
+      "rideBtn": "함께 타기",
       "empty1": "아직 등록된 수채화 러버덕이 없습니다.",
       "empty2": "이젤에서 채색 후 「풀에 띄우기」를 눌러 보세요.",
       "rideWith": "{name} 함께 타기",
@@ -302,23 +282,16 @@
       "paintOne": "수채화 이젤에서 그림을 그린 뒤 「풀에 띄우기」로 등록하세요"
     },
     "stamps": {
-      "found": "발견",
-      "unknown": "미발견",
-      "unlocked": "해금",
-      "new": "새로움"
+      "unlocked": "해금"
     },
     "notes": {
-      "catalog": "성소 수로를 도는 오리들을 관찰해 기록했습니다.",
-      "atelier": "아틀리에 이젤에서 그린 수채화 오리들입니다.",
-      "atelierEmpty": "아직 그린 오리가 없어요. 이젤에서 첫 오리를 그려 보세요.",
       "hearth": "이로리 화로에서 구워 낸 특선 오리들입니다.",
       "hearthLocked": "꼬치를 노릇하게 구우면 이 칸이 채워져요.",
-      "secrets": "성소 곳곳에 숨은 조용한 비밀들입니다.",
-      "secretLocked": "아직 밝혀지지 않은 비밀"
+      "secrets": "성소 곳곳에 숨은 조용한 비밀들입니다."
     },
     "turn": {
-      "tab": "📑 {name} 섹션으로 넘기기",
-      "note": "📝 현장 조사 메모 (우측 페이지 클릭: 다음 장)",
+      "tab": "{name}",
+      "note": "다음 메모",
       "next": "다음 페이지로 넘기기 (p.{page}) →",
       "prev": "← 이전 페이지로 넘기기 (p.{page})",
       "first": "도감 첫 장",
@@ -326,11 +299,11 @@
     }
   },
   "toast": {
-    "atelierJoined": "🎨 「{name}」이(가) 성소 풀에 합류하고 도감에 기록되었습니다!",
-    "hearthJoined": "🔥 「{name}」이(가) 성소 수로에 합류했습니다!",
-    "hearthUnlocked": "🔥 특선 해금! 「{name}」을(를) 성소 풀에 띄울 수 있습니다.",
-    "secretUnlocked": "🔓 비밀 발견! 「{secret}」 · {duck}이(가) 성소 풀에 찾아왔어요.",
-    "allSecrets": "🌙 성소의 비밀을 모두 찾았어요. 편히 쉬어 가세요."
+    "atelierJoined": "{name}이(가) 풀과 도감에 들어왔습니다.",
+    "hearthJoined": "{name}이(가) 풀에 들어왔습니다.",
+    "hearthUnlocked": "{name}을(를) 이제 띄울 수 있습니다.",
+    "secretUnlocked": "비밀 하나: {secret}. {duck}이(가) 찾아왔습니다.",
+    "allSecrets": "이곳의 비밀을 모두 찾았습니다. 쉬어 가세요."
   },
   "secret": {
     "allFound": "모든 비밀을 찾았어요.",
@@ -381,87 +354,79 @@
     "custom": "아틀리에 수채화 덕"
   },
   "quirk": {
-    "valveLabel": "황동 수온 밸브",
-    "valveHint": "수동 조절 (+0.2° / -0.1° · 기밀 적정 수온 ???)",
-    "resonanceCutin": "수온 38.4°C 동조!",
-    "resonanceSub": "수안보 제3관측소 — 모든 개체가 0.05초간 동시에 눈을 깜빡였다",
-    "tiltBtn": "🧻 각도",
-    "tiltTitle": "아무 의미 없는 수건·모자 각도 맞추기 (+7°)",
-    "tilt0": "수건 각도 0.0° — 의심스러울 정도로 완벽함",
-    "tilt7": "수건 각도 +7.0° — 수안보 온천 정석",
-    "tilt14": "수건 각도 +14.0° — 살짝 멋 부리는 중",
-    "tilt21": "수건 각도 +21.0° — 중력과 위태로운 협상 중",
-    "tiltSlip": "수건 각도 +28.0° — 미끄러짐! (뽕! 하고 다시 얹힘)",
-    "squeezeBtn": "💦 꾹 짜기",
-    "squeezeTitle": "길게 눌러 부리 물총 발사 (번거로운 수동 의식)",
-    "squeezeJet": "💦 푸우우—! 오리 부리 고압 물총 발사! (반동으로 뒤로 밀려남)",
-    "grudgeWhisper": "💢 3번 연속 던져진 오리가 고집을 부리며 카메라를 노려봅니다.",
-    "subliminal1": "[수안보 제3관측소 · 1968] 수온 38.4°C — 1호 개체가 렌즈를 응시함",
-    "subliminal2": "[기밀 메모] 개체 01 좌측 뺨 0.9mm 흑점은 공장 불량이 아니다",
-    "redactedClick": "🖋️ 검열 먹줄을 긁어 기밀 주석을 드러냈습니다!",
-    "redactedClassic": "1968년 1호 표본. 좌측 뺨 0.9mm 흑점이 서명. 수건 아래를 본 직원은 없다.",
-    "redactedCherry": "베레모는 반드시 좌측 -11°로 비뚤게 쓴다. 바로 씌우면 3초 뒤 다시 삐딱해진다.",
-    "redactedDaisy": "서재 책상에 앉아 오히려 관찰자를 기록한다. 기록관의 만년필이 자꾸 사라지는 이유.",
-    "redactedTemp": "수온이 정확히 38.4°C에 닿으면 모든 개체가 유영을 멈추고 일제히 이쪽을 본다.",
-    "stampMode": "🔴 도장 꾹꾹이",
-    "stampModeOn": "🔴 도장 모드 ON (페이지 클릭)",
-    "stampSlammed": "🔴 수안보 기밀 검인을 페이지에 꾹 찍었습니다!",
-    "cutinRareCatch": "대어 낚았다!!",
-    "cutinHarmony": "수안보 온천 대합창!!",
-    "cutinArchivist": "기록관 강림!!",
-    "hoverBurp": "…뽀글. (오리가 당신의 시선을 의식해 작은 거품을 내뱉었습니다)",
-    "camerasLabel": "공식 시점 스크립트 (1–4)",
+    "valveLabel": "수온",
+    "resonanceCutin": "38.4°C",
+    "resonanceSub": "모든 오리가 한꺼번에 눈을 깜빡였습니다.",
+    "tiltBtn": "기울이기",
+    "tiltTitle": "모자 기울이기",
+    "tilt0": "반듯합니다.",
+    "tilt7": "7도.",
+    "tilt14": "14도. 제법 멋집니다.",
+    "tilt21": "21도. 곧 떨어지겠습니다.",
+    "tiltSlip": "미끄러졌다가 다시 얹혔습니다.",
+    "squeezeBtn": "꾹 짜기",
+    "squeezeTitle": "누르고 있다가 놓으면 물을 쏩니다",
+    "squeezeJet": "물을 쏘고 뒤로 밀려났습니다.",
+    "grudgeWhisper": "세 번 던져진 오리가 노려봅니다.",
+    "redactedClick": "먹줄 아래에 메모가 있었습니다.",
+    "redactedClassic": "1968년 1호. 왼쪽 뺨에 0.9mm 점. 수건 아래를 본 사람은 없다.",
+    "redactedCherry": "베레모를 바로 쓰지 않는다. 늘 왼쪽으로 11도.",
+    "redactedDaisy": "책상에 앉아 자기를 기록하는 사람을 기록한다. 만년필이 자꾸 사라진다.",
+    "redactedTemp": "정확히 38.4°C가 되면 모두 멈추고 이쪽을 본다.",
+    "stampMode": "도장",
+    "stampModeOn": "도장, 종이를 누르세요",
+    "stampSlammed": "조금 비뚤게 찍혔습니다.",
+    "cutinRareCatch": "대어",
+    "cutinHarmony": "합창",
+    "hoverBurp": "시선을 느끼고 거품을 하나 뱉었습니다.",
+    "camerasLabel": "시점",
     "camWater": "수면",
-    "camIso": "디오라마",
+    "camIso": "위에서",
     "camStudy": "서재",
     "camNight": "별빛",
-    "diveBtn": "🤿 잠수",
-    "sleepBtn": "💤 낮잠",
-    "poseHatch": "🥚 반점 알이 톡 깨지며 새 러버덕이 부화했습니다!",
-    "poseDive": "🤿 오리가 꼬리를 치켜세우고 온천수 아래로 풍덩 잠수합니다!",
-    "poseSleep": "💤 오리가 0.4Hz의 느린 호흡으로 평온하게 꾸벅꾸벅 좁니다.",
+    "diveBtn": "잠수",
+    "sleepBtn": "낮잠",
+    "poseDive": "꼬리를 들고 물속으로.",
+    "poseSleep": "잠들었습니다.",
     "seal": "수안보",
-    "stampApproved": "수안보 극비 승인",
-    "stampBigCatch": "수안보 대어",
-    "stampChorus": "수안보 합창",
     "stampSecret": "38.4°C 극비"
   },
   "ledger": {
-    "title": "성소 관리 수첩",
-    "subtitle": "수안보 온천 환경 · 사운드 · 스페셜 연출",
-    "leftHeading": "I. 성소 환경 · 소리 · 시간",
-    "rightHeading": "II. 온천 연출 · 타이머 · 상점",
-    "close": "수첩 덮기 (ESC)",
-    "fishShortcut": "🎣 낚시터",
-    "photoShortcut": "📷 포토",
-    "ecoShortcut": "🍃 절전"
+    "title": "이곳",
+    "rightHeading": "오늘",
+    "close": "덮기",
+    "fishShortcut": "낚시터",
+    "photoShortcut": "카메라",
+    "ecoShortcut": "절전",
+    "sound": "소리",
+    "arrival": "다음 오리 {pct}%"
   },
   "noticeboard": {
-    "header": "수안보 온천 방명록 · 掲示板",
-    "empty": "아직 붙은 메모가 없습니다.\n오리들이 놀기 시작하면 메모가 붙어요!",
-    "doneStamp": "완료 ✓",
-    "newBadge": "새 메모",
-    "count": "메모 {count}장",
-    "clearBtn": "🧹 메모 비우기",
-    "peelBtn": "🗒️ 선택 메모 떼기",
-    "welcome1": "♨️ 수안보 온천 개장 · 수온 37.6°C · 오리들이 자유롭게 유영 중",
-    "welcome2": "📘 책상 왼쪽 청록 수첩: 환경·연출 조작 · 오른쪽 도감: 오리 기록"
+    "header": "오늘의 온천",
+    "empty": "아직 붙은 쪽지가 없습니다.\n일어난 일이 여기 적힙니다.",
+    "doneStamp": "완료",
+    "newBadge": "새 쪽지",
+    "count": "쪽지 {count}장",
+    "clearBtn": "모두 떼기",
+    "peelBtn": "이 쪽지 떼기",
+    "welcome1": "오늘 엽니다. 물은 37.6°C입니다.",
+    "welcome2": "책상 위 파란 수첩으로 이곳을 바꿉니다. 다른 책은 오리 도감입니다."
   },
   "tip": {
-    "yuzu": "상부 풀에 향긋한 온천 유자 띄우기 (Y)",
-    "arrival": "다음 미스터리 러버덕 도착 진행도",
-    "fish": "해안 절벽 낚시터로 이동 (F)",
-    "lang": "언어 전환 (KO/EN/JA)",
+    "yuzu": "풀에 유자 띄우기 (Y)",
+    "arrival": "다음 오리가 올 때까지",
+    "fish": "부두로 가기 (F)",
+    "lang": "언어",
     "lanterns": "스카이 랜턴 24등 띄우기 (L)",
     "tower": "오리 3단 탑 쌓기 (T)",
-    "geyser": "온천 간헐천 분수 (G / 수면 더블클릭)",
-    "gacha": "미스터리 오리 가챠 캡슐 (K)",
-    "valveDown": "수동 감온 (-0.1°C)",
-    "valveUp": "수동 가열 (+0.2°C)",
-    "dive": "물속으로 풍덩 잠수 포즈",
-    "sleep": "평온한 0.4Hz 온천 낮잠 포즈",
-    "chords": "캠프파이어 어쿠스틱 기타 코드 (1~6 키 · G-D-Em-C 하모니)",
-    "chordSeq": "4코드 하모니 진행"
+    "geyser": "간헐천 터뜨리기 (G, 또는 물을 두 번 누르기)",
+    "gacha": "오리가 든 캡슐 열기 (K)",
+    "valveDown": "0.1°C 식히기",
+    "valveUp": "0.2°C 데우기",
+    "dive": "거꾸로 잠수",
+    "sleep": "따뜻한 물 위의 낮잠",
+    "chords": "기타 코드 (1~6)",
+    "chordSeq": "지금까지의 노래"
   },
   "variety": {
     "classic": "클래식",
@@ -470,5 +435,10 @@
     "daisy": "데이지",
     "tiger": "타이거",
     "lavender": "라벤더"
+  },
+  "guide": {
+    "first": "오리를 누르면 함께 떠다닙니다.",
+    "touch": "오리를 누르면 함께 떠다닙니다.",
+    "places": "책상, 이젤, 화로, 부두, 온천을 눌러 보세요."
   }
 }

@@ -31,7 +31,8 @@
   const worn = () => JSON.parse(localStorage.getItem('rubber-duck-pool.book.v2') || '{}').hats || []
   const unworn = worn().findIndex((w) => !w)
   if (unworn < 0) fail('every hat is already worn, nothing to close the page with')
-  W.selected = W.ducks[0]; h.hat(unworn + 1); await wait(400)
+  W.selected = W.ducks[0]; for (let c = 0; W.ducks[0].hat !== unworn + 1; c++) { if (c > 14) fail('no duck can wear that hat'); h.colour(c); h.hat(unworn + 1) }   // the first duck carries a towel: a bare-headed one
+  await wait(400)
   window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }))
   out.hatOnClose = { hat: unworn + 1, stored: !!worn()[unworn] }
   if (!out.hatOnClose.stored) fail(`closing the page lost a hat seen in its last seconds: ${JSON.stringify(out.hatOnClose)}`)
@@ -52,7 +53,7 @@
   if (!button || button.textContent.trim() !== 'Go home') fail('no Go home in the seated panel')
   if (!$('.seat-ui dialog').open) fail('the panel is not open')
   out.visitsBefore = h.state().visits
-  await input({ click: at(button) })
+  await __lean(); await input({ click: at(button) })
   const s1 = h.state()
   if (!s1.home || s1.home.phase !== 'dusk') fail(`the scene did not start: ${JSON.stringify(s1.home)}`)
   if ($('.seat-ui dialog').open) fail('the panel stayed open')
@@ -89,10 +90,10 @@
   for (let t = 0; t < 50 && !W.collectibles.adrift.length; t++) h.step(120)
   const [item] = W.collectibles.adrift
   if (!item) fail('nothing came adrift to fetch')
-  await frame(); await input({ click: at($('.seat-ui .seat-send')) })
+  await __lean(); await input({ click: at($('.seat-ui .seat-send')) })
   for (let n = 0; n < 120 * 200 && W.collectibles.list.find((c) => c.id === item.id).state !== 'aboard'; n++) h.step(1)
   if (W.boat.state !== 'home' || h.book.found(item.id)) fail(`the boat is not on its way home with the item: ${W.boat.state}`)
-  await frame(); await input({ click: at($('.seat-ui .seat-home')) })
+  await __lean(); await input({ click: at($('.seat-ui .seat-home')) })
   if (!await until(8000, () => !h.state().home)) fail('the second scene never ended')
   out.leftWithBoat = { id: item.id, found: h.book.found(item.id), boat: W.boat.state }
   if (!h.book.found(item.id)) fail(`the page was lost going home with the boat out: ${JSON.stringify(out.leftWithBoat)}`)
@@ -105,9 +106,9 @@
   for (let t = 0; t < 50 && !W.collectibles.adrift.length; t++) h.step(120)
   const [dusk] = W.collectibles.adrift
   if (!dusk) fail('nothing came adrift for the dusk check')
-  await frame(); await input({ click: at($('.seat-ui .seat-send')) })
+  await __lean(); await input({ click: at($('.seat-ui .seat-send')) })
   for (let n = 0; n < 120 * 200 && W.collectibles.list.find((c) => c.id === dusk.id).state !== 'aboard'; n++) h.step(1)
-  await frame(); await input({ click: at($('.seat-ui .seat-home')) })
+  await __lean(); await input({ click: at($('.seat-ui .seat-home')) })
   const landed = () => W.collectibles.list.find((c) => c.id === dusk.id).state === 'collected'
   for (let n = 0; n < 120 * 400 && h.state().home?.phase === 'dusk' && !landed(); n++) h.step(1)
   out.landedAtDusk = { id: dusk.id, phase: h.state().home?.phase, landed: landed() }
@@ -122,7 +123,7 @@
   for (let t = 0; t < 50 && !W.collectibles.adrift.length; t++) h.step(120)
   const [last] = W.collectibles.adrift
   if (!last) fail('nothing came adrift for the closing check')
-  await frame(); await input({ click: at($('.seat-ui .seat-send')) })
+  await __lean(); await input({ click: at($('.seat-ui .seat-send')) })
   for (let n = 0; n < 120 * 200 && W.collectibles.list.find((c) => c.id === last.id).state !== 'aboard'; n++) h.step(1)
   window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }))
   const stored = JSON.parse(localStorage.getItem('rubber-duck-pool.book.v2') || '{}')

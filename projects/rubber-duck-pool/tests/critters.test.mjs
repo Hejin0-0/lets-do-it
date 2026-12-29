@@ -4,13 +4,9 @@ import { performance } from 'node:perf_hooks';
 import { createCritters, CRITTER, CRITTER_MAX } from '../src/pool/critters.js';
 import { P } from '../src/pool/layout.js';
 import { isleH, isleSd } from '../src/pool/island.js';
-import { PLACEMENTS } from '../src/pool/props.js';
-import { PROP_SHAPES } from '../src/pool/prop-shapes.js';
-import { SAMPLING_SHAPES } from '../src/pool/sampling-shapes.js';
-import { LOOKDEV_SHAPES } from '../src/pool/lookdev-shapes.js';
+import { PLACEMENTS, SHAPES as drawn } from '../src/pool/props.js';
 import { budget } from './budget.mjs';
 import { garbage } from './garbage.mjs';
-const drawn = { ...PROP_SHAPES.models, ...SAMPLING_SHAPES.models, ...LOOKDEV_SHAPES.models };   // a later table wins, as in props.js load()
 const flowers = PLACEMENTS.filter(p => ['flowerbush', 'oleander', 'potflower'].includes(p.model));
 const make = seed => createCritters(P.rng(seed));
 const buffer = () => new Float32Array(CRITTER_MAX * 12);

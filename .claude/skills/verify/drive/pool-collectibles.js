@@ -34,7 +34,7 @@
   if (h.book.complete) fail('an empty book says it is complete')
   out.push({ by: 'list', items: items.map((i) => `${i.id} (${i.kind})`) })
   if (await run(60, () => W.collectibles.adrift.length > 0)) fail('something came adrift before the player sat down')
-  h.sit(1); await wait(1600)   // the sea chair
+  h.sit(1); await wait(2400)   // the sea chair
   const send = $('.seat-ui .seat-send'), status = $('.seat-ui .seat-boat'), opener = $('.seat-ui .seat-book')
   const onScreen = (i) => { const p = h.toPx([i.at[0], W.boat.p[1], i.at[1]]); return !!p && p[0] >= 0 && p[0] <= innerWidth && p[1] >= 0 && p[1] <= innerHeight }
 
@@ -49,13 +49,14 @@
   const trips = []
   for (let n = 0; n < ids.length + 3 && found().length < ids.length; n++) {
     if (n > 0) {   // a new visit: the book keeps its pages, the sea starts empty, and the next item comes once the player sits
-      h.seating.stand('hook'); await frame(); W.reset({ visit: 7000 + n }); h.sit(1); await wait(1600)
+      h.seating.stand('hook'); await frame(); W.reset({ visit: 7000 + n }); h.sit(1); await wait(2400)
     }
     if (!(await run(50, () => W.collectibles.adrift.length > 0))) fail(`nothing came adrift within 50 s of sitting down (visit ${n + 1})`)
     const took = W.collectibles.adrift.map((i) => i.id), before = found()
     if (took.length !== 1 || before.includes(took[0])) fail(`a visit brought ${took}, with ${before} already found`)
     if ((before.length < SHELF) !== first.includes(took[0])) fail(`${took[0]} came with ${before.length} pages found: the second shelf waits for the first`)
     if (!onScreen(W.collectibles.adrift[0])) fail(`${took[0]} is not where the sea chair sees it`)
+    await __lean()
     if (aria(send) !== 'false') fail(`the menu does not offer the boat with ${took} adrift`)
     await input({ click: at(send) })
     if (W.boat.state === 'moored') fail(`Send the boat did not send it (visit ${n + 1})`)

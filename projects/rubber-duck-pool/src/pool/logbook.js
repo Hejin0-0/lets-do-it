@@ -1,13 +1,13 @@
 // Collection state only: world and FX event batches are consumed once by the page each frame.
-import { DESIGNS, HATS, MAX_DUCKS } from './ducks.js';
+import { DESIGNS, COMMON, RARE, WAS, HATS, MAX_DUCKS } from './ducks.js';
 import { COLLECTIBLES, openShelf } from './collectibles.js';
 const KEY = 'rubber-duck-pool.book.v2', LEGACY_KEY = 'rubber-duck-pool.book.v1', SAMPLE_SECONDS = .25, SAVE_SECONDS = 5;
 // 180s, 40 ducks, seeds 3/5/7: 2 of 41 complete return-to-return circuits beat 30s.
-export const FAST_LAP_SECONDS = 30;
+export const FAST_LAP_SECONDS = 48;
 const HAT_ENTRIES = HATS.flatMap((h, index) => h.id !== 'none' && !h.special ? [{ index, label: h.label }] : []);
 const STAMPS = [
   ['first-slide', 'Down the flume', 'Watch a duck finish its first slide.'],
-  ['all-designs', 'A dozen personalities', 'Meet all twelve duck designs.'],
+  ['all-designs', 'Ten personalities', 'Meet all ten everyday ducks.'],
   ['all-hats', 'Dressed for the island', 'See all seven ordinary hats worn.'],
   ['full-house', 'Pool party', 'Welcome forty ducks at once.'],
   ['ten-laps', 'Regular swimmer', 'Watch one duck complete ten laps.'],
@@ -18,9 +18,8 @@ const STAMPS = [
   ['race-winner', 'First across', 'Cheer a duck winning a race.'],
   ['fireworks', 'Sky full of colour', 'Watch fireworks above the island.'],
   ['day-and-night', 'Around the sun', 'Stay for a whole cycle of day and night.'],
-  ['all-unexpected', 'A dozen surprises', 'Meet all twelve unexpected ducks.'],
+  ['all-unexpected', 'Five surprises', 'Meet all five unexpected ducks.'],
 ].map(([id, title, text]) => ({ id, title, text }));
-const CLASSIC_DESIGNS = 12;
 const nonnegative = n => Number.isFinite(n) && n >= 0;
 const count = n => Number.isSafeInteger(n) && n >= 0;
 const lapTime = n => Number.isFinite(n) && n > 0;
@@ -35,11 +34,19 @@ function validBook(b) {
   if (!b || (b.version !== 1 && b.version !== 2 && b.version !== 3)) return false;
   // a page id no longer in the list is an older list, not corruption: it is dropped on reading, and the rest kept
   if (b.version >= 2 && (!b.pages || typeof b.pages !== 'object' || Array.isArray(b.pages) || !COLLECTIBLES.every(({id}) => b.pages[id] === undefined || (b.version === 2 ? optionalTime(b.pages[id]) : validPage(b.pages[id]))))) return false;
-  if (!Array.isArray(b.designs) || (b.designs.length !== CLASSIC_DESIGNS && b.designs.length !== DESIGNS.length) || !b.designs.every(optionalTime)) return false;
+  if (!Array.isArray(b.designs) || ![DESIGNS.length, 12, WAS.length].includes(b.designs.length) || !b.designs.every(optionalTime)) return false;
   if (!validArray(b.hats, HAT_ENTRIES.length, v => typeof v === 'boolean')) return false;
   if (!Array.isArray(b.stamps) || (b.stamps.length !== STAMPS.length - 1 && b.stamps.length !== STAMPS.length) || !b.stamps.every(optionalTime)) return false;
   const r = b.records;
   return !!r && (r.bestLap === null || lapTime(r.bestLap)) && count(r.mostLaps) && count(r.racesWon);
+}
+/** When each design was first met. An older book lists the ducks that were here before (12, then 24 of them): each counts for
+ * the one that took its place, the earliest of them. */
+function designsOf(a) {
+  if (a.length === DESIGNS.length) return a.slice();
+  const met = DESIGNS.map(() => null);
+  a.forEach((at, i) => { const to = WAS[i]; if (at !== null && (met[to] === null || at < met[to])) met[to] = at; });
+  return met;
 }
 /** The stored book as this version keeps it, and whether it was written as one (an older book has no pool);
  * `{ failed: true }` when `getItem` throws, or `null` when missing or corrupt. */
@@ -54,7 +61,7 @@ function read(store) {
     version: 3, pages: b.version === 1 ? emptyPages() : Object.fromEntries(COLLECTIBLES.map(({id}) => [id, b.pages[id] == null ? null : b.version === 2 ? { at: b.pages[id], date: null } : { at: b.pages[id].at, date: b.pages[id].date }])),
     // what was left in the pool (an older book has none): only pages found, each once; anything else in it is dropped
     pool: b.version === 3 && Array.isArray(b.pool) ? [...new Set(b.pool)].filter(id => typeof id === 'string' && b.pages[id] != null && COLLECTIBLES.some(c => c.id === id)) : [],
-    designs: DESIGNS.map((_, i) => b.designs[i] ?? null), hats: b.hats, stamps: STAMPS.map((_, i) => b.stamps[i] ?? null),
+    designs: designsOf(b.designs), hats: b.hats, stamps: STAMPS.map((_, i) => b.stamps[i] ?? null),
     records: { bestLap: b.records.bestLap, mostLaps: b.records.mostLaps, racesWon: b.records.racesWon },
   } }; } catch { /* Corrupt JSON. */ }
   return null;
@@ -172,8 +179,8 @@ export function createLogbook(store, { now: clock } = {}) {
     return stored.book;
   }
   function collections(now) {
-    if (data.designs.slice(0, CLASSIC_DESIGNS).every(t => t !== null)) earn('all-designs', now);
-    if (data.designs.slice(CLASSIC_DESIGNS).every(t => t !== null)) earn('all-unexpected', now);
+    if (COMMON.every(i => data.designs[i] !== null)) earn('all-designs', now);
+    if (RARE.every(i => data.designs[i] !== null)) earn('all-unexpected', now);
     if (data.hats.every(Boolean)) earn('all-hats', now);
   }
   // Another tab may have written the book since this one read it: what is stored is the base, and this tab's own changes

@@ -78,7 +78,10 @@ export function coarsen(mesh, error = 0.007, rough = 0.015) {
 /** Too small to be missed from a distance. */
 export const onlyNear = (mesh) => { sets.push({ whole: null, pieces: (mesh.isInstancedMesh ? [mesh] : split(mesh)).map((fine) => ({ fine, rest: null })) }); };
 
-const ball = new THREE.Sphere(), see = (mesh, on) => { if (!mesh.userData.mirrored) mesh.visible = on; else if (on) mesh.layers.enable(EYE_ONLY); else mesh.layers.disable(EYE_ONLY); };
+let all = false;
+/** While `on`, every version of everything is shown at once (to have them all made ready). */
+export const showEveryDetail = (on) => { all = on; };
+const ball = new THREE.Sphere(), see = (mesh, wanted) => { const on = wanted || all; if (!mesh.userData.mirrored) mesh.visible = on; else if (on) mesh.layers.enable(EYE_ONLY); else mesh.layers.disable(EYE_ONLY); };
 /** Shows the eye the version for how far each thing is from it. */
 export function chooseDetail(eye) {
   for (const { whole, distant, pieces } of sets) {

@@ -179,7 +179,7 @@ const driftingPetals = () => {
       const face = cross(across, length_);
       shade.assign(abs(face.y).mul(0.35).add(0.68));
       const shown = underOpenSky(at, PETAL_FALL).mul(step(groundAt(at.xz).sub(0.01), at.y)).mul(smoothstep(0, 0.2, uPetals.sub(rnd(4).mul(0.8))));
-      const size = rnd(10).mul(0.035).add(0.055).mul(shown);
+      const size = rnd(10).mul(0.035).add(0.055).mul(shown).mul(smoothstep(0.7, 1.4, length(at.sub(cameraPosition)))); // none against the lens
       return at.add(across.mul(g.x).add(length_.mul(g.y)).add(vec3(face.x, abs(face.y), face.z).mul(g.z)).mul(size));
     })();
     const kind = varying(rnd(11)), v = varying(positionGeometry.y);

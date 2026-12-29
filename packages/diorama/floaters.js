@@ -157,7 +157,8 @@ export function createFloaters(o) {
     if (b.sleep) {
       // the water rising to it, or (asleep afloat) the water dropping away from under it, as a lock's chamber empties
       const wake = Math.hypot(block.v[0], block.v[1]) > 0.025 || ((Vt > 0 || b.wetSleep) && Math.abs(waterAt(b.p[0], b.p[2]) - b.hSleep) > 0.012)
-        || (o.collide && o.collide(b.p[0], b.p[1], b.p[2], b.rad, tN, tU) > 0);   // a moving solid (a hull) coming at it
+        || (o.collide && o.collide(b.p[0], b.p[1], b.p[2], b.rad, tN, tU) > 0)   // a moving solid (a hull) coming at it
+        || Math.hypot(b.v[0], b.v[1], b.v[2]) > 0.01;   // something pushes it: asleep, the pushes would add up and fling it off when it woke
       if (!wake) return;
       b.sleep = false; b.still = 0;
     }

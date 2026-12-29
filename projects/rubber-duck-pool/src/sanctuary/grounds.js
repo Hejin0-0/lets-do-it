@@ -9,7 +9,6 @@ import {
 
 export const UPPER = 0, LOWER = -2.1, SEA = -4.15;
 export const GROTTO = { x: 0.2, z: 13.2, r: 4.0 };
-export const CANAL = { z0: 12.3, z1: 14.1, x1: 8.65 }; // from the round pool to under the siphon
 export const STAIRS = [{ x: -11.35 }, { x: 11.35 }], STAIR = { wide: 3.0, z: 7.5, run: 0.4, rise: 2.1 / 9, treads: 8 };
 const FOOT = STAIR.z + STAIR.run * STAIR.treads;
 export const SLIDE_MOUTH = { x: -1.53, half: 0.93 };
@@ -20,7 +19,7 @@ const PIER = { x: -3.8, half: 1.25 };
 // ---- outlines: metres outside each edge, less than 0 within
 export const upperEdge = (x, z) => smin(roundBox(x, z, -0.5, -2.75, 18, 10.25, 3.4), Math.hypot(x - 5.3, z - 3.4) - 5.3, 0.7);
 const lowerEdge = (x, z) => { const q = (Math.abs(x) / 15.6) ** 2.6 + (Math.abs(z - 7) / 12.7) ** 2.6; return (Math.max(q, 1e-6) ** (1 / 2.6) - 1) * 13.5; };
-const poolEdge = (x, z) => smin(roundBox(x, z, 4.7, -1.5, 8.07, 4.92, 1.18), Math.hypot(x + 2.7, z + 1.5) - 3.4, 0.35);
+export const poolEdge = (x, z) => smin(roundBox(x, z, 4.7, -1.5, 8.07, 4.92, 1.18), Math.hypot(x + 2.7, z + 1.5) - 3.4, 0.35);
 const canalEdge = (x, z) => roundBox(x, z, 5.5, 13.2, 3.15, 0.9, 0.12);
 export const basinEdge = (x, z) => smin(Math.hypot(x - GROTTO.x, z - GROTTO.z) - GROTTO.r, canalEdge(x, z), 0.12);
 /** The planted ground round the lower pool and along the foot of the retaining wall. */
@@ -46,7 +45,7 @@ export const inBed = (x, z) => bedEdge(x, z) < -0.2 && basinEdge(x, z) > 0.55;
 /** An empty lot: a heap for every finish, and lists of what others put in place. */
 export function newLot() {
   startCount();
-  const lot = { lamps: [], pots: [], vines: [], beds: [] };
+  const lot = { lamps: [], pots: [], vines: [], beds: [], runs: [] };
   for (const k of ['cut', 'wall', 'sea', 'paving', 'tile', 'drowned', 'iron', 'bars', 'brass', 'copper', 'wood', 'dark', 'roof', 'soil', 'rock', 'glow', 'cloth', 'paper', 'glass', 'vessel', 'rising', 'clay', 'straw', 'plaster', 'noren', 'pale', 'dim', 'trim', 'ash', 'flow', 'walnut', 'honey', 'enamel', 'straws', 'oak', 'coal', 'kettle', 'brocade', 'lens']) lot[k] = heap();
   return lot;
 }
@@ -104,8 +103,9 @@ export function flatten(part) {
   return Object.assign(part, o);
 }
 const mark = (x, y) => duckMedal(x, y) * 0.9;
-/** A brass medal with the duck on it, in a moulded ring; `m` stands it up facing +z. */
-export function medal(lot, m, r = 0.3) {
+/** A brass medal with the duck on it, in a moulded ring; `m` stands it up facing +z. `down`: how far its green has run down the stone. */
+export function medal(lot, m, r = 0.3, down = 0) {
+  if (down) lot.runs.push([m, r, down]);
   raised(lot.brass, mark, { rings: r > 0.35 ? 72 : 40, seg: r > 0.35 ? 288 : 132, m: m.clone().multiply(new THREE.Matrix4().makeScale(r, r, r * 0.62)) }); // fine enough that every laurel leaf keeps its edge
   lathe(lot.brass, [[r * 1.10, 0], [r * 1.12, 0.018], [r * 1.05, 0.034], [r * 0.985, 0.022], [r * 0.985, 0]], { seg: 48, m: m.clone().multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2)) });
 }
@@ -142,7 +142,7 @@ function panel(lot, line, s, y, wide) {
   const cap = archway(0, 0.76, half, 0, Math.PI, 0, 0.44), part = heap();
   course(part, cap, eased([[-0.05, -0.19], [0.055, -0.19], [0.075, -0.16], [0.075, 0.16], [0.055, 0.19], [-0.05, 0.19]], 0.012, 1), { piece: 0.42 });
   pour(lot.cut, part, m);
-  medal(lot, m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.60, 0.150)), 0.36);
+  medal(lot, m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.60, 0.150)), 0.36, 0.34);
   const leaf = heap(); lathe(leaf, [[0.36 * 1.16, 0], [0.36 * 1.2, 0.012], [0.36 * 1.12, 0.02]], { seg: 40 }); pour(lot.cut, leaf, m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.60, 0.148)).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2)));
 }
 
@@ -237,7 +237,7 @@ function stairs(lot, x) {
     course(lot.cut, w, RAIL.map((q) => ({ ...q, y: q.y + 0.78 })), { piece: 1.05, step: 0.5, from: 0.02 });
     const n = 12; for (let k = 0; k < n; k++) { const s = 0.24 + ((w.long - 0.5) * (k + 0.5)) / n, q = w.at(s); pour(lot.cut, balusterPart(), place(q.x, slope(s) + 0.17, q.z, own(k, 2) * TAU).multiply(new THREE.Matrix4().makeScale(1, 1.13, 1)), nextId()); }
     pier(lot, cx, LOWER, FOOT + 0.22, 1.14, { wide: 0.46 }); lantern(lot, cx, LOWER + 1.14, FOOT + 0.22, { size: 0.58, power: 1.2 });
-    medal(lot, place(cx, LOWER + 0.62, FOOT + 0.22 + 0.232), 0.15);
+    medal(lot, place(cx, LOWER + 0.62, FOOT + 0.22 + 0.232), 0.15, 0.30);
   }
 }
 

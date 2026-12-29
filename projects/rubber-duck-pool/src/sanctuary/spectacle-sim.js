@@ -1,4 +1,4 @@
-import { DESIGNS } from '../pool/ducks.js';
+import { DESIGNS } from './designs.js';
 
 export const PHOTO_FILTERS = Object.freeze([
   { id: 'original',    saturation: 1.10, warmth:  0.00, vignette: 0.16, contrast: 1.04, tint: [1.00, 1.00, 1.00] },
@@ -92,8 +92,6 @@ export function createDuckTowerController() {
     sampleOffsets,
     isActive: () => stack.length >= 2,
     getBaseId: () => stack[0] || null,
-    getRiderIds: () => stack.slice(1),
-    getStack: () => [...stack],
     getState: () => ({
       active: stack.length >= 2,
       stack: [...stack],
@@ -112,11 +110,10 @@ export function createLanternFestivalSim({ seed = 1968, count = 24 } = {}) {
     lanterns.length = 0;
     launches += 1;
     for (let i = 0; i < count; i++) {
-      const ang = (i / count) * Math.PI * 2 + (rng() - 0.5) * 0.32;
-      const rad = 4.2 + rng() * 8.4;
-      const x0 = 1.6 + Math.cos(ang) * rad;
-      const z0 = -1.2 + Math.sin(ang) * (rad * 0.72);
-      const y0 = 0.35 + rng() * 0.75;
+      // let go over the sea, off the end of the pier, each in a place of its own
+      const x0 = -13 + 5.4 * ((i % 6) + 0.75 * rng());
+      const z0 = 28.5 + 4.6 * (Math.floor(i / 6) + 0.75 * rng());
+      const y0 = -3.75 + rng() * 0.3;
       lanterns.push({
         index: i,
         x: x0,
@@ -128,7 +125,7 @@ export function createLanternFestivalSim({ seed = 1968, count = 24 } = {}) {
         swayAmp: 0.35 + rng() * 0.55,
         swayFreq: 0.45 + rng() * 0.42,
         phase: rng() * Math.PI * 2,
-        delay: (i % 6) * 0.35 + rng() * 0.4,
+        delay: ((i * 7) % count) * 0.16 + rng() * 0.3,
         age: 0,
         life: 24.0 + rng() * 8.0,
         scale: 0.84 + rng() * 0.34,
@@ -189,7 +186,8 @@ export function createGeyserSim() {
   const active = [];
   let totalEruptions = 0;
 
-  function erupt(x = 2.2, z = -1.6, ducks = [], radius = 2.8, duration = 2.4) {
+  /** `wait`: seconds before it breaks the surface. */
+  function erupt(x = 2.2, z = -1.6, ducks = [], radius = 2.8, duration = 2.4, wait = 0) {
     totalEruptions += 1;
     const launchedIds = [];
     for (let i = 0; i < ducks.length; i++) {
@@ -199,7 +197,7 @@ export function createGeyserSim() {
         launchedIds.push(d.id);
       }
     }
-    active.push({ x, z, age: 0, duration, radius, intensity: 1.0 });
+    active.push({ x, z, age: -wait, duration, radius, intensity: wait ? 0 : 1.0 });
     while (active.length > 3) active.shift();
     return { ok: true, x, z, launchedIds, totalEruptions };
   }
@@ -212,7 +210,7 @@ export function createGeyserSim() {
       if (g.age >= g.duration) {
         active.splice(i, 1);
       } else {
-        const u = g.age / g.duration;
+        const u = Math.max(0, g.age) / g.duration;
         g.intensity = Math.pow(Math.sin(u * Math.PI), 0.65);
       }
     }

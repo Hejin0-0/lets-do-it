@@ -10,7 +10,7 @@
 // 6–9 the pebbles pressed into the strata. The rest are the specimen's.
 export const PAL = 32;
 
-export function coreWGSL({ N, half, sunColor = [2.25, 2.15, 2.0], backdrop = STUDIO }) {
+export function coreWGSL({ N, half, sunColor = [2.25, 2.15, 2.0], backdrop = STUDIO, shadowTexels = 0, cascades = false }) {
   return /* wgsl */ `
 const HALF: f32 = ${half};
 const GN: i32 = ${N};
@@ -31,6 +31,7 @@ struct Uni {
   refr: vec4f,     // the sun refracted by a flat sea (block frame)
   sunC: vec4f,     // the sun's colour as a tint on SUNC0 (white by default; a specimen's time of day turns it)
   pal: array<vec4f, ${PAL}>,
+  sunFar: mat4x4f, // (cascades) the sun's second, wide map; sunVP is then the near one
 }
 struct View { vp: mat4x4f, inv: mat4x4f, eye: vec4f, right: vec4f, up: vec4f, pad: vec4f }
 
@@ -47,9 +48,10 @@ struct View { vp: mat4x4f, inv: mat4x4f, eye: vec4f, right: vec4f, up: vec4f, pa
 @group(2) @binding(6) var linS: sampler;
 @group(2) @binding(7) var cmpS: sampler_comparison;
 @group(2) @binding(8) var foamTex: texture_2d<f32>;
+@group(2) @binding(9) var volTex: texture_3d<f32>;   // the specimen's volume (spec.volume), such as its baked light
 
 struct FOut { @location(0) c: vec4f, @location(1) d: vec4f }
-struct Surf { alb: vec3f, rough: f32, n: vec3f, f0: f32 }
+struct Surf { alb: vec3f, rough: f32, n: vec3f, f0: f32, dry: f32 }   // dry: 1 where no water comes, though the ground lies as low as the water does
 
 fn hash21(p: vec2f) -> f32 {
   var q = fract(p * vec2f(123.34, 456.21));
@@ -86,18 +88,7 @@ fn water(xz: vec2f) -> vec4f {
 }
 fn sunC() -> vec3f { return SUNC0 * U.sunC.rgb; }
 fn caustic(lxz: vec2f) -> f32 { return textureSampleLevel(causticTex, linS, lxz / (2.0 * HALF) + 0.5, 0.0).r; }
-fn shadowAt(wp: vec3f, n: vec3f) -> f32 {
-  let c = U.sunVP * vec4f(wp + n * 0.02, 1.0);
-  let uv = c.xy * vec2f(0.5, -0.5) + 0.5;
-  if (any(uv < vec2f(0.002)) || any(uv > vec2f(0.998)) || c.z > 1.0) { return 1.0; }
-  var s = 0.0;
-  for (var y = -1; y <= 1; y++) {
-    for (var x = -1; x <= 1; x++) {
-      s += textureSampleCompareLevel(shadowMap, cmpS, uv + vec2f(f32(x), f32(y)) * (1.3 / 2048.0), c.z - 0.0012);
-    }
-  }
-  return s / 9.0;
-}
+${cascades ? CASCADES(shadowTexels || 2) : ONE_MAP(shadowTexels)}
 fn fres(c: f32, f0: f32) -> f32 { return f0 + (1.0 - f0) * pow(1.0 - clamp(c, 0.0, 1.0), 5.0); }
 fn specGGX(n: vec3f, v: vec3f, l: vec3f, r: f32) -> f32 {
   let h = normalize(v + l);
@@ -197,7 +188,7 @@ fn strata(u: f32, y: f32, top: f32) -> vec3f {
     alb = s.alb; rough = s.rough; n = s.n; f0 = s.f0;
     let y = i.lp.y;
     let lvl = water(i.lp.xz).x;
-    let wet = 1.0 - smoothstep(lvl + 0.012, lvl + 0.085, y);
+    let wet = (1.0 - smoothstep(lvl + 0.012, lvl + 0.085, y)) * (1.0 - s.dry);
     alb *= mix(1.0, 0.68, wet);
     rough = mix(rough, min(rough, 0.42), wet);
     let depth = lvl - y;
@@ -417,3 +408,68 @@ fn ambient(n: vec3f) -> vec3f { return U.paper.rgb * mix(0.3, 0.6, n.y * 0.5 + 0
   return o;
 }
 `;
+
+const ONE_MAP = (shadowTexels) => /* wgsl */ `fn shadowAt(wp: vec3f, n: vec3f) -> f32 {
+  let ext = 1.0 / length(vec3f(U.sunVP[0].x, U.sunVP[1].x, U.sunVP[2].x));   // half the width the sun's map covers
+  let off = ${shadowTexels ? `min(0.02, ext * ${(shadowTexels / 1024).toFixed(6)})` : '0.02'};   // shadowTexels: the lift off the surface follows the map's texels, so small things keep their shadow at their foot
+  let c = U.sunVP * vec4f(wp + n * off, 1.0);
+  let uv = c.xy * vec2f(0.5, -0.5) + 0.5;
+  if (any(uv < vec2f(0.002)) || any(uv > vec2f(0.998)) || c.z > 1.0) { return 1.0; }
+  var s = 0.0;
+  for (var y = -1; y <= 1; y++) {
+    for (var x = -1; x <= 1; x++) {
+      s += textureSampleCompareLevel(shadowMap, cmpS, uv + vec2f(f32(x), f32(y)) * (1.3 / 2048.0), c.z - off * 0.06);
+    }
+  }
+  return mix(s / 9.0, 1.0, smoothstep(0.86, 0.99, max(abs(c.x), abs(c.y))));   // fading toward the map's edge: a long evening shadow is not cut off there
+}`;
+
+// Two maps side by side in one texture: a near one round what is looked at and a wide one over the whole scene, the near
+// fading into the wide at its edge. The sun is a disc, not a point: what stands close to the ground casts a crisp edge
+// and what stands high a soft one (the blockers' mean distance sets the filter's width). The specimen's WGSL then also defines
+// lightHere(wp, n): what else dims the sun at a place, asked once before anything is lit there, so that it may look up its own light.
+const CASCADES = (texels) => /* wgsl */ `
+const SUN_DISC: f32 = 0.030;    // the sun's half width as an angle, a few times the real one: a miniature's soft light
+const SOFTEST: f32 = 0.16;      // the widest filter (world units)
+const GOLDEN = mat2x2f(-0.737369, 0.675490, -0.675490, -0.737369);   // a turn by the golden angle: sixteen of them, each a little farther out, fill a disc evenly (no table: an indexed one is copied for every pixel)
+fn sunMap(VP: mat4x4f, side: f32, wp: vec3f, n: vec3f, ndl: f32) -> f32 {
+  let ext = 1.0 / length(vec3f(VP[0].x, VP[1].x, VP[2].x));     // half the width it covers
+  let deep = 1.0 / length(vec3f(VP[0].z, VP[1].z, VP[2].z));    // and how deep it is
+  let off = min(0.03, ext * ${(texels / 1024).toFixed(6)});
+  let c = VP * vec4f(wp + n * off, 1.0);
+  if (any(abs(c.xy) > vec2f(0.996)) || c.z > 1.0 || c.z < 0.0) { return 1.0; }
+  let at = (c.xy * vec2f(0.5, -0.5) + 0.5) * vec2f(0.5, 1.0) + vec2f(side * 0.5, 0.0);
+  let lo = vec2f(side * 0.5 + 0.0006, 0.0012); let hi = vec2f(side * 0.5 + 0.4994, 0.9988);
+  let k = vec2f(0.25, 0.5) / ext;                               // world units to the texture's
+  let slope = min(sqrt(max(1.0 - ndl * ndl, 0.0)) / max(ndl, 0.08), 9.0);   // a wall the sun only grazes needs far more room, or its own texels streak it
+  let size = vec2f(textureDimensions(shadowMap));
+  // the disc turned a little further at each pixel: a wide soft edge is else sixteen edges, one beside another
+  let at4 = V.vp * vec4f(wp, 1.0); let turn = 6.2832 * fract(52.9829189 * fract(dot(floor((at4.xy / at4.w * 0.5 + 0.5) * U.screen.xy), vec2f(0.06711056, 0.00583715)))); let first = vec2f(cos(turn), sin(turn));
+  var near = 0.0; var hits = 0.0; var way = first;
+  for (var i = 0; i < 8; i += 1) {
+    let r = way * sqrt((f32(i) + 0.5) / 8.0) * select(SOFTEST, SOFTEST * 0.25, (i & 1) == 0); way = GOLDEN * way;
+    let z = textureLoad(shadowMap, vec2i(clamp(at + r * k, lo, hi) * size), 0);
+    let lift = (length(r) * slope + off * 0.5) / deep;
+    if (z < c.z - lift) { near += z; hits += 1.0; }
+  }
+  let texel = 2.0 * ext / size.y;
+  var w = texel * 1.4;
+  if (hits == 8.0) { return 0.0; }
+  if (hits > 0.0) { w = clamp((c.z - near / hits) * deep * SUN_DISC, w, SOFTEST); }
+  let zr = c.z - (w * slope * 0.55 + off * 0.1) / deep;
+  if (hits == 0.0) { let r = first * w * 0.6 * k; return 0.5 * (textureSampleCompareLevel(shadowMap, cmpS, at + r, zr) + textureSampleCompareLevel(shadowMap, cmpS, at - r, zr)); }   // most of the picture; and the thin shade right under a thing, which so few may miss
+  var s = 0.0; way = first;
+  let taps = clamp(floor(w / (at4.w * 0.0006)), 5.0, 16.0);   // an edge a few pixels wide in the picture needs few
+  for (var i = 0.5; i < taps; i += 1.0) { s += textureSampleCompareLevel(shadowMap, cmpS, clamp(at + way * sqrt(i / taps) * w * k, lo, hi), zr); way = GOLDEN * way; }
+  return s / taps;
+}
+fn shadowAt(wp: vec3f, n: vec3f) -> f32 {
+  let more = lightHere(wp, n);
+  let ndl = dot(n, U.sun.xyz);
+  let a = U.sunVP * vec4f(wp, 1.0);
+  let k = smoothstep(0.84, 0.97, max(abs(a.x), abs(a.y)));
+  var s = 1.0;
+  if (k < 1.0) { s = sunMap(U.sunVP, 0.0, wp, n, ndl); }
+  if (k > 0.0) { s = mix(s, sunMap(U.sunFar, 1.0, wp, n, ndl), k); }
+  return s * more;
+}`;

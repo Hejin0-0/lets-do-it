@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, abs, instanceIndex, texture, uniform, float, vec2, vec3, uv, sin, length, smoothstep, mix, positionWorld,
-  cameraPosition, If, atan, exp, fract, fwidth, materialOpacity, max, positionGeometry, pow, select, sqrt, vec4,
+  cameraPosition, If, atan, exp, fract, fwidth, materialOpacity, max, normalWorld, positionGeometry, pow, select, sqrt, vec4,
 } from 'three/tsl';
 import { noise } from './noise.js';
 import { createGeyser } from './waterworks.js';
@@ -135,19 +135,22 @@ export function createSanctuarySpectacleVfx(scene, seed = 1968) {
 
   // ---- 2. 24 Glowing 3D Sky Lanterns (2 instanced draw calls, zero extra scene lights) ----
   const LANTERN_MAX = 24;
-  const lanternBodyGeo = new THREE.CylinderGeometry(0.28, 0.19, 0.58, 10, 1, false);
+  // a paper bag over a hoop: straight sides that swell to a round shoulder, closed over the top and open below
+  const lanternBodyGeo = new THREE.LatheGeometry([[0.17, -0.30], [0.185, -0.22], [0.225, -0.05], [0.262, 0.10], [0.272, 0.18], [0.255, 0.26], [0.205, 0.325], [0.12, 0.36], [0.0, 0.372]].map((q) => new THREE.Vector2(...q)), 20);
   const lanternBodyMat = new THREE.MeshBasicNodeMaterial({
     name: 'M_SkyLantern_Paper_TSL',
     transparent: true,
     depthWrite: false,
   });
   const uLanternTime = uniform(0.0);
-  const uLanternAlpha = uniform(1.0);
+  const uLanternAlpha = uniform(1.0), uLanternNight = uniform(1.0);
   lanternBodyMat.colorNode = Fn(() => {
     const tUv = uv();
-    const grad = mix(vec3(2.15, 1.12, 0.28), vec3(1.35, 0.42, 0.09), smoothstep(0.1, 0.92, tUv.y));
+    const grad = mix(vec3(2.15, 1.12, 0.28), vec3(1.05, 0.36, 0.09), smoothstep(0.02, 0.80, tUv.y));
+    const fold = smoothstep(0.42, 0.5, tUv.x.mul(4).fract().sub(0.5).abs()).mul(0.30); // its four sheets, pasted edge over edge
+    const paper = vec3(0.98, 0.86, 0.66).mul(normalWorld.y.mul(0.28).add(0.66)).add(vec3(0.42, 0.17, 0.02).mul(smoothstep(0.55, 0.0, tUv.y)));
     const flicker = float(0.92).add(sin(uLanternTime.mul(7.5).add(tUv.x.mul(12.0))).mul(0.08));
-    return grad.mul(flicker);
+    return mix(paper, grad.mul(flicker), uLanternNight).mul(float(1).sub(fold));
   })();
   lanternBodyMat.opacityNode = uLanternAlpha;
 
@@ -172,6 +175,19 @@ export function createSanctuarySpectacleVfx(scene, seed = 1968) {
   lanternCoreMesh.visible = false;
   lanternCoreMesh.raycast = () => {};
   group.add(lanternCoreMesh);
+
+  // each one's light on the sea under it: a long smear toward who looks, broken by the ripples
+  const shineMat = new THREE.MeshBasicNodeMaterial({ name: 'M_SkyLantern_Shine_TSL', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  shineMat.colorNode = vec3(1.0, 0.47, 0.13);
+  shineMat.opacityNode = Fn(() => {
+    const q = uv().sub(0.5).mul(2), w = positionWorld, bent = noise(vec3(w.x.mul(0.8), w.z.mul(2.4), uLanternTime.mul(0.6))).mul(0.7);
+    const broken = smoothstep(-0.25, 0.45, noise(vec3(w.x.mul(2.2), w.z.mul(8.5).add(uLanternTime.mul(0.9)), uLanternTime.mul(0.8))));
+    return exp(q.x.add(bent).pow(2).mul(-7)).mul(exp(q.y.pow(2).mul(-3.4)).sub(0.033).max(0)).mul(broken.mul(0.8).add(0.2));
+  })();
+  const shineMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shineMat, LANTERN_MAX);
+  for (let i = 0; i < LANTERN_MAX; i++) shineMesh.setColorAt(i, _col.set(0xffffff));
+  shineMesh.name = 'VFX_SkyLantern_Shine'; shineMesh.frustumCulled = shineMesh.visible = false; shineMesh.renderOrder = 6; shineMesh.raycast = () => {};
+  group.add(shineMesh);
 
   // ---- 3. 48 Swirling 3D Bath-Mineral Surface Petals / Orbs (1 draw call) ----
   const PETAL_COUNT = 48;
@@ -208,12 +224,11 @@ export function createSanctuarySpectacleVfx(scene, seed = 1968) {
   const capsuleGroup = new THREE.Group();
   capsuleGroup.name = 'VFX_Gacha_Capsule';
   capsuleGroup.visible = false;
-  const capTopMat = new THREE.MeshStandardMaterial({ color: 0xffd84a, roughness: 0.16, metalness: 0.18, emissive: 0xaa6600, emissiveIntensity: 0.32 });
-  const capBotMat = new THREE.MeshStandardMaterial({ color: 0xf7fbff, roughness: 0.22, metalness: 0.05, transparent: true, opacity: 0.90 });
-  const capBandMat = new THREE.MeshStandardMaterial({ color: 0x38261b, roughness: 0.45, metalness: 0.35 });
-  const capTop = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), capTopMat);
-  const capBot = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 12, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5), capBotMat);
-  const capRing = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.028, 8, 24), capBandMat);
+  const capTopMat = new THREE.MeshStandardMaterial({ color: 0xffd84a, roughness: 0.10, transparent: true, opacity: 0.62, side: THREE.DoubleSide });
+  const capBotMat = new THREE.MeshStandardMaterial({ color: 0xf4efe4, roughness: 0.24, side: THREE.DoubleSide });
+  const capTop = new THREE.Mesh(new THREE.SphereGeometry(0.32, 48, 16, 0, Math.PI * 2, 0, Math.PI * 0.5), capTopMat);
+  const capBot = new THREE.Mesh(new THREE.SphereGeometry(0.32, 48, 16, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5), capBotMat);
+  const capRing = new THREE.Mesh(new THREE.TorusGeometry(0.322, 0.011, 10, 64), capBotMat);
   capRing.rotation.x = Math.PI / 2;
   capTop.raycast = () => {};
   capBot.raycast = () => {};
@@ -223,19 +238,18 @@ export function createSanctuarySpectacleVfx(scene, seed = 1968) {
 
   let capsuleState = null;
 
-  function triggerGachaCapsule({ x = 2.2, y = -0.10, z = -1.6, hexTop = '#ffd84a', onPop = null } = {}) {
+  function triggerGachaCapsule({ x = 2.2, y = -0.10, z = -1.6, hexTop = '#ffd84a', wait = 0, onLand = null, onPop = null } = {}) {
     capTopMat.color.set(hexTop);
-    capTopMat.emissive.set(hexTop);
-    capTopMat.emissiveIntensity = 0.42;
     capsuleState = {
       x,
       y,
       z,
-      age: 0,
+      age: -wait, // it falls once the view has turned to where it will
+      landed: false,
       popped: false,
+      onLand,
       onPop,
     };
-    capsuleGroup.visible = true;
   }
 
   function update(dt, time, {
@@ -274,16 +288,17 @@ export function createSanctuarySpectacleVfx(scene, seed = 1968) {
     // 2. Sky Lantern Festival
     const hasLanterns = !hideOutdoor && lanterns.length > 0;
     lanternBodyMesh.visible = hasLanterns;
-    lanternCoreMesh.visible = hasLanterns;
+    lanternCoreMesh.visible = shineMesh.visible = hasLanterns;
     if (hasLanterns) {
-      uLanternTime.value = time;
+      const lit = THREE.MathUtils.smoothstep(night, 0, 0.3), SEA = -4.08;
+      uLanternTime.value = time; uLanternNight.value = 0.12 + 0.88 * lit; lanternCoreMat.opacity = 0.16 + 0.32 * lit;
       let maxOp = 0;
       for (let i = 0; i < LANTERN_MAX; i++) {
         const l = lanterns[i];
         if (!l || l.opacity <= 0.01) {
           _m4.makeScale(0, 0, 0);
           lanternBodyMesh.setMatrixAt(i, _m4);
-          lanternCoreMesh.setMatrixAt(i, _m4);
+          lanternCoreMesh.setMatrixAt(i, _m4); shineMesh.setMatrixAt(i, _m4);
           continue;
         }
         maxOp = Math.max(maxOp, l.opacity);
@@ -298,7 +313,12 @@ export function createSanctuarySpectacleVfx(scene, seed = 1968) {
         _sc.setScalar(sc * (0.9 + 0.15 * Math.sin(time * 9.0 + l.phase)));
         _m4.compose(_pos, _quat, _sc);
         lanternCoreMesh.setMatrixAt(i, _m4);
+        const eye = camera.position, up = Math.max(0.05, l.y - SEA), high = Math.max(0.3, eye.y - SEA), k = up / (high + up), dx = eye.x - l.x, dz = eye.z - l.z;
+        _eul.set(0, Math.atan2(dx, dz), 0);
+        shineMesh.setMatrixAt(i, _m4.compose(_pos.set(l.x + dx * k, SEA, l.z + dz * k), _quat.setFromEuler(_eul), _sc.set(0.9 + 0.12 * up, 1, 2.2 + 1.5 * up)));
+        shineMesh.setColorAt(i, _col.setScalar(l.opacity * (0.12 + 1.1 * lit) * Math.exp(-0.22 * up)));
       }
+      shineMesh.instanceMatrix.needsUpdate = shineMesh.instanceColor.needsUpdate = true;
       uLanternAlpha.value = Math.min(0.94, maxOp);
       lanternBodyMesh.instanceMatrix.needsUpdate = true;
       lanternCoreMesh.instanceMatrix.needsUpdate = true;
@@ -338,8 +358,10 @@ export function createSanctuarySpectacleVfx(scene, seed = 1968) {
     if (capsuleState) {
       capsuleState.age += dt;
       const a = capsuleState.age;
+      capsuleGroup.visible = a >= 0;
+      if (a >= 0.55 && !capsuleState.landed) { capsuleState.landed = true; capsuleState.onLand?.(); }
       if (a < 0.55) {
-        const u = a / 0.55;
+        const u = Math.max(0, a / 0.55);
         const arc = Math.sin(u * Math.PI) * 1.1;
         capsuleGroup.position.set(capsuleState.x, THREE.MathUtils.lerp(4.2, capsuleState.y + 0.16, u * u) + arc * 0.25, capsuleState.z);
         capsuleGroup.rotation.set(u * 2.5, u * 5.0, 0);
@@ -374,6 +396,5 @@ export function createSanctuarySpectacleVfx(scene, seed = 1968) {
     group,
     triggerGachaCapsule,
     update,
-    isCapsuleActive: () => Boolean(capsuleState),
   };
 }

@@ -27,9 +27,9 @@ export const LANDINGS = [
 /** Opacity of a disc (by its uv) as two soft rings, a tall one and the smaller one that follows it: a drop's ripple. The
  * crest stays about 5 cm wide however far it has run. */
 export const softRings = () => {
-  const r = length(uv().sub(0.5).mul(2)), crest = clamp(float(0.17).div(modelScale.x), 0.035, 0.17);
-  const ring = (at, width) => pow(fade(0, width, abs(r.sub(at))), 2);
-  return ring(0.82, crest).add(ring(float(0.82).sub(crest.mul(2.1)), crest.mul(0.8)).mul(0.45)).mul(0.55).mul(materialOpacity);
+  const r = length(uv().sub(0.5).mul(2)), crest = clamp(float(0.17).div(modelScale.x), 0.035, 0.17), bent = noise(vec3(uv().sub(0.5).mul(2).mul(1.7), uTime.mul(0.5))), whole = smoothstep(-0.5, 0.35, bent);
+  const ring = (at, width) => pow(fade(0, width, abs(r.add(bent.mul(0.05)).sub(at))), 2);
+  return ring(0.82, crest).add(ring(float(0.82).sub(crest.mul(2.1)), crest.mul(0.8)).mul(0.45)).mul(0.55).mul(whole.mul(0.8).add(0.2)).mul(materialOpacity);
 };
 
 /** Churned foam lying on the water: thick and boiling where the jet lands, torn into lace as it drifts out. */
@@ -84,8 +84,8 @@ export function createGeyser() {
   const next = (n, k) => (n * k + 0.31) % 1;
   for (let i = 0; i < SHEETS + DROPS + STEAM; i++) {
     const sheet = i < SHEETS, steam = i >= SHEETS + DROPS, a = next(i, 0.6180339887) * Math.PI * 2, wide = next(i, 0.7548776662), h = next(i, 0.5698402910);
-    const out = sheet ? 0.05 + wide * 0.34 : steam ? 0.10 + wide * 0.35 : 0.15 + wide ** 2 * 1.5;
-    toss.push(Math.cos(a) * out, RISE * Math.sqrt(sheet ? 0.25 + 0.75 * h : steam ? 0.55 + 0.55 * h : 0.15 + 0.95 * h), Math.sin(a) * out, next(i, 0.8191725134));
+    const out = sheet ? 0.02 + wide ** 1.7 * 0.46 : steam ? 0.10 + wide * 0.35 : 0.15 + wide ** 2 * 1.5;
+    toss.push(Math.cos(a) * out, RISE * Math.sqrt(sheet ? (0.16 + 0.84 * h) * (1 - 0.55 * wide ** 2) : steam ? 0.55 + 0.55 * h : 0.15 + 0.95 * h), Math.sin(a) * out, next(i, 0.8191725134));
     look.push(sheet ? 0.050 + 0.080 * next(i, 0.5497004779) : steam ? 0.16 + 0.10 * next(i, 0.5497004779) : 0.005 + 0.016 * next(i, 0.5497004779) ** 3, sheet ? 1 : 0, steam ? 1 : 0);
   }
   geo.instanceCount = SHEETS + DROPS + STEAM;
@@ -97,7 +97,8 @@ export function createGeyser() {
     const v = attribute('toss', 'vec4'), l = attribute('look', 'vec3');
     // it leaves with the strength the eruption has at that moment, and leaves again as soon as it is down
     const life = v.y.mul(2 / 9.8), turn = uAge.div(life).add(v.w), t = fract(turn).mul(life), born = uAge.sub(t).div(uSpan);
-    const push = sin(clamp(born, 0, 1).mul(Math.PI)).max(0).pow(0.5), up = vec3(v.x, v.y.mul(push), v.z), f = flight(uAt, up, t);
+    // (it comes in gushes, each a little lower than the one it follows)
+    const push = sin(clamp(born, 0, 1).mul(Math.PI)).max(0).pow(0.45).mul(abs(sin(born.mul(Math.PI * 3.5).add(0.9))).mul(0.42).add(0.60)), up = vec3(v.x, v.y.mul(push), v.z), f = flight(uAt, up, t);
     const on = born.greaterThan(0).and(born.lessThan(1)).and(f.at.y.greaterThan(uAt.y.sub(0.1)));
     vLife.assign(t.div(life)); vSeed.assign(v.w.mul(97)); vSheet.assign(l.y); vSteam.assign(l.z);
     const off = f.at.xz.sub(uAt.xz); vSide.assign(dot(off, normalize(uSunDir.xz.add(1e-4))).div(length(off).add(0.10))); // which side of the column it is on
@@ -107,12 +108,12 @@ export function createGeyser() {
   const disc = uv().sub(0.5).mul(2), r = length(disc);
   // a sheet of water tears as it flies: holes eat into it from the edges, and what is left hangs in strands along its flight
   const torn = noise(vec3(disc.mul(vec2(2.6, 1.9)), vSeed)).add(noise(vec3(disc.mul(vec2(6.1, 4.6)), vSeed.add(5))).mul(0.55)).toVar(), strand = noise(vec3(disc.mul(vec2(3.4, 15)), vSeed.add(9))).toVar();
-  const sheet = smoothstep(0.02, 0.42, float(0.92).sub(r).add(torn.mul(0.85)).add(strand.mul(0.30)).sub(vLife.mul(0.55))).mul(fade(0.55, 1.0, r)).mul(float(0.84).sub(vLife.mul(0.45)));
+  const sheet = smoothstep(0.02, 0.42, float(0.92).sub(r).add(torn.mul(0.85)).add(strand.mul(0.30)).sub(vLife.mul(1.25))).mul(fade(0.55, 1.0, r)).mul(float(0.80).sub(vLife.mul(0.50)));
   // lit as a ragged ball of drops: bright toward the sun, blue in its own shade, and glowing when the sun is behind it
   const lean = disc.add(vec2(torn, strand).mul(0.55)), face = normalize(vec3(vAlong.mul(lean.x).add(vec2(vAlong.y.negate(), vAlong.x).mul(lean.y)), float(1).sub(r.mul(r)).max(0.05).sqrt()));
   const toSun = cameraViewMatrix.mul(vec4(uSunDir, 0)).xyz, lit = clamp(dot(face, toSun).mul(0.42).add(vSide.mul(0.34)).add(0.46).add(torn.mul(0.14)), 0, 1), through = pow(toSun.z.negate().max(0), 3).mul(float(1).sub(vSheet.mul(0.55)));
   const clot = smoothstep(-0.55, 0.60, torn.mul(0.75).add(strand.mul(0.85))), high = vHigh.sub(uAt.y).max(0); // the gaps between the clots are in shade
-  const day = mix(vec3(0.27, 0.42, 0.47), vec3(1.20, 1.17, 1.09), smoothstep(0.05, 1.0, lit).mul(clot.mul(0.62).add(0.38))).add(vec3(1.0, 0.94, 0.82).mul(through.mul(clot).mul(0.7)));
+  const day = mix(vec3(0.15, 0.31, 0.35), vec3(1.10, 1.08, 1.02), smoothstep(0.12, 1.0, lit).mul(clot.mul(0.78).add(0.22))).add(vec3(1.0, 0.94, 0.82).mul(through.mul(clot).mul(0.7)));
   const night = mix(vec3(0.035, 0.085, 0.105), vec3(0.20, 0.62, 0.58), exp(high.mul(-0.95)).mul(clot.mul(0.7).add(0.3))).add(vec3(0.20, 0.16, 0.10).mul(clot).mul(smoothstep(0.4, 2.6, high))); // the pool's lamps from below, the hanging ones from above
   mat.colorNode = mix(mix(day, vec3(0.92, 0.96, 0.96).mul(lit.mul(0.5).add(0.62)), vSteam), night, uStylizedNight);
   const steam = pow(fade(0, 1.0, r.add(torn.mul(0.22))), 1.6).mul(0.20).mul(smoothstep(0.05, 0.35, vLife)).mul(fade(0.55, 1.0, vLife));
@@ -125,7 +126,7 @@ export function createGeyser() {
     group,
     update(dt, eruptions, hidden) {
       const now = eruptions.at(-1);
-      if (now && now !== last) { last = now; uAge.value = 0; uSpan.value = now.duration; uAt.value.set(now.x, -0.1, now.z); foam.position.set(now.x, -0.074, now.z); }
+      if (now && now !== last) { last = now; uAge.value = now.age ?? 0; uSpan.value = now.duration; uAt.value.set(now.x, -0.1, now.z); foam.position.set(now.x, -0.074, now.z); }
       uAge.value += dt;
       group.visible = !hidden && last !== null && uAge.value < uSpan.value + 2.2;
     },
@@ -221,11 +222,12 @@ export function roofGlass() {
     });
     return run;
   })();
-  const m = clearSurface({ side: THREE.DoubleSide }, 'M_Rain_Glass', max(edge().mul(0.62).add(0.022).add(threads), grime.mul(0.30)), mix(vec3(0.20, 0.36, 0.36), vec3(0.085, 0.080, 0.055), grime).mul(daylight()));
+  const m = clearSurface({ side: THREE.DoubleSide }, 'M_Rain_Glass', max(edge().mul(0.62).add(0.022).add(threads), grime.mul(0.30)), mix(vec3(0.20, 0.36, 0.36), vec3(0.085, 0.080, 0.055), grime).mul(daylight()), float(1).div(dot(output.rgb, vec3(0.8)).add(1)));
   // no two panes were puttied in quite flat, and old glass runs in waves: each throws back its own piece of the sky
-  const flaw = vec2(noise(p.mul(2.7).add(s.z)), noise(p.mul(2.7).add(s.z).add(9))).mul(0.011);
+  const wavy = (k, d) => noise(p.mul(k).add(s.z.mul(3.7)).add(d)), flaw = vec2(wavy(1.9, 0).add(wavy(5.3, 2).mul(0.35)), wavy(1.9, 9).add(wavy(5.3, 7).mul(0.35))).mul(0.075);
   m.forceSinglePass = true; // flat panes need no second drawing for their backs
-  m.normalNode = normalView.add(vec3(vec2(id, fract(s.z.mul(0.7548777))).sub(0.5).mul(0.19).add(flaw), 0)).normalize();
+  m.roughnessNode = float(0.09); // weathered: the sun or the moon in it is a broken gleam, not one blank white pane
+  m.normalNode = normalView.add(vec3(vec2(id, fract(s.z.mul(0.7548777))).sub(0.5).mul(0.10).add(flaw), 0)).normalize();
   return m;
 }
 

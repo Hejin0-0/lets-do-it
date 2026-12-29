@@ -2,7 +2,7 @@
 
 Not one feature but all of them at once, in an order no one would choose: a seeded random sequence of what a player
 and the page can do (real clicks, drags, wheel steps, keys and held movement keys; sitting, the seated panel's and the
-book's controls; ducks added and removed, given any of the 24 designs and a hat, mixed up, tapped; a flyer; the hour;
+book's controls; ducks added and removed, given any of the designs and a hat, mixed up, tapped; a flyer; the hour;
 Go home; the page hidden and shown; the window losing focus).
 
 ## Driving it with probe

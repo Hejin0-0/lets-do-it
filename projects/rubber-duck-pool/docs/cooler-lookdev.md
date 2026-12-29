@@ -10,7 +10,7 @@
 
 - Blender에서 몸체, 내부, 일곱 마리 오리, 얼음, 손잡이와 힌지를 구성했다.
 - Unity에 FBX를 가져와 확인하면서 방향, 재질 전달, 빠진 로프, 장식의 앞면 방향을 수정했다. Blender에서 열림과 닫힘을 별도로 확인한다.
-- `tools/create_resort_cooler.py`는 로컬 `models/resort-cooler-reference-v4.blend`, 열린 상태 FBX와 열림·닫힘 Blender 렌더를 생성한다. `models/`는 Git 추적 대상이 아니다.
+- (2026-12-28에 지운) `tools/create_resort_cooler.py`는 로컬 `models/resort-cooler-reference-v4.blend`, 열린 상태 FBX와 열림·닫힘 Blender 렌더를 생성한다. `models/`는 Git 추적 대상이 아니다.
 - `tools/render_resort_cooler_unity.cs`는 별도 Unity 프로젝트의 `Assets/Editor/`에 넣어 실행하는 검수 도구다. FBX는 `Assets/Cooler.fbx`로 복사한다. Unity Built-in 렌더러와 임시 재질 색을 사용한다. 저장 경로는 `COOLER_RENDER_PATH`로 지정할 수 있다.
 
 ## 남은 작업
