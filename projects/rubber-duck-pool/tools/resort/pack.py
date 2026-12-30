@@ -32,7 +32,7 @@ src = sys.argv[sys.argv.index('--') + 1]; root = os.path.dirname(os.path.dirname
 for f in sorted(os.listdir(src)):
     d = kit.load(os.path.join(src, f)); P, N, C, K, I = d['P'], d['N'], d['C'], d['K'], d['I'].astype('<u4'); a = np.zeros(len(P), dtype=[('p', '<f4', 3), ('n', 'i1', 3), ('k', 'u1'), ('c', 'u1', 3), ('_', 'u1')])
     a['p'], a['n'], a['k'] = P, np.clip(np.round(N * 127), -127, 127), K;
-    if not f.startswith(('collectible', 'hat_')): a['_'] = np.round(hollows(P, N, K, d['I']) * 255)
+    if not f.startswith(('collectible', 'hat_')): a['_'] = np.round(np.where(K == kit.LEAF, d['U'] / 32, hollows(P, N, K, d['I'])) * 255)   # (a leaf's: its veins)
     a['c'] = np.clip(np.round(np.where(C <= .0031308, C * 12.92, 1.055 * np.maximum(C, 1e-9) ** (1 / 2.4) - .055) * 255), 0, 255)
     m = models[f[:-4]] = dict(vertex=nv, vertices=len(P), index=ni, indices=I.size, bounds=[[round(float(v), 4) for v in g] for g in (P.min(0), P.max(0))])
     if f.startswith('palm') and f != 'palmring.npz':   # its fronds' lowest tip, and the farthest out from its middle (props.js: what the sea chair looks past)

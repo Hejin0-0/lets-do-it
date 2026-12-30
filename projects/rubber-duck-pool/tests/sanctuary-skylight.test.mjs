@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
-import { CELL, FROM, SIZE, castSky, layCells, openSides } from '../src/sanctuary/skylight.js';
+import { castSky, openSides } from '../src/sanctuary/backroom.js';
+import { CELL, SIZE } from '../src/sanctuary/sky-cells.js';
+import { FROM, layCells } from '../src/sanctuary/skylight.js';
 
 const cell = (x, y, z) => { const [i, j, k] = [x, y, z].map((v, n) => Math.floor((v - FROM[n]) / CELL)); return ((k * SIZE[1] + j) * SIZE[0] + i) * 4; };
 

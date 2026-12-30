@@ -1,5 +1,7 @@
 // The fixed catalogue shared by the book and every visit; stable ids preserve saved finds. Shelves open in order:
 // a visit and the book see only the shelves up to the first one with a missing page.
+import { KINDS } from './house.js';
+import { HATS } from './ducks.js';
 export const KIND_LABELS = Object.freeze({ bottle: 'A ship in a bottle', diorama: 'An island' });
 
 export const COLLECTIBLES = Object.freeze([
@@ -16,6 +18,15 @@ export const COLLECTIBLES = Object.freeze([
   Object.freeze({ id: 'diorama-fifth', kind: 'diorama', shelf: 2, title: 'Shipwreck reef', description: 'A wrecked hull on a coral reef, half under the waves.' }),
   Object.freeze({ id: 'diorama-sixth', kind: 'diorama', shelf: 2, title: 'Fishing village', description: 'Three tiny houses by a jetty, smoke from one chimney.' }),
 ]);
+
+/** What drifts in once every page is found, two of them a visit: an answer in a bottle (of: which of the pool house's KINDS)
+ * and a hat (of: which of HATS). They have no page. */
+export const GIFTS = Object.freeze([
+  ...KINDS.map((of) => Object.freeze({ id: `reply-${of}`, kind: 'reply', of, title: `${of[0].toUpperCase()}${of.slice(1)} in a bottle` })),
+  ...HATS.flatMap((h, of) => (of && !h.special ? [Object.freeze({ id: `hat-${h.id}`, kind: 'hat', of, title: h.id === 'pirate' ? 'Pirate hat' : h.label })] : [])),
+]);
+export const giftOf = (id) => GIFTS.find((g) => g.id === id);
+export const titleOf = (id) => [...COLLECTIBLES, ...GIFTS].find((c) => c.id === id).title;
 
 /** The open shelf: the first with an item `found(id)` rejects, else the last. */
 export function openShelf(found) {

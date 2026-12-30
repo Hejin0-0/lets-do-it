@@ -3,9 +3,11 @@
 // comes. The light of the surroundings is weighed by it, so it is dark under the eaves, in the arcades and inside a crown.
 import * as THREE from 'three/webgpu';
 import { Fn, clamp, dot, float, texture3D, vec3 } from 'three/tsl';
+import { CELL, SIZE } from './sky-cells.js';
+import { skyAside } from './aside.js';
 
-export const CELL = 0.4, FROM = [-21, -4.4, -13], SIZE = [100, 40, 95];
-const RAYS = 24, FAR = 26, [NX, NY, NZ] = SIZE;
+export const FROM = [-21, -4.4, -13];
+const [NX, NY, NZ] = SIZE;
 
 const map = new THREE.Data3DTexture(new Uint8Array(NX * NY * NZ * 4).fill(255), NX, NY, NZ);
 map.format = THREE.RGBAFormat; map.minFilter = map.magFilter = THREE.LinearFilter; map.unpackAlignment = 1;
@@ -35,45 +37,9 @@ export function layCells(root) {
   return solid.map((s) => Math.min(1, s));
 }
 
-/** What each cell sees of the sky: [the mean way the light comes, times how much gets in (3)…, how much (1)]. */
-export function castSky(solid) {
-  const ways = Array.from({ length: RAYS }, (_, i) => { const y = (i + 0.5) / RAYS, a = i * Math.PI * (3 - Math.sqrt(5)), r = Math.sqrt(1 - y * y); return [Math.cos(a) * r, y, Math.sin(a) * r]; });
-  const seen = new Float32Array(NX * NY * NZ * 4);
-  for (let k = 0; k < NZ; k++) for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
-    const n = (k * NY + j) * NX + i; if (solid[n] > 0.98) continue;
-    for (const [dx, dy, dz] of ways) {
-      let clear = 1;
-      for (let s = 1; s < FAR && clear > 0.03; s++) { const x = Math.round(i + dx * s), y = Math.round(j + dy * s), z = Math.round(k + dz * s); if (y >= NY || x < 0 || z < 0 || x >= NX || z >= NZ) break; clear *= 1 - solid[(z * NY + y) * NX + x]; }
-      seen[n * 4] += dx * clear; seen[n * 4 + 1] += dy * clear; seen[n * 4 + 2] += dz * clear; seen[n * 4 + 3] += clear;
-    }
-  }
-  for (let i = 0; i < seen.length; i++) seen[i] /= RAYS;
-  // a cell full of stone takes the light of the free ones round it, and none is left alone with its few rays
-  const out = new Float32Array(seen.length);
-  for (let k = 0; k < NZ; k++) for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
-    const n = ((k * NY + j) * NX + i) * 4; let sum = 1e-5;
-    for (let c = Math.max(0, k - 1); c <= Math.min(NZ - 1, k + 1); c++) for (let b = Math.max(0, j - 1); b <= Math.min(NY - 1, j + 1); b++) for (let a = Math.max(0, i - 1); a <= Math.min(NX - 1, i + 1); a++) {
-      const q = (c * NY + b) * NX + a, w = (1 - solid[q]) ** 2 * (a === i && b === j && c === k ? 4 : 1); if (!w) continue; sum += w; for (let e = 0; e < 4; e++) out[n + e] += seen[q * 4 + e] * w;
-    }
-    for (let e = 0; e < 4; e++) out[n + e] /= sum;
-  }
-  return out;
-}
-
-/** Opens the sky toward the sides of the block: the last cells are read for everything beyond them, out to the horizon. */
-export function openSides(sky, over = 8) {
-  for (let k = 0; k < NZ; k++) for (let i = 0; i < NX; i++) {
-    const t = Math.min(1, Math.min(i, k, NX - 1 - i, NZ - 1 - k) / over), keep = t * t * (3 - 2 * t); if (keep === 1) continue;
-    for (let j = 0; j < NY; j++) for (let e = 0; e < 4; e++) { const n = ((k * NY + j) * NX + i) * 4 + e, clear = [0, 0.5, 0, 1][e]; sky[n] = clear + (sky[n] - clear) * keep; }
-  }
-  return sky;
-}
-
-/** Works the light out for what stands under `root` now. */
+/** Works the light out for what stands under `root` now; until it is done the sky is open everywhere. */
 export function bakeSkylight(root) {
-  const sky = openSides(castSky(layCells(root))), to = map.image.data;
-  for (let i = 0; i < sky.length; i++) to[i] = Math.round(255 * (i % 4 === 3 ? sky[i] : sky[i] * 0.5 + 0.5));
-  map.needsUpdate = true;
+  skyAside(layCells(root)).then((made) => { if (made) { map.image.data.set(made); map.needsUpdate = true; } });
 }
 
 const GROUND = 0.14; // what the ground gives back of the sky's light

@@ -439,8 +439,8 @@ export function createSanctuaryWaterNodeMaterial({
     if (mirrors) {
       // a slope moves the reflection up and down more than sideways, the more so the lower one looks; steep ripples no longer
       // add to it, and between two of them the picture is drawn out into a streak
-      const lean = cameraViewMatrix.mul(vec4(N.x, 0, N.z, 0)).xy, tilt = lean.div(length(lean).mul(5).add(1)).mul(vec2(V.y.mul(-0.9).sub(0.08), -0.9)).toVar(), at = screenUV.flipX().add(tilt).toVar();
-      const spread = fwidth(at.y).max(0.0008).mul(1.5).add(length(tilt).mul(0.42)).min(0.07).toVar(), blur = log2(max(length(fwidth(at)).mul(screenSize.y).mul(0.5), 1)).max(spread.mul(46)).max(1.7).min(5).toVar();
+      const lean = cameraViewMatrix.mul(vec4(N.x, 0, N.z, 0)).xy, tilt = lean.div(length(lean).mul(5).add(1)).mul(vec2(V.y.mul(-0.9).sub(0.08), -0.9)).toVar(), at = mix(mirrors.upper.here(), mirrors.lower.here(), isGrotto).add(tilt).toVar();
+      const spread = fwidth(at.y).max(0.0008).mul(1.5).add(length(tilt).mul(0.42)).min(0.07).toVar(), blur = log2(max(length(fwidth(at)).mul(screenSize.y).mul(0.5), 1)).max(spread.mul(46)).max(1.7).min(5).sub(0.5).toVar();
       If(inPool.greaterThan(0.5), () => {
         const sum = vec3(0).toVar();
         for (const [k, w] of [[-1, 0.2], [-0.45, 0.25], [0, 0.1], [0.45, 0.25], [1, 0.2]]) { const q = clamp(at.add(vec2(0, spread.mul(k))), 0.001, 0.999); sum.addAssign(mix(mirrors.upper.sample(q).level(blur).rgb, mirrors.lower.sample(q).level(blur).rgb, isGrotto).mul(w)); }

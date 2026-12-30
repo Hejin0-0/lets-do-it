@@ -106,14 +106,78 @@ test('ducks ride the whole loop back to the Upper Pool, finite, in bounds and wi
   assert.equal(sim.getStats().lapsCompleted, sim.getDucks().reduce((s, d) => s + d.lapCount, 0));
 });
 
-test('a fast duck on the slide overtakes a plain one ahead of it', () => {
+for (const [rail, first, u, end] of [['slide', 'slide', 0.40, 'splash'], ['lift and the tube', 'intake_channel', 0.73, 'launch']]) test(`ducks on the ${rail} keep a duck's length apart, a fast one waits behind a slow one, and none is stuck`, () => {
+  const apart = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
   const sim = createSanctuaryPhysics({ seed: 3 });
-  sim.addDuck({ id: 'plain', designId: '01-classic', initialStage: 'slide', u: 0.402 });
-  sim.addDuck({ id: 'fast', designId: '05-lightning', initialStage: 'slide', u: 0.400 });
-  const overtakes = [];
-  run(sim, 4, (events) => { for (const e of events) if (e.type === 'overtake') overtakes.push(e); });
-  assert.ok(overtakes.some((e) => e.id === 'fast' && e.passed === 'plain'), `overtakes: ${JSON.stringify(overtakes)}`);
-  assert.ok(sim.getStats().overtakeCount >= 1);
+  const plain = sim.addDuck({ id: 'plain', designId: '01-classic', initialStage: first, u: u + 0.02 });
+  const fast = sim.addDuck({ id: 'fast', designId: '05-lightning', initialStage: first, u });
+  const alone = createSanctuaryPhysics({ seed: 3 }), free = alone.addDuck({ id: 'fast', designId: '05-lightning', initialStage: first, u });
+  const down = [];
+  const riding = (d) => !['upper_pool', 'grotto'].includes(d.stage);
+  let least = Infinity, over = 0, t = 0;
+  run(alone, 20, (_, now) => { if (!riding(free) && !over) over = now; });
+  run(sim, 20, (events, now) => {
+    for (const e of events) if (e.type === end && down.length < 2) { down.push(e.id); t = now; }
+    if (riding(plain) && riding(fast) && now > 1.5) least = Math.min(least, apart(plain, fast));
+  });
+  assert.deepEqual(down, ['plain', 'fast'], 'both come out, in the order they went');
+  assert.ok(least >= 0.47, `nearest ${least.toFixed(3)} m`);
+  assert.ok(t >= over, `never faster than alone: ${t.toFixed(2)} s, ${over.toFixed(2)} s`);
+});
+
+test('a duck let go at the slide\'s lip waits for the one just let go there', () => {
+  const sim = createSanctuaryPhysics({ seed: 2 }), letGo = (id) => { sim.grabDuck(id); sim.moveGrabbedDuck(id, -0.88, 3.1); run(sim, 0.3); const { launchedSlide, waits } = sim.releaseGrabbedDuck(id, 0, 0); return [launchedSlide, waits]; };
+  const ahead = sim.addDuck({ id: 'ahead', initialStage: 'upper_pool', x: -2.5, z: -0.5 });
+  const next = sim.addDuck({ id: 'next', designId: '05-lightning', initialStage: 'upper_pool', x: 0.5, z: -0.5 });
+  assert.deepEqual(letGo('ahead'), [true, false]); assert.deepEqual(letGo('next'), [true, true], 'it is sent down, and waits');
+  let least = Infinity, rode = false;
+  run(sim, 12, () => {
+    if (next.stage !== 'slide') return;
+    rode = true;
+    if (ahead.stage === 'slide') least = Math.min(least, Math.hypot(ahead.x - next.x, ahead.y - next.y, ahead.z - next.z));
+  });
+  assert.ok(rode, 'it goes down when its turn comes');
+  assert.ok(least >= 0.47, `nearest ${least.toFixed(3)} m`);
+});
+
+test('a duck let go over the slide goes down from there; one that waits its turn and is washed away is not fetched back', () => {
+  const sim = createSanctuaryPhysics({ seed: 2 }), duck = sim.addDuck({ id: 'a', initialStage: 'upper_pool', x: -2.5, z: -0.5 }); let least = Infinity;
+  sim.grabDuck('a'); sim.moveGrabbedDuck('a', -0.92, 4.0); run(sim, 1); sim.releaseGrabbedDuck('a', 0, 0);
+  run(sim, 1, () => { least = Math.min(least, duck.z); }); assert.ok(least > 3.85, `back to z ${least.toFixed(2)}`); assert.equal(duck.stage, 'slide');
+  const next = sim.addDuck({ id: 'b', initialStage: 'upper_pool', x: 0.5, z: -0.5 }), lip = sim.addDuck({ id: 'c', initialStage: 'upper_pool', x: 1.5, z: -0.5 });
+  for (const id of ['c', 'b']) { sim.grabDuck(id); sim.moveGrabbedDuck(id, -0.88, 3.0); run(sim, 0.05); sim.releaseGrabbedDuck(id, 0, 0); }
+  const told = []; assert.equal(lip.stage, 'slide'); sim.applyImpulse('b', 3.4, -3.4); run(sim, 1.4, (events) => told.push(...events));
+  assert.ok(next.stage === 'upper_pool' && next.z < 1.6, `${next.stage} at z ${next.z.toFixed(2)}`);
+  assert.deepEqual(told.filter((e) => e.id === 'b').map((e) => e.type), ['strayed'], 'and it is said that it is no longer sent');
+});
+
+test('a duck goes from the water onto the slide and into the channel at the pace of the water, not in a dash', () => {
+  const sim = createSanctuaryPhysics({ seed: 3 }), was = new Map(), top = { slide: 0, intake_channel: 0 }; let into = 0;
+  for (let i = 0; i < 6; i++) sim.addDuck({ id: `d${i}`, designId: ['01-classic', '05-lightning', '06-cow'][i % 3], u: i / 6 });
+  run(sim, 180, (_, now) => {
+    for (const d of sim.getDucks()) {
+      const w = was.get(d.id) ?? { x: d.x, z: d.z, stage: d.stage, since: -1 }, since = w.stage === d.stage ? w.since : (into++, now);
+      if (now - since < 0.7 && d.stage in top) top[d.stage] = Math.max(top[d.stage], Math.hypot(d.x - w.x, d.z - w.z) / DT);
+      was.set(d.id, { x: d.x, z: d.z, stage: d.stage, since });
+    }
+  });
+  assert.ok(into > 40, `${into} changes of place`); assert.ok(top.slide < 2.5 && top.intake_channel < 2.5, JSON.stringify(top));   // (a hop over the edge)
+});
+
+test('a duck let go on top of another moves it aside gently, and neither stays in the other', () => {
+  const sim = createSanctuaryPhysics({ seed: 5 });
+  const below = sim.addDuck({ id: 'below', initialStage: 'upper_pool', x: -3, z: -1 }), above = sim.addDuck({ id: 'above', initialStage: 'upper_pool', x: -1.5, z: -1 });
+  run(sim, 0.5); sim.grabDuck('above');
+  run(sim, 0.4, () => sim.moveGrabbedDuck('above', below.x + 0.02, below.z));
+  sim.releaseGrabbedDuck('above', 0, 0);
+  let was = { ...below }, fastest = 0, inside = 0, longest = 0;
+  run(sim, 1, () => {
+    fastest = Math.max(fastest, Math.hypot(below.x - was.x, below.z - was.z) / DT); was = { ...below };
+    inside = Math.hypot(below.x - above.x, below.y - above.y, below.z - above.z) < 0.8 * 0.44 ? inside + DT : 0;
+    longest = Math.max(longest, inside);
+  });
+  assert.ok(fastest < 2, `the one below is moved at ${fastest.toFixed(1)} m/s`);
+  assert.ok(longest <= 0.15 + 1e-6, `more than a fifth inside it for ${longest.toFixed(2)} s`);
 });
 
 test('hearth ducks steam, nocturnal ducks glow by the night level, and a hop lifts a duck', () => {

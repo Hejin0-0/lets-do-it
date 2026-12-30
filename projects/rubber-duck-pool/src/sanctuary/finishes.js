@@ -5,7 +5,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, abs, atan, attribute, cameraPosition, cameraViewMatrix, clamp, cos, cross, dFdx, dFdy, diffuseColor, dot, exp2, float, floor, fract,
-  fwidth, inverseSqrt, length, materialEmissive, max, min, mix, mod, normalWorld, normalWorldGeometry, normalize, positionWorld, pow, property, screenUV,
+  fwidth, inverseSqrt, length, materialEmissive, max, min, mix, mod, normalWorld, normalWorldGeometry, normalize, positionWorld, pow, property,
   select, sign, sin, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 import { noise } from './noise.js';
@@ -100,8 +100,7 @@ const limestone = (maps, { at, id, gap, wear, tone, damp = float(0), deck = fals
     c.mulAssign(mix(vec3(0.62, 0.56, 0.48), vec3(1), smoothstep(0.0, 0.035, gap.add(noise(p.mul(13)).mul(0.012)))).mul(0.16).add(0.84));
     c.assign(mix(deck ? vec3(0.155, 0.115, 0.075) : vec3(0.20, 0.165, 0.12), c, face));
   }
-  const moss = mossGrowth().toVar();
-  c.assign(mix(c, moss.xyz, moss.w.mul(clamp(hollow.add(deck ? 0 : 0.18), 0, 1)).mul(0.85)));
+  if (!deck) { const moss = mossGrowth().toVar(); c.assign(mix(c, moss.xyz, moss.w.mul(clamp(hollow.add(0.18), 0, 1)).mul(0.85))); }
   const wet = clamp(damp, 0, 1);
   c.mulAssign(mix(vec3(1), vec3(0.34, 0.275, 0.215), smoothstep(0.0, 0.85, wet)));
   const slope = s.slope.mul(mix(float(0.62), float(0.10), wet)).mul(fade(0.004, 0.03, pixel));
@@ -170,9 +169,8 @@ const splashed = (far) => {
 };
 /** Where water stands or a film of it lies on the floor, 0 to 1. */
 const wetPatches = () => {
-  const p = positionWorld;
-  const low = noise(p.xz.mul(0.34).add(17)).add(noise(p.xz.mul(1.3)).mul(0.4)).add(noise(p.xz.mul(6)).mul(0.10)).add(noise(p.xz.mul(19)).mul(0.03));
-  const rain = rainOn(p), full = max(uStylizedWet.mul(0.9), rain), brim = mix(float(0.41), float(-0.12), full).toVar();
+  const p = positionWorld, rain = rainOn(p).toVar(), full = max(uStylizedWet.mul(0.9), rain).toVar();
+  const low = noise(p.xz.mul(0.34).add(17)).add(noise(p.xz.mul(1.3)).mul(0.4)).add(noise(p.xz.mul(6)).mul(0.10)).add(noise(p.xz.mul(19)).mul(0.03)), brim = mix(float(0.41), float(-0.12), full).toVar();
   const standing = smoothstep(brim, brim.add(0.30), low), damp = smoothstep(brim.sub(0.62), brim.add(0.08), low).mul(0.62);
   return max(max(standing, damp).mul(smoothstep(0, 0.08, full)), rain.mul(0.80));
 };
@@ -244,8 +242,8 @@ export const paving = (maps, mirrors, params) => finish('M_Limestone_Paving', Fn
   extra.assign(vec3(0));
   if (mirrors) If(wet.greaterThan(0.05), () => {
     // sharp in standing water, smeared by the grain of stone that is only damp
-    const ruffle = vec2(noise(p.xz.mul(9)), noise(p.xz.mul(9).add(40))).mul(0.35).add(vec2(noise(p.xz.mul(150)), noise(p.xz.mul(150).add(40))).mul(0.65)).mul(mix(float(0.016), float(0.0025), smoothstep(0.4, 0.95, wet))), sharp = smoothstep(0.70, 1.0, wet), blur = mix(float(4.4), float(0.4), sharp), drawn = mix(float(0.034), float(0.002), sharp), room = vec3(0).toVar();
-    const drawnOut = (mirror) => () => { for (const [k, w] of [[-1.5, 0.16], [-0.5, 0.34], [0.5, 0.34], [1.5, 0.16]]) room.addAssign(mirror.sample(clamp(screenUV.flipX().add(ruffle).add(vec2(0, drawn.mul(k))), 0.001, 0.999)).level(blur).rgb.mul(w)); };
+    const ruffle = vec2(noise(p.xz.mul(9)), noise(p.xz.mul(9).add(40))).mul(0.35).add(vec2(noise(p.xz.mul(150)), noise(p.xz.mul(150).add(40))).mul(0.65)).mul(mix(float(0.016), float(0.0025), smoothstep(0.4, 0.95, wet))), sharp = smoothstep(0.70, 1.0, wet), blur = mix(float(3.9), float(0), sharp), drawn = mix(float(0.034), float(0.002), sharp), room = vec3(0).toVar();
+    const drawnOut = (mirror) => () => { for (const [k, w] of [[-1.5, 0.16], [-0.5, 0.34], [0.5, 0.34], [1.5, 0.16]]) room.addAssign(mirror.sample(clamp(mirror.here().add(ruffle).add(vec2(0, drawn.mul(k))), 0.001, 0.999)).level(blur).rgb.mul(w)); };
     If(p.y.greaterThan(-1), drawnOut(mirrors.upper)).Else(drawnOut(mirrors.lower));
     const facing = clamp(normalize(cameraPosition.sub(p)).y, 0, 1);
     extra.assign(room.mul(float(0.022).add(pow(float(1).sub(facing), 4.4).mul(0.9))).mul(wet));

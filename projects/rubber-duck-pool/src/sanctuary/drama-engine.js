@@ -78,11 +78,9 @@ function emptyState() {
     version: 1,
     pairBumps: {},     // { 'idA::idB': number }
     poolPals: [],      // [{ key, a, b, nameA, nameB }]
-    rivals: [],        // [{ passer, passed, count }]
     yuzuDrops: 0,
     completedRequests: [],
     stats: {
-      overtakes: 0,
       renamed: false,
       hatEquipped: false,
       craftedBaitCatch: false,
@@ -102,7 +100,6 @@ function loadState(store) {
     const base = emptyState();
     if (p.pairBumps && typeof p.pairBumps === 'object') base.pairBumps = { ...p.pairBumps };
     if (Array.isArray(p.poolPals)) base.poolPals = p.poolPals.slice(0, 24);
-    if (Array.isArray(p.rivals)) base.rivals = p.rivals.slice(0, 16);
     if (Number.isInteger(p.yuzuDrops)) base.yuzuDrops = Math.max(0, p.yuzuDrops);
     if (Array.isArray(p.completedRequests)) base.completedRequests = [...new Set(p.completedRequests)];
     if (p.stats && typeof p.stats === 'object') Object.assign(base.stats, p.stats);
@@ -161,16 +158,6 @@ export function createDramaEngine({ store = null } = {}) {
     return { newPal, bumps: next, completed };
   }
 
-  function recordOvertake(passerId, passedId) {
-    state.stats.overtakes += 1;
-    const hit = state.rivals.find((r) => r.passer === passerId && r.passed === passedId);
-    if (hit) hit.count += 1;
-    else state.rivals.push({ passer: passerId, passed: passedId, count: 1 });
-    if (state.rivals.length > 16) state.rivals.shift();
-    save();
-    return { overtakes: state.stats.overtakes };
-  }
-
   function recordAction(kind) {
     if (kind === 'yuzu') state.yuzuDrops += 1;
     else if (kind === 'rename') state.stats.renamed = true;
@@ -212,7 +199,6 @@ export function createDramaEngine({ store = null } = {}) {
     return {
       poolPals: state.poolPals.slice(),
       palCount: state.poolPals.length,
-      overtakes: state.stats.overtakes,
       yuzuDrops: state.yuzuDrops,
       completedRequests: state.completedRequests.slice(),
       totalRequests: FIELD_REQUESTS.length,
@@ -221,7 +207,6 @@ export function createDramaEngine({ store = null } = {}) {
 
   return {
     recordCollision,
-    recordOvertake,
     recordAction,
     getPartnerForDuck,
     getActiveRequests,

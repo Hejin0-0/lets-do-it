@@ -10,6 +10,7 @@ TAU = math.pi * 2
 VINYL, WOOD, METAL, CLOTH, PLASTIC, LEAF, PLASTER, TINT, STONE, LAMP, WATER, PAINT = range(12)
 ACRYLIC, BRASS, WOODX, WOODZ = 13, 17, 18, 19   # wood's grain runs up y; WOODX and WOODZ along x and z
 CAST = 23   # cast iron under dark bronze paint: the lamps
+PALM_BARK = 24
 
 def lin(h):
     if not isinstance(h, str): return np.array(h, float)
@@ -204,9 +205,10 @@ def cushion(sx, sy, sz, puff=.5, nu=8, nv=8):
 
 class Model:
     """Parts put together: vertices, faces, and for each face a colour and a kind; each vertex a shade of its own."""
-    def __init__(self): self.V, self.F, self.C, self.K, self.A, self.S, self.B, self.n = [], [], [], [], [], [], [], 0
-    def add(self, shape, color, kind, at=(0, 0, 0), R=None, scale=1, angle=48, shade=None, bend=None):
-        """color: one, or one a face, or fn(face's middle) -> colour; shade: a factor (N or Nx3) a vertex, or fn(points in the model) -> one."""
+    def __init__(self): self.V, self.F, self.C, self.K, self.A, self.S, self.B, self.U, self.n = [], [], [], [], [], [], [], [], 0
+    def add(self, shape, color, kind, at=(0, 0, 0), R=None, scale=1, angle=48, shade=None, bend=None, vein=None):
+        """color: one, or one a face, or fn(face's middle) -> colour; shade: a factor (N or Nx3) a vertex, or fn(points in the model) -> one;
+        vein: for a leaf, which of its side veins each vertex lies on, 1 to 31 (0: none are drawn)."""
         V, F = shape; V = np.asarray(V, float) * scale
         if callable(color): color = [color(V[f].mean(0)) for f in F]   # in the shape's own axes
         if R is not None: V = V @ np.asarray(R).T
@@ -216,20 +218,20 @@ class Model:
         s = np.ones((len(V), 3)) if shade is None else np.asarray(shade(V) if callable(shade) else shade, float)
         if s.ndim == 1: s = np.repeat(s[:, None], 3, 1)
         self.V.append(V); self.S.append(s); self.B.append(np.zeros((len(V), 3)) if bend is None else np.array([unit(p - np.asarray(bend[0])) for p in V]) * bend[1]); self.F += [[i + self.n for i in f] for f in F]; self.C += cs; self.K += kinds; self.A += [math.cos(math.radians(angle))] * len(F)
-        self.n += len(V); return self
+        self.U.append(np.zeros(len(V)) if vein is None else np.asarray(vein, float)); self.n += len(V); return self
     def join(self, other, at=(0, 0, 0), R=None, scale=1):
         for i, V in enumerate(other.V):
             W = V * scale
             if R is not None: W = W @ np.asarray(R).T
             self.V.append(W + np.asarray(at, float))
         self.B += other.B if R is None else [b @ np.asarray(R).T for b in other.B]
-        self.S += other.S; self.F += [[i + self.n for i in f] for f in other.F]; self.C += other.C; self.K += other.K; self.A += other.A; self.n += other.n; return self
+        self.S += other.S; self.U += other.U; self.F += [[i + self.n for i in f] for f in other.F]; self.C += other.C; self.K += other.K; self.A += other.A; self.n += other.n; return self
 
 def finish(m, ground=True, reach=None, strength=.8, rays=56, size=None, buried=True):
     """Normals (each face's corner smoothed with its neighbours within its angle, weighted by area, so a flat keeps flat
     and only its rounded rim turns), then how much of the sky each vertex sees, tinted by its own colour as light bounced
-    in a crease is. -> dict(P, N, C, K, I)"""
-    V = np.vstack(m.V); S = np.vstack(m.S); B = np.vstack(m.B); F = m.F; fn = np.zeros((len(F), 3))
+    in a crease is. -> dict(P, N, C, K, I, U: the leaves' veins)"""
+    V = np.vstack(m.V); S = np.vstack(m.S); B = np.vstack(m.B); U = np.concatenate(m.U); F = m.F; fn = np.zeros((len(F), 3))
     for i, f in enumerate(F):
         p = V[f]; fn[i] = np.cross(p[1] - p[0], p[2] - p[0]) + (np.cross(p[2] - p[0], p[3] - p[0]) if len(f) > 3 else 0)
     l = np.linalg.norm(fn, axis=1); u = fn / np.maximum(l, 1e-14)[:, None]; around = [[] for _ in range(len(V))]
@@ -247,7 +249,7 @@ def finish(m, ground=True, reach=None, strength=.8, rays=56, size=None, buried=T
             n = n / max(1e-14, np.linalg.norm(n)); w = B[v] @ B[v]
             if w > 0: n = unit((n if n @ B[v] > 0 else -n) * (1 - math.sqrt(w)) + B[v])   # leaned toward its clump's
             key = (v, *np.round(n, 2), *np.round(m.C[i], 3), m.K[i])
-            if key not in seen: seen[key] = len(P); P.append(V[v]); N.append(n); C.append(m.C[i] * S[v]); K.append(m.K[i])
+            if key not in seen: seen[key] = len(P); src.append(v); P.append(V[v]); N.append(n); C.append(m.C[i] * S[v]); K.append(m.K[i])
             ids.append(seen[key])
         I.append(ids[:3])
         if len(ids) > 3: I.append([ids[0], ids[2], ids[3]])
@@ -281,7 +283,7 @@ def finish(m, ground=True, reach=None, strength=.8, rays=56, size=None, buried=T
         ao = np.clip(1 - (1 - ao) * strength, 0, 1)[:, None]
         a = np.clip(C, 0, 1) * np.where(K[:, None] == TINT, .72, 1); A, B, D = 2.0404 * a - .3324, -4.7951 * a + .6417, 2.7552 * a + .6903   # a crease keeps its own colour (Jimenez's fit of light bounced in it)
         C = C * np.maximum(ao, ((ao * A + B) * ao + D) * ao)   # (a tinted part's is guessed: petals and cloth are pale, mostly)
-    return dict(P=P, N=N, C=np.clip(C, 0, 1), K=K, I=I)
+    return dict(P=P, N=N, C=np.clip(C, 0, 1), K=K, I=I, U=U[src])
 
 def duck(m, at=(0, 0, 0), R=None, scale=1, flat=.45, color=GOLD, beak='#ee8a2c', kind=PLASTIC, eye='#3a2a20', fine=1):
     """The resort's little rubber duck in relief, facing -x, about one unit wide, its back on z = 0."""

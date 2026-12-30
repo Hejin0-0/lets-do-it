@@ -520,14 +520,14 @@ export function growFoliage(root, lines) {
   const group = new THREE.Group(), rand = seeded(1121);
   group.name = 'SanctuaryFoliage';
   const add = (m) => { if (m) group.add(m); return m; };
-  /** Leaves near by; from a little way off half as many, each larger; for the mirrors and the shadows a quarter. */
+  /** Leaves near by; from a little way off half as many, each larger (a maple keeps them all: fewer and larger ones clump against the sky); for the mirrors and the shadows a quarter. */
   // the leaves of one kind, by area where they are many
   const here = (list, geometry) => (list.length * geometry.index.count > 90000 ? byArea(list.length, (i) => [list[i].p.x, list[i].p.z]).map((part) => part.map((i) => list[i])) : list.length ? [list] : []);
   const close = (name, geometry, material, list) => { for (const part of here(list, geometry)) onlyNear(add(leaves(name, geometry, material, part))); };
-  const spread = (name, geometry, look, list, far = null) => {
+  const spread = (name, geometry, look, list, far = null, [each, size] = [2, 1.36]) => {
     const material = look.isMaterial ? look : leafMaterial(...look), simple = far ? leafMaterial(`${look[0]}_Far`, look[1], true) : material;
     const parts = here(list, geometry), thin = (all, each, size) => leaves(name, far ?? geometry, simple, all.filter((_, i) => i % each === 0).map((l) => ({ ...l, s: l.s * size })));
-    if (parts.length > 1) pairCut(parts.map((part) => [add(leaves(name, geometry, material, part)), add(thin(part, 2, 1.36))]), add(thin(list, 2, 1.36)), thin(list, 4, 1.8)); else if (parts.length) pair(add(leaves(name, geometry, material, list)), thin(list, 2, 1.36));
+    if (parts.length > 1) pairCut(parts.map((part) => [add(leaves(name, geometry, material, part)), add(thin(part, each, size))]), add(thin(list, each, size)), thin(list, 4, 1.8)); else if (parts.length) pair(add(leaves(name, geometry, material, list)), thin(list, 2, 1.36));
   };
   const plain = [], white = [], stems = []; // leaves, flowers and stems of every shrub and vine
   const green = (t) => { const v = vary(rand, 0.34), y = t > 0.86 ? 1.6 : 1; return [v[0] * y * 1.1, v[1] * y, v[2] * y * 0.9]; };
@@ -552,7 +552,7 @@ export function growFoliage(root, lines) {
   const trunks = add(new THREE.Mesh(mergeGeometries(bark), lines.bark ? barkSkin(lines.bark) : wood.material)); trunks.name = 'TreeWood'; trunks.castShadow = trunks.receiveShadow = true; coarsen(trunks);
   const autumnLeaf = ['M_Leaf_Maple', { outline: mapleOutline, base: [0.84, 0.76, 0.76], edge: [1.14, 1.10, 1.0], vein: [1.35, 1.5, 1.3], through: [1.0, 0.72, 0.5], rough: 0.58, round: 0.35, sway: 0.05, veinWidth: 0.012, ribs: 40 }];
   const GREEN = { base: [0.020, 0.078, 0.017], edge: [0.062, 0.165, 0.030], vein: [0.16, 0.27, 0.08], through: [0.115, 0.215, 0.028] };
-  spread('MapleLeaves', sheet([[-0.2, 0.46], [0.42, 0.80], [1.02, 0.26]], fold(0.16, 0.22)), autumnLeaf, crimson, kites([[0, 0, 1, 0.13], [0, 0.68, 0.93, 0.12], [0, -0.68, 0.93, 0.12], [0, 1.30, 0.74, 0.10], [0, -1.30, 0.74, 0.10]], fold(0.16, 0.22)));
+  spread('MapleLeaves', sheet([[-0.2, 0.46], [0.42, 0.80], [1.02, 0.26]], fold(0.16, 0.22)), autumnLeaf, crimson, kites([[0, 0, 1, 0.13], [0, 0.68, 0.93, 0.12], [0, -0.68, 0.93, 0.12], [0, 1.30, 0.74, 0.10], [0, -1.30, 0.74, 0.10]], fold(0.16, 0.22)), [1, 1]);
   const spray = (cut) => sheet(cut, (x, y) => [x, 0.30 * x * x - 0.24 * y * y, y]);
   const crowns = leafMaterial('M_Leaf_Canopy', { ...GREEN, card: sprayTexture(seeded(77)), rough: 0.56, round: 0.42, sway: 0.03 });
   // the great trees stand apart: most lamps end before they come to them, and need not be asked at every leaf
@@ -661,7 +661,7 @@ export function growFoliage(root, lines) {
     const a = TAU / 8 + (k * TAU) / 4, r = [1.78, 1.66, 1.42, 1.14, 0.95][j], y = [-0.45, 0.02, 0.38, 0.62, 0.72][j], long = 0.28 + rand() * 0.55, side = (j % 2 ? 1 : -1) * (0.13 + rand() * 0.05) / r;
     climb([about(a, r, y, 0.6), about(a + side * 0.7, r + 0.05, y + 0.02, 0.3), about(a + side, r + 0.05, y - long * 0.4), about(a + side * 1.1, r + 0.03, y - long)], 3);
   }
-  for (const [a, top] of [[2.36, 3.7], [5.6, 2.9]]) climb(Array.from({ length: 9 }, (_, i) => about(a + 0.16 * Math.sin(i * 1.1) - i * 0.03, i ? 0.72 : 0.90, 0.80 + (i / 8) * (top - 0.80))), 3.4);
+  for (const [a, top] of [[3.95, 3.7], [5.6, 2.9]]) climb(Array.from({ length: 9 }, (_, i) => about(a + 0.16 * Math.sin(i * 1.1) - i * 0.03, i ? 0.72 : 0.90, 0.80 + (i / 8) * (top - 0.80))), 3.4);
   // ---- low shrubs with the same flowers, by the bath house and along the walls
   for (const [x, y, z, r] of bushes) for (let i = 0, n = Math.round(340 * r * r / 0.16); i < n; i++) {
     const a = i * GOLDEN, up = 1 - (i + 0.5) / n, side = Math.sqrt(1 - up * up), d = V(Math.cos(a) * side, up * 0.85, Math.sin(a) * side), deep = 0.62 + 0.38 * Math.sqrt(rand()), p = V(x, y, z).addScaledVector(d, r * deep * (0.88 + 0.16 * Math.sin(a * 3 + x)));

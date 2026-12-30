@@ -88,7 +88,6 @@
   "whisper": {
     "yuzu": "유자가 떨어지자 오리들이 모여듭니다.",
     "collision": "오리 둘이 부딪혔습니다.",
-    "overtake": "미끄럼틀에서 앞지르기가 나왔습니다.",
     "slideDrop": "구리 미끄럼틀로 내려갑니다."
   },
   "trait": {
@@ -435,6 +434,12 @@
     "daisy": "데이지",
     "tiger": "타이거",
     "lavender": "라벤더"
+  },
+  "places": {
+    "label": "장소",
+    "pool": "더 풀",
+    "sanctuary": "더 생츄어리",
+    "afterhours": "애프터 아워즈"
   },
   "guide": {
     "first": "오리를 누르면 함께 떠다닙니다.",

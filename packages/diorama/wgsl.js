@@ -10,8 +10,24 @@
 // 6–9 the pebbles pressed into the strata. The rest are the specimen's.
 export const PAL = 32;
 
+/** The grid of the shaders' value noise, NOISE cells square and repeating, and its smaller and smaller means: hash21 (below, in
+ * the GPU's own 32 bits) at each corner from -NOISE / 2 up, counted round from 0, and beside it the same LAYER further on. */
+export const NOISE = 512;
+const LAYER = [17, 31];
+export function noiseLevels() {
+  const f = Math.fround, fract = (x) => f(x - Math.floor(x)), wrap = (k) => k & (NOISE - 1), at = (k) => (k < NOISE / 2 ? k : k - NOISE);
+  const one = new Float32Array(NOISE * NOISE), xs = Array.from(one.subarray(0, NOISE), (_, i) => fract(f(at(i) * f(123.34)))), ys = xs.map((_, j) => fract(f(at(j) * f(456.21))));
+  for (let j = 0; j < NOISE; j++) for (let i = 0; i < NOISE; i++) { const x = xs[i], y = ys[j], d = f(f(x * f(x + f(45.32))) + f(y * f(y + f(45.32)))); one[j * NOISE + i] = fract(f(f(x + d) * f(y + d))); }
+  let two = Float32Array.from({ length: 2 * NOISE * NOISE }, (_, n) => { const i = (n >> 1) % NOISE, j = Math.floor((n >> 1) / NOISE); return n & 1 ? one[wrap(j + LAYER[1]) * NOISE + wrap(i + LAYER[0])] : one[n >> 1]; });
+  const levels = [];
+  for (let w = NOISE; ; w >>= 1) {
+    levels.push(Uint8Array.from(two, (v) => Math.round(v * 255))); if (w === 1) return levels;
+    const was = two; two = Float32Array.from({ length: w * w / 2 }, (_, n) => { const h = w / 2, i = (n >> 1) % h, j = Math.floor((n >> 1) / h), v = (a, b) => was[2 * ((2 * j + b) * w + 2 * i + a) + (n & 1)]; return (v(0, 0) + v(1, 0) + v(0, 1) + v(1, 1)) / 4; });
+  }
+}
+
 export function coreWGSL({ N, half, sunColor = [2.25, 2.15, 2.0], backdrop = STUDIO, shadowTexels = 0, cascades = false }) {
-  return /* wgsl */ `
+  return /* wgsl */ `diagnostic(off, derivative_uniformity);
 const HALF: f32 = ${half};
 const GN: i32 = ${N};
 const GDX: f32 = ${(2 * half) / N};
@@ -49,6 +65,8 @@ struct View { vp: mat4x4f, inv: mat4x4f, eye: vec4f, right: vec4f, up: vec4f, pa
 @group(2) @binding(7) var cmpS: sampler_comparison;
 @group(2) @binding(8) var foamTex: texture_2d<f32>;
 @group(2) @binding(9) var volTex: texture_3d<f32>;   // the specimen's volume (spec.volume), such as its baked light
+@group(2) @binding(10) var noiseTex: texture_2d<f32>;   // noiseLevels()
+@group(2) @binding(11) var noiseS: sampler;
 
 struct FOut { @location(0) c: vec4f, @location(1) d: vec4f }
 struct Surf { alb: vec3f, rough: f32, n: vec3f, f0: f32, dry: f32 }   // dry: 1 where no water comes, though the ground lies as low as the water does
@@ -58,12 +76,13 @@ fn hash21(p: vec2f) -> f32 {
   q += dot(q, q + 45.32);
   return fract(q.x * q.y);
 }
-fn vnoise(p: vec2f) -> f32 {
-  let i = floor(p);
-  let f = fract(p);
-  let u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash21(i), hash21(i + vec2f(1.0, 0.0)), u.x), mix(hash21(i + vec2f(0.0, 1.0)), hash21(i + vec2f(1.0, 1.0)), u.x), u.y);
-}
+// value noise, and in three dimensions; in the fragment stage where its cells are finer than a pixel it goes to its mean
+fn noiseAt(p: vec2f) -> vec2f { let i = floor(p); let f = p - i; return (i + f * f * (3.0 - 2.0 * f) + 0.5) / ${NOISE}.0; }
+fn vnoise(p: vec2f) -> f32 { return textureSampleLevel(noiseTex, noiseS, noiseAt(p), 0.0).r; }
+fn noise3(p: vec3f) -> f32 { let k = floor(p.z); let t = p.z - k; let v = textureSampleLevel(noiseTex, noiseS, noiseAt(p.xy + k * vec2f(${LAYER.map((v) => v.toFixed(1))})), 0.0).rg; return mix(v.x, v.y, t * t * (3.0 - 2.0 * t)); }
+fn cellsAcross(p: vec2f) -> f32 { return 0.5 * log2(max(max(dot(dpdx(p), dpdx(p)), dot(dpdy(p), dpdy(p))), 0.5)) + 0.5; }
+fn fnoise(p: vec2f) -> f32 { return textureSampleLevel(noiseTex, noiseS, noiseAt(p), cellsAcross(p)).r; }
+fn fnoise3(p: vec3f) -> f32 { let k = floor(p.z); let t = p.z - k; let v = textureSampleLevel(noiseTex, noiseS, noiseAt(p.xy + k * vec2f(${LAYER.map((v) => v.toFixed(1))})), cellsAcross(p.xy)).rg; return mix(v.x, v.y, t * t * (3.0 - 2.0 * t)); }
 // the jelly wobble: shear grows with height, squash keeps the volume
 fn wob(p: vec3f) -> vec3f {
   let s = U.wob.z;
@@ -119,6 +138,7 @@ fn opaque(c: vec3f, wp: vec3f) -> FOut {
 
 ${backdrop}
 // ----- fullscreen -----
+@vertex fn vsBare(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0, 1.0, 1.0); }   // the farthest depth all over
 @vertex fn vsFull(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
   let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
   return vec4f(p * 2.0 - 1.0, 0.0, 1.0);
@@ -432,14 +452,21 @@ const CASCADES = (texels) => /* wgsl */ `
 const SUN_DISC: f32 = 0.030;    // the sun's half width as an angle, a few times the real one: a miniature's soft light
 const SOFTEST: f32 = 0.16;      // the widest filter (world units)
 const GOLDEN = mat2x2f(-0.737369, 0.675490, -0.675490, -0.737369);   // a turn by the golden angle: sixteen of them, each a little farther out, fill a disc evenly (no table: an indexed one is copied for every pixel)
-fn sunMap(VP: mat4x4f, side: f32, wp: vec3f, n: vec3f, ndl: f32) -> f32 {
+fn shadowAt(wp: vec3f, n: vec3f) -> f32 {
+  let more = lightHere(wp, n);
+  let ndl = dot(n, U.sun.xyz);
+  // One search in the one map or the other: both searched and mixed cost every shader a tenth of its time, near the edge or not. Before
+  // the near map ends its softness and its lift have become the wide one's, so that no line shows where that takes over.
+  let a = U.sunVP * vec4f(wp, 1.0); let edge = max(abs(a.x), abs(a.y));
+  var VP = U.sunVP; var side = 0.0; if (edge > 0.97) { VP = U.sunFar; side = 0.5; }
   let ext = 1.0 / length(vec3f(VP[0].x, VP[1].x, VP[2].x));     // half the width it covers
   let deep = 1.0 / length(vec3f(VP[0].z, VP[1].z, VP[2].z));    // and how deep it is
-  let off = min(0.03, ext * ${(texels / 1024).toFixed(6)});
+  let grain = mix(ext, 1.0 / length(vec3f(U.sunFar[0].x, U.sunFar[1].x, U.sunFar[2].x)), smoothstep(0.70, 0.97, edge));
+  let off = min(0.03, grain * ${(texels / 1024).toFixed(6)});
   let c = VP * vec4f(wp + n * off, 1.0);
-  if (any(abs(c.xy) > vec2f(0.996)) || c.z > 1.0 || c.z < 0.0) { return 1.0; }
-  let at = (c.xy * vec2f(0.5, -0.5) + 0.5) * vec2f(0.5, 1.0) + vec2f(side * 0.5, 0.0);
-  let lo = vec2f(side * 0.5 + 0.0006, 0.0012); let hi = vec2f(side * 0.5 + 0.4994, 0.9988);
+  if (any(abs(c.xy) > vec2f(0.996)) || c.z > 1.0 || c.z < 0.0) { return more; }
+  let at = (c.xy * vec2f(0.5, -0.5) + 0.5) * vec2f(0.5, 1.0) + vec2f(side, 0.0);
+  let lo = vec2f(side + 0.0006, 0.0012); let hi = vec2f(side + 0.4994, 0.9988);
   let k = vec2f(0.25, 0.5) / ext;                               // world units to the texture's
   let slope = min(sqrt(max(1.0 - ndl * ndl, 0.0)) / max(ndl, 0.08), 9.0);   // a wall the sun only grazes needs far more room, or its own texels streak it
   let size = vec2f(textureDimensions(shadowMap));
@@ -452,24 +479,13 @@ fn sunMap(VP: mat4x4f, side: f32, wp: vec3f, n: vec3f, ndl: f32) -> f32 {
     let lift = (length(r) * slope + off * 0.5) / deep;
     if (z < c.z - lift) { near += z; hits += 1.0; }
   }
-  let texel = 2.0 * ext / size.y;
-  var w = texel * 1.4;
+  var w = 2.8 * grain / size.y;   // a texel and a half
   if (hits == 8.0) { return 0.0; }
   if (hits > 0.0) { w = clamp((c.z - near / hits) * deep * SUN_DISC, w, SOFTEST); }
   let zr = c.z - (w * slope * 0.55 + off * 0.1) / deep;
-  if (hits == 0.0) { let r = first * w * 0.6 * k; return 0.5 * (textureSampleCompareLevel(shadowMap, cmpS, at + r, zr) + textureSampleCompareLevel(shadowMap, cmpS, at - r, zr)); }   // most of the picture; and the thin shade right under a thing, which so few may miss
+  if (hits == 0.0) { let r = first * w * 0.6 * k; return more * 0.5 * (textureSampleCompareLevel(shadowMap, cmpS, clamp(at + r, lo, hi), zr) + textureSampleCompareLevel(shadowMap, cmpS, clamp(at - r, lo, hi), zr)); }   // most of the picture; and the thin shade right under a thing, which so few may miss
   var s = 0.0; way = first;
   let taps = clamp(floor(w / (at4.w * 0.0006)), 5.0, 16.0);   // an edge a few pixels wide in the picture needs few
   for (var i = 0.5; i < taps; i += 1.0) { s += textureSampleCompareLevel(shadowMap, cmpS, clamp(at + way * sqrt(i / taps) * w * k, lo, hi), zr); way = GOLDEN * way; }
-  return s / taps;
-}
-fn shadowAt(wp: vec3f, n: vec3f) -> f32 {
-  let more = lightHere(wp, n);
-  let ndl = dot(n, U.sun.xyz);
-  let a = U.sunVP * vec4f(wp, 1.0);
-  let k = smoothstep(0.84, 0.97, max(abs(a.x), abs(a.y)));
-  var s = 1.0;
-  if (k < 1.0) { s = sunMap(U.sunVP, 0.0, wp, n, ndl); }
-  if (k > 0.0) { s = mix(s, sunMap(U.sunFar, 1.0, wp, n, ndl), k); }
-  return s * more;
+  return s / taps * more;
 }`;

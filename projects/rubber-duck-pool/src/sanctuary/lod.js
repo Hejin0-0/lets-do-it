@@ -2,7 +2,7 @@
 // far off, and a coarse one, a centimetre or so out, for the mirrors and the shadows. What runs all over the terraces is also
 // cut by area for an eye that is among it, so that only what is in sight is drawn at all, and only what is near is drawn finely.
 import * as THREE from 'three/webgpu';
-import { MeshoptSimplifier } from 'three/examples/jsm/libs/meshopt_simplifier.module.js';
+import { thinOut } from './aside.js';
 import { EYE_ONLY, FAR, SHADE, UNMIRRORED } from './surroundings.js';
 
 const AREA = 11, MANY = 30000; // metres an area is wide; how many triangles a mesh may have before it is cut
@@ -11,8 +11,6 @@ const NEAR = 12, NEARISH = 20, DISTANT = 25; // metres to a piece at which the e
  * and `distant` once they are all a long way off. */
 const sets = [];
 
-export const simplifierReady = MeshoptSimplifier.ready;
-
 /** Sorts `count` things into the areas they lie in; `spot(i)` gives [x, z]. */
 export function byArea(count, spot) {
   const bins = new Map();
@@ -20,19 +18,12 @@ export function byArea(count, spot) {
   return [...bins.values()];
 }
 
-/** The triangles of `geometry` that are left when nothing may move by more than `error` metres. */
-export function fewer(geometry, error, rules = []) {
-  const at = geometry.attributes.position, index = geometry.index, all = new Uint32Array(index ? index.count : at.count), short = new Int32Array(at.count).fill(-1), long = [];
-  for (let i = 0; i < all.length; i++) { const v = index ? index.getX(i) : i; if (short[v] < 0) short[v] = long.push(v) - 1; all[i] = short[v]; }
-  const points = new Float32Array(long.length * 3); long.forEach((v, i) => { points[i * 3] = at.getX(v); points[i * 3 + 1] = at.getY(v); points[i * 3 + 2] = at.getZ(v); });
-  return MeshoptSimplifier.simplify(all, points, 3, 0, error, ['ErrorAbsolute', 'Prune', 'Permissive', ...rules])[0].map((v) => long[v]);
-}
+const over = (geometry, index) => { const g = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(geometry.attributes)) g.setAttribute(k, a); g.setIndex(index); return g; };
 
-const over = (geometry, index) => { const g = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(geometry.attributes)) g.setAttribute(k, a); g.setIndex(new THREE.BufferAttribute(index, 1)); return g; };
-
-/** The same points in fewer triangles. */
+/** The same points in fewer triangles: all of them at first, the fewer as soon as they are worked out. */
 export function coarseOf(geometry, error, rules) {
-  const g = over(geometry, fewer(geometry, error, rules)); g.boundingSphere = geometry.boundingSphere;
+  const g = over(geometry, geometry.index); g.boundingSphere = geometry.boundingSphere;
+  thinOut(g, geometry, error, rules);
   return g;
 }
 
@@ -41,7 +32,7 @@ export function cutByArea(geometry) {
   const at = geometry.attributes.position, index = geometry.index, corner = (i) => (index ? index.getX(i) : i), box = new THREE.Box3(), p = new THREE.Vector3();
   return byArea((index ? index.count : at.count) / 3, (t) => [0, 1, 2].reduce((m, k) => { const v = corner(t * 3 + k); m[0] += at.getX(v) / 3; m[1] += at.getZ(v) / 3; return m; }, [0, 0])).map((tris) => {
     const mine = new Uint32Array(tris.length * 3); tris.forEach((t, i) => { for (let k = 0; k < 3; k++) mine[i * 3 + k] = corner(t * 3 + k); });
-    const g = over(geometry, mine); box.makeEmpty(); for (const v of mine) box.expandByPoint(p.fromBufferAttribute(at, v)); g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    const g = over(geometry, new THREE.BufferAttribute(mine, 1)); box.makeEmpty(); for (const v of mine) box.expandByPoint(p.fromBufferAttribute(at, v)); g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
     return g;
   });
 }

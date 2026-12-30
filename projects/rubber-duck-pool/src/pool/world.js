@@ -15,15 +15,16 @@ import { STATIONS } from './radio.js';
 import { oceanAt } from './ocean.js';
 import { offshore, isleH, isleNormal, isleSd } from './island.js';
 import { createRescue, reachable } from './rescue.js';
-import { createHouse } from './house.js';
+import { ANSWERS, KINDS, createHouse } from './house.js';
 import { give } from './habits.js';
-import { COLLECTIBLES, openShelf } from './collectibles.js';
+import { COLLECTIBLES, GIFTS, giftOf, openShelf } from './collectibles.js';
 import { COOLER_SITES } from './cooler-sites.js';
 import { createCoolerState } from './cooler-state.js';
 import { createSolids } from './solids.js';
 
 const SPEED = 0.2;   // the current at 100%
 const INTAKE_REACH = 0.45;
+const RIDE_GAP = 0.21, RIDE_EASE = 6;   // on the slide a duck stays its own length behind the next, and slows down by this much a second for each unit it has left to there
 const TUBE_SPEED = 1.8;   // the pump current carries ducks briskly through the clear return tube
 const TUBE_EXIT_SPEED = 4.8;   // build the outlet speed inside the tube, then follow its downward mouth
 const ARRIVE = [10, 20];   // a new duck every 10 to 20 seconds, of a design not in the pools yet, till all of them are
@@ -35,6 +36,7 @@ const SWAN_IN = 0.12, SWAN_OUT = 1 / 45;   // a second's chance that a duck the 
 const HOP_TIME = 0.45;   // a duck's hop over the swan's rim, in seconds
 const DAY_SECONDS = 1800;   // a whole day goes by in thirty minutes
 const FLY_WAIT = 25, FLY_OUT = 0.15, FLY_SPEED = 0.45;   // a flyer's rest between flights, chance of a sea trip, and flight speed
+const DUCK_MID = 0.0725;   // from here the duck reaches about as far down as up: turned over, it takes the room it took
 const TAU = Math.PI * 2;
 const RACE_TIMEOUT = 600;
 // Distance is from the sea chair's eye: 10–12 units reads offshore while keeping the placeholder visible.
@@ -50,52 +52,80 @@ export const COLLECTIBLE_FIRST_DELAY = 5;
 export const COLLECTIBLE_SIGHT_HALF = .2, COLLECTIBLE_SIGHT_TALL = .55;
 const COLLECTIBLE_SEED = 0x51ed270b, COLLECTIBLE_ATTEMPTS = 256;
 /** Whether nothing in occluders stands on the sight line from the sea chair's eye to at: a post ([x, z, radius]) anywhere
- * along it, a crown ([x, z, radius, low]) unless the line passes under its fronds' lowest tips. */
+ * along it, a crown ([x, z, radius, low]) unless the line passes under its fronds' lowest tips, a chair's back ([x, z,
+ * radius, , top]) unless the line to the item's foot passes over it. */
 export function inSight(at, occluders) {
   const [ex, ey, ez] = P.SEATS[1].eye, dx = at[0] - ex, dz = at[1] - ez, l2 = dx * dx + dz * dz;
-  return occluders.every(([x, z, r, low = -Infinity]) => {
+  return occluders.every(([x, z, r, low = -Infinity, top = Infinity]) => {
     const t = ((x - ex) * dx + (z - ez) * dz) / l2, R = r + COLLECTIBLE_SIGHT_HALF * Math.max(0, t), d2 = (x - ex) ** 2 + (z - ez) ** 2 - t * t * l2;
     if (d2 >= R * R) return true;
     const h = Math.sqrt((R * R - d2) / l2);
     if (t + h < 0 || t - h > 1) return true;
     // the line falls from the eye to the item's top, so it is highest where it comes into the disc
-    return ey + (P.SEA + COLLECTIBLE_SIGHT_TALL - ey) * Math.max(0, t - h) < low;
+    return ey + (P.SEA + COLLECTIBLE_SIGHT_TALL - ey) * Math.max(0, t - h) < low || ey + (P.SEA - ey) * Math.min(1, t + h) > top;
   });
 }
-function collectibleSpot(random, occluders) {
-  const seat = P.SEATS[1], angle = Math.atan2(seat.look[0] - seat.eye[0], seat.look[2] - seat.eye[2]), [d0, d1] = COLLECTIBLE_DISTANCE;
-  const open = (a, r) => { const at = [seat.eye[0] + Math.sin(a) * r, seat.eye[2] + Math.cos(a) * r]; return inSight(at, occluders) && isleSd(...at) >= COLLECTIBLE_SHORE_MARGIN && reachable(at) ? at : null; };
+/** Which way an item at a place at sea lies from the sea chair's eye. */
+const wayTo = ([x, z]) => Math.atan2(x - P.SEATS[1].eye[0], z - P.SEATS[1].eye[2]);
+const GIFTS_APART = .6;   // of the view's half-cone
+/** Open water in a view from the sea chair: az, which way it looks; half, how far to either side; occluders, what stands in
+ * it. Well to one side of beside, a place already taken. */
+function collectibleSpot(random, { az, half, occluders }, beside = null) {
+  const seat = P.SEATS[1], [d0, d1] = COLLECTIBLE_DISTANCE, clear = (a) => !beside || Math.abs(a - wayTo(beside)) >= GIFTS_APART * half;
+  const open = (a, r) => { if (!clear(a)) return null; const at = [seat.eye[0] + Math.sin(a) * r, seat.eye[2] + Math.cos(a) * r]; return inSight(at, occluders) && isleSd(...at) >= COLLECTIBLE_SHORE_MARGIN && reachable(at) ? at : null; };
   for (let attempt = 0; attempt < COLLECTIBLE_ATTEMPTS; attempt++) {
-    const at = open(angle + (random() * 2 - 1) * COLLECTIBLE_VIEW_CONE, d0 + random() * (d1 - d0));
+    const at = open(az + (random() * 2 - 1) * half, d0 + random() * (d1 - d0));
     if (at) return at;
   }
   // ponytail: the open water can be a sliver the random tries miss, so then a fixed sweep of the cone, 161 angles
   // from edge to edge, finds it
-  for (let i = 0; i <= 160; i++) for (let r = d0; r <= d1; r += .25) { const at = open(angle + COLLECTIBLE_VIEW_CONE * (i / 80 - 1), r); if (at) return at; }
+  for (let i = 0; i <= 160; i++) for (let r = d0; r <= d1; r += .25) { const at = open(az + half * (i / 80 - 1), r); if (at) return at; }
   throw new Error('No reachable collectible spawn in the sea chair view');
 }
-function createCollectibles(visit, now, initiallyCollected, occluders = []) {
+// A gift the boat did not go for: how fast it drifts on (units a second, after its first EASE seconds), straight out, and how
+// far it has gone when it is over the horizon; the last of the way it dwindles to nothing.
+const DRIFT = { speed: .45, ease: 5, far: 34, dwindle: .6 };
+/** What a visit sets adrift: one missing find or, every page being found, the two gifts that offer(random) names (GIFTS).
+ * An item: { id, kind, state, at, t, size }. hidden, till its time t; adrift at a place [x, z]; then aboard and collected, or
+ * drifting (since t) and gone. size: 1, less as it goes. */
+function createCollectibles(visit, now, initiallyCollected, occluders = [], offer) {
   const random = P.rng(visit ^ COLLECTIBLE_SEED), held = new Set(initiallyCollected);
-  const items = COLLECTIBLES.map(({id,kind,shelf}) => ({id,kind,shelf,state:held.has(id) ? 'collected' : 'hidden',at:null,t:null}));
-  let armed = false, selected = null, spawn = null;
-  const copy = ({id,kind,state,at,t}) => ({id,kind,state,at:at?.slice() ?? null,t});
+  const items = COLLECTIBLES.map(({id,kind,shelf}) => ({id,kind,shelf,state:held.has(id) ? 'collected' : 'hidden',at:null,t:null,size:1}));
+  let armed = false;
+  const copy = ({id,kind,state,at,t,size}) => ({id,kind,state,at:at?.slice() ?? null,t,size});
+  const chairView = { az: wayTo([P.SEATS[1].look[0], P.SEATS[1].look[2]]), half: COLLECTIBLE_VIEW_CONE, occluders };
   const api = {
     get list() { return items.map(copy); },
     get adrift() { return items.filter(item=>item.state==='adrift').map(copy); },
-    arm() {
+    /** Every page is found. */
+    get full() { return items.every(item => item.state === 'collected' || giftOf(item.id)); },
+    /** view: what the sea chair shows (collectibleSpot), for two things to lie in it; one is placed by the chair's own look. */
+    arm(view = chairView) {
       if (armed) return;
       armed = true;
       const shelf = openShelf(id => items.find(item => item.id === id).state === 'collected');
       const missing = items.filter(item => item.state === 'hidden' && item.shelf === shelf);
-      if (!missing.length) return;
-      selected = missing[Math.floor(random() * missing.length)];
+      const picks = api.full ? offer(random).map(({id,kind}) => ({id,kind,state:'hidden',at:null,t:null,size:1})) : missing.length ? [missing[Math.floor(random() * missing.length)]] : [];
       const first = items.every(item => item.state !== 'collected'), r = random();   // drawn either way: the spot after it stays the same
-      selected.t = now() + (first ? COLLECTIBLE_FIRST_DELAY : COLLECTIBLE_DELAY[0] + r * (COLLECTIBLE_DELAY[1] - COLLECTIBLE_DELAY[0]));
-      spawn = collectibleSpot(random, occluders);
+      const t = now() + (first ? COLLECTIBLE_FIRST_DELAY : COLLECTIBLE_DELAY[0] + r * (COLLECTIBLE_DELAY[1] - COLLECTIBLE_DELAY[0]));
+      picks.forEach((item, i) => { item.from = collectibleSpot(random, api.full ? view : chairView, picks[i - 1]?.from); });
+      for (const item of picks) { item.t = t; if (!items.includes(item)) items.push(item); }
     },
     setCollected(ids) { for (const item of items) if (ids.includes(item.id)) { item.state='collected'; item.at=null; } },
   };
-  return {api, step(time) { if (selected?.state === 'hidden' && time >= selected.t) { selected.state='adrift'; selected.at=spawn.slice(); } },
+  return {api, step(time) {
+      for (const item of items) {
+        if (item.state === 'hidden' && item.t !== null && time >= item.t) { item.state='adrift'; item.at=item.from.slice(); }
+        if (item.state !== 'drifting') continue;
+        const age=time-item.t, way=DRIFT.speed*(age-DRIFT.ease*(1-Math.exp(-age/DRIFT.ease))), a=wayTo(item.from), u=Math.max(0,(way/DRIFT.far-DRIFT.dwindle)/(1-DRIFT.dwindle));
+        item.at=[item.from[0]+Math.sin(a)*way,item.from[1]+Math.cos(a)*way]; item.size=1-u*u*(3-2*u);
+        if (u>=1) { item.state='gone'; item.at=null; item.size=0; }
+      }
+    },
+    /** The gifts still to come or to be fetched. */
+    due() { return items.filter(item=>/hidden|adrift|aboard/.test(item.state)).map(item=>giftOf(item.id)).filter(Boolean); },
+    /** The boat goes for id: the other gift drifts on. */
+    letGo(id) { for (const item of items) if (item.state==='adrift' && item.id!==id && giftOf(item.id)) { item.state='drifting'; item.t=now(); } },
     board(id) { const item=items.find(item=>item.id===id && item.state==='adrift'); if (!item) return false; item.state='aboard'; item.at=null; return true; },
     returnAboard(ids) { const found=[]; for (const item of items) if (item.state==='aboard' && ids.includes(item.id)) { item.state='collected'; found.push(item.id); } return found; },
   };
@@ -283,13 +313,47 @@ export function createWorld(opts = {}) {
     return d;
   }
   /** Dropped in from above the middle of the big pool, tumbling a little. */
-  function dropIn(d) {
+  function dropIn(d, spread = 1) {
     const b = d.body;
-    b.p = [P.DROP[0] + (R() - 0.5) * 1.2, P.DROP[1], P.DROP[2] + (R() - 0.5) * 0.9];
+    b.p = [P.DROP[0] + (R() - 0.5) * 1.2 * spread, P.DROP[1], P.DROP[2] + (R() - 0.5) * 0.9 * spread];
     b.pickable = false; floaters.throw(b, [0, -0.2, 0]);
     b.w = [(R() - 0.5) * 3, (R() - 0.5) * 3, (R() - 0.5) * 3];
     d.state = 'float';
     if (d.hat === PROPELLER) d.flyT = FLY_WAIT * (0.6 + 0.8 * R());
+  }
+  /** It hops and spins, with its design's burst and voice. */
+  function cheer(d) {
+    const b = d.body;
+    b.v[1] = 2 * DESIGNS[d.colour].hop; b.w = [b.w[0], (R() < 0.5 ? -1 : 1) * (6 + 6 * R()), b.w[2]];
+    events.push({ type: 'voice', colour: d.colour, id: d.id, x: b.p[0], y: b.p[1], z: b.p[2] });
+  }
+  const LOOK = 1.6;   // seconds from a gift brought home to what comes of it, so that the player's eyes are there first (index.js chase)
+  let brought = null;   // that gift: { hat: the hat it is, 0 for a new duck, id: the duck it is for, null till there is one, t: seconds left }
+  const giveTo = (hat, { id }) => { brought = { hat, id, t: LOOK }; events.push({ type: 'gifted', id }); };
+  /** The hat lands on a duck that wears none, the one being watched if it can, else the nearest to the sea chair, where it is
+   * seen best (with none to be had it waits for one); or the new duck shows itself. */
+  function stepGift(dt) {
+    const { hat, id } = brought, able = (d) => d.state === 'float' && d.body.state !== 'held' && (!hat || (!d.hat && wearable(d.colour, hat))) && water.isWet(d.body.p[0], d.body.p[2]) && d.body.p[1] < P.LU + 0.2;
+    if (id === null) {
+      const [x, , z] = P.SEATS[1].eye, off = (d) => (d === W.selected ? 0 : Math.hypot(d.body.p[0] - x, d.body.p[2] - z)), [d] = W.ducks.filter(able).sort((a, b) => off(a) - off(b));
+      if (d) giveTo(hat, d);
+    } else if ((brought.t -= dt) <= 0) {
+      const d = W.ducks.find((q) => q.id === id), can = d && able(d);
+      if (can) { d.hat = hat || d.hat; cheer(d); }
+      brought = can || !hat ? null : { hat, id: null };
+    }
+  }
+  /** The two gifts of a visit with every page found: the reply the player waits for, or a bottle of any kind, and a hat that no duck wears and one without could. */
+  function offer(random) {
+    const pick = (list) => list[Math.floor(random() * list.length)], hats = GIFTS.filter((g) => g.kind === 'hat'), free = hats.filter((g) => !W.ducks.some((d) => d.hat === g.of)), fits = free.filter((g) => W.ducks.some((d) => !d.hat && wearable(d.colour, g.of)));
+    return [giftOf(`reply-${W.house.promise() ?? pick(KINDS)}`), pick([fits, free, hats].find((list) => list.length))];
+  }
+  /** What comes of a gift the boat brought home (rescue.js); the duck it is for is in a 'gifted' event. */
+  function bring(id, away) {
+    const g = giftOf(id);
+    if (g?.kind === 'hat' && !away) brought = { hat: g.of, id: null };
+    const d = g?.kind === 'reply' && W.house.answer(g.of, away);
+    if (d) giveTo(0, d);
   }
   let rescue, pending = new Set();
   function endRace() {
@@ -372,19 +436,25 @@ export function createWorld(opts = {}) {
     throw: (b, v) => {
       if (gone(b)) return;
       if (b.duck && b.state === 'held') {
-        const S = P.slide; let best = Infinity, along = 0, distance = 0, point = null, yaw = 0;
+        const S = P.slide; let best = Infinity, along = 0, distance = 0, point = null;
         for (let i = 1; i < S.pts.length; i++) {
           const a = S.pts[i - 1], z = S.pts[i], dx = z[0] - a[0], dz = z[2] - a[2];
           const len = Math.hypot(dx, z[1] - a[1], dz), t = P.clamp(((b.p[0] - a[0]) * dx + (b.p[2] - a[2]) * dz) / (dx * dx + dz * dz || 1), 0, 1);
           const p = a.map((v, k) => v + (z[k] - v) * t), side = Math.hypot(b.p[0] - p[0], b.p[2] - p[2]);
-          if (side < best) { best = side; along = distance + len * t; point = p; yaw = Math.atan2(dz, dx); }
+          if (side < best) { best = side; along = distance + len * t; point = p; }
           distance += len;
         }
         // over a pool it goes back into the water: the upper pool's current takes it to the intake to wait its turn, and the round pool keeps it where the slide comes down
         if (!water.isWet(b.p[0], b.p[2]) && best <= .11 && b.p[1] >= point[1] - .11 && b.p[1] <= point[1] + .2) {
-          b.duck.state = 'slide'; b.duck.s = along; b.duck.vs = 0;
-          b.p = [point[0], point[1] + .006, point[2]]; b.q = [0, Math.sin(-yaw / 2), 0, Math.cos(-yaw / 2)];
-          floaters.grab(b); b.ghost = false; b.pickable = true; return;
+          // never into a rider: at the nearest place there is room, and by one at its pace
+          const riders = W.ducks.filter((o) => o.state === 'slide'), dry = (s) => { const [x, , z] = S.at(s); return s > 0 && s < S.len && !water.isWet(x, z); };
+          const s = [along, ...riders.flatMap((o) => [o.s - RIDE_GAP, o.s + RIDE_GAP]).filter(dry)].filter((q) => riders.every((o) => Math.abs(o.s - q) > RIDE_GAP - 1e-6)).reduce((m, q) => (Math.abs(q - along) < Math.abs(m - along) ? q : m), Infinity);
+          if (s < Infinity) {
+            b.duck.state = 'slide'; b.duck.s = s; b.duck.vs = riders.find((o) => Math.abs(o.s - s) < 2 * RIDE_GAP)?.vs ?? 0;
+            const p = S.at(s), a = S.at(s - 0.03), yaw = Math.atan2(p[2] - a[2], p[0] - a[0]);
+            b.p = [p[0], p[1] + .006, p[2]]; b.q = [0, Math.sin(-yaw / 2), 0, Math.cos(-yaw / 2)];
+            floaters.grab(b); b.ghost = false; b.pickable = true; return;
+          }
         }
       }
       floaters.throw(b, v);
@@ -394,9 +464,7 @@ export function createWorld(opts = {}) {
       if (gone(b)) return;
       const d = b.duck;
       if (!d || d.state !== 'float') { b.v[1] += 0.8; events.push({ type: 'plop', x: b.p[0], z: b.p[2] }); return; }
-      W.selected = d;
-      b.v[1] = 2 * DESIGNS[d.colour].hop; b.w = [b.w[0], (R() < 0.5 ? -1 : 1) * (6 + 6 * R()), b.w[2]];
-      events.push({ type: 'voice', colour: d.colour, id: d.id, x: b.p[0], y: b.p[1], z: b.p[2] });
+      W.selected = d; cheer(d);
     },
   };
 
@@ -467,21 +535,23 @@ export function createWorld(opts = {}) {
   // ----- the slide, the drain, the tube back up -----
   let drainT = 3;
   /** On a ride (the slide, the clear tube) a duck is drawn nose down or up along it, and leaning into its bends, more the
-   * faster (bank): d.lean, which the body itself, upright and facing its way, knows nothing of. */
+   * faster (bank): d.lean, which the body itself, upright and facing its way, knows nothing of. about: how high up the duck
+   * it turns: at its foot on a ride, where it stands on the bed; thrown, at its middle, so that turned over it is still where
+   * its body is and not in the duck beside it. */
   function lean(d, path, dt, bank) {
     const at = (s) => path.at(Math.max(0, Math.min(path.len, s))), a = at(d.s - 0.07), m = at(d.s), c = at(d.s + 0.07), k = 1 - Math.exp(-dt * 9);
     const ends = Math.min(Math.hypot(m[0] - a[0], m[2] - a[2]), Math.hypot(c[0] - m[0], c[2] - m[2])), turn = Math.atan2(c[2] - m[2], c[0] - m[0]) - Math.atan2(m[2] - a[2], m[0] - a[0]);
     const bend = ends > 0.03 ? Math.atan2(Math.sin(turn), Math.cos(turn)) / 0.07 : 0, up = Math.atan2(c[1] - a[1], Math.hypot(c[0] - a[0], c[2] - a[2]));
-    const l = d.lean ??= { up: 0, roll: 0 };
-    l.up += (Math.max(-0.9, Math.min(0.9, up)) - l.up) * k; l.roll += (Math.max(-0.5, Math.min(0.5, bend * d.vs * d.vs * bank)) - l.roll) * k;
+    const l = d.lean ??= { up: 0, roll: 0, about: 0 };
+    l.up += (Math.max(-0.9, Math.min(0.9, up)) - l.up) * k; l.roll += (Math.max(-0.5, Math.min(0.5, bend * d.vs * d.vs * bank)) - l.roll) * k; l.about -= l.about * k;
   }
   function stepRides(dt) {
     const S = P.slide;
     for (const d of W.ducks) {
       const b = d.body;
       if (b.state === 'free' && d.state === 'float' && Math.min(b.airT, b.ground) > 0.05 && Math.hypot(b.v[0], b.v[2]) > 1.1) {   // thrown, it turns over in the air the way it goes, the faster the more; the body stays upright, this is only drawn
-        const l = d.lean ??= { up: 0, roll: 0 }, [x, y, z, w] = b.q, turn = Math.min(9, 2.4 * Math.hypot(b.v[0], b.v[2])) * dt, way = Math.atan2(b.v[0] * 2 * (x * z + w * y) + b.v[2] * (1 - 2 * (x * x + y * y)), b.v[0] * (1 - 2 * (y * y + z * z)) + b.v[2] * 2 * (x * z - w * y));
-        l.up -= turn * Math.cos(way); l.roll += turn * Math.sin(way);
+        const l = d.lean ??= { up: 0, roll: 0, about: 0 }, [x, y, z, w] = b.q, turn = Math.min(9, 2.4 * Math.hypot(b.v[0], b.v[2])) * dt, way = Math.atan2(b.v[0] * 2 * (x * z + w * y) + b.v[2] * (1 - 2 * (x * x + y * y)), b.v[0] * (1 - 2 * (y * y + z * z)) + b.v[2] * 2 * (x * z - w * y));
+        l.up -= turn * Math.cos(way); l.roll += turn * Math.sin(way); l.about = Math.min(DUCK_MID, l.about + dt);
       } else if (d.lean && d.state !== 'slide' && d.state !== 'tube') {
         const near = (v) => Math.atan2(Math.sin(v), Math.cos(v)); d.lean.up = near(d.lean.up); d.lean.roll = near(d.lean.roll);
         const k = Math.exp(-dt * 7); d.lean.up *= k; d.lean.roll *= k; if (Math.abs(d.lean.up) + Math.abs(d.lean.roll) < 0.005) d.lean = null;   // off the ride, or down in the water, it comes level
@@ -518,6 +588,7 @@ export function createWorld(opts = {}) {
       if (d.state === 'aboard' || d.state === 'house') { b.pickable = false; continue; }
       if (d.state === 'slide') {   // down the flume: faster as it goes, facing the way it is going
         const rush = W.house.boost > 0; d.vs = rush ? Math.min(2.6, d.vs + 3.2 * dt) : d.vs > 0.9 ? Math.max(0.9, d.vs - 2 * dt) : Math.min(0.9, d.vs + 0.9 * dt);
+        for (const o of W.ducks) if (o.state === 'slide' && o.s > d.s) d.vs = Math.max(0, Math.min(d.vs, o.vs + (o.s - d.s - RIDE_GAP) * RIDE_EASE));
         d.s += d.vs * dt;
         const a = S.at(d.s - 0.03), p = S.at(d.s), yaw = Math.atan2(p[2] - a[2], p[0] - a[0]); lean(d, S, dt, 0.45);
         b.p = [p[0], p[1] + 0.006, p[2]]; b.v = [0, 0, 0]; b.w = [0, 0, 0]; b.q = [0, Math.sin(-yaw / 2), 0, Math.cos(-yaw / 2)];
@@ -733,8 +804,9 @@ export function createWorld(opts = {}) {
     }
     if (W.arrivals && (W.arriveT -= dt) < 0) {   // now and then a duck of a design not in the pools yet drops in (ducks.js arrivalDesign)
       W.arriveT = ARRIVE[0] + (ARRIVE[1] - ARRIVE[0]) * R();
-      const colour = arrivalDesign(R, new Set(W.ducks.map((d) => d.colour)));
-      const d = colour === null ? null : makeDuck(P.DROP.slice(), colour, arrivalHat(dress, colour, new Set(W.ducks.map((q) => q.hat))));
+      const due = collectibles.due();   // what the boat may yet bring does not come by itself first
+      const colour = arrivalDesign(R, new Set([...W.ducks.map((d) => d.colour), ...due.flatMap((g) => (g.kind === 'reply' ? ANSWERS[g.of] : []))]));
+      const d = colour === null ? null : makeDuck(P.DROP.slice(), colour, arrivalHat(dress, colour, new Set([...W.ducks.map((q) => q.hat), ...due.filter((g) => g.kind === 'hat').map((g) => g.of), brought?.hat])));
       if (d) { dropIn(d); events.push({ type: 'arrive', x: d.body.p[0], z: d.body.p[2], colour: d.colour, id: d.id }); }
     }
     // the inflatables (the rings and the swan): held, pressed or carried, the air goes out of them; let go, they fill again
@@ -746,7 +818,7 @@ export function createWorld(opts = {}) {
     if (W.race.running) { W.race.t+=dt; if (W.race.t>=RACE_TIMEOUT) endRace(); }
     stepRides(dt);
     W.house.step(dt); stepValves(dt);
-    collectibles.step(W.time + dt);
+    collectibles.step(W.time + dt); if (brought) stepGift(dt);
     rescue.step(dt);
     stepSwan(dt);
     stepGlass(dt); solids.pose();
@@ -785,13 +857,14 @@ export function createWorld(opts = {}) {
     summoned.length = 0;
     W.race={running:false,ids:[],t:0,results:[]}; pending=new Set();
     const collected = [...(opts.collected ?? []), ...(collectibles?.api.list.filter(item=>item.state==='collected').map(item=>item.id) ?? [])];
-    collectibles=createCollectibles(resetOpts.visit ?? opts.visit ?? opts.seed ?? 14, () => W.time, collected, opts.occluders); W.collectibles=collectibles.api;
-    rescue=createRescue(W,dropIn,collectibles); W.boat=rescue.boat;
+    collectibles=createCollectibles(resetOpts.visit ?? opts.visit ?? opts.seed ?? 14, () => W.time, collected, opts.occluders, offer); W.collectibles=collectibles.api;
+    rescue=createRescue(W,dropIn,collectibles,bring); brought=null; W.boat=rescue.boat;
     const kept = W.house?.saved() ?? opts.house;   // the bottles on its shelf outlast the visit
     W.house = createHouse(W, { rand: R, fly: toss, grab: (d) => { outOfRace(d); floaters.grab(d.body); d.body.ghost = true; d.body.pickable = false; d.lapStart = null; },
-      arrive: (colour) => { const d = makeDuck(P.DROP.slice(), colour, 0); if (d) { dropIn(d); events.push({ type: 'arrive', x: d.body.p[0], z: d.body.p[2], colour: d.colour, id: d.id }); } return d; } });
+      arrive: (colour, spread) => { const d = makeDuck(P.DROP.slice(), colour, 0); if (d) { dropIn(d, spread); events.push({ type: 'arrive', x: d.body.p[0], z: d.body.p[2], colour: d.colour, id: d.id }); } return d; },
+      waits: () => W.collectibles.full });
     W.house.restore(kept);
-    W.ducks = []; W.selected = null; W.slides = 0; W.returns = 0; W.made = 0; W.escaped = 0; queue = 0;
+    W.ducks = []; W.selected = null; W.slides = 0; W.returns = 0; W.made = 0; W.escaped = 0; queue = 0; W.leaving = false;   // leaving: the player has said Go home, and what the boat lands now is kept for the next visit (rescue.js)
     W.glass = { s: 0.35, turn: 0, wait: 0, turns: 0 }; W.radio = false; W.station = 0; W.day = { hour: 15, run: true }; W.coolers.reset();
     W.toys = TOYS.map((t) => { const b = floaters.add({ spheres: t.spheres, rho: t.rho, p: t.at.slice(), mu: 0.3, e: 0.5 }); b.toy = t.kind; b.reach = Math.max(...t.spheres.map(([x, , z, r]) => Math.hypot(x, z) + r)); return b; });
     const S = P.SWAN, yaw = Math.atan2(-(S.into[1] - S.at[1]), S.into[0] - S.at[0]);   // facing the pool
@@ -834,10 +907,18 @@ export function createWorld(opts = {}) {
       const push = 0.45 * (1 - far) ** 2; b.v[0] += dx / far * push; b.v[2] += dz / far * push;
     }
   };
+  const GIFT_REACH = .3;   // how near its middle a press on one counts, by the largest of them and a fingertip
+  /** The gift adrift that the ray from o along d meets. */
+  const pickGift = (o, d) => W.collectibles.adrift.filter((item) => giftOf(item.id)).map(({ id, at }) => {
+    const c = [at[0] - o[0], P.SEA + .15 - o[1], at[1] - o[2]], l2 = d[0] ** 2 + d[1] ** 2 + d[2] ** 2, t = (c[0] * d[0] + c[1] * d[1] + c[2] * d[2]) / l2;
+    return { kind: 'gift', id, t, off: Math.hypot(...c.map((v, k) => v - d[k] * t)) };
+  }).filter((g) => g.t > 0 && g.off < GIFT_REACH).sort((a, b) => a.off - b.off)[0];
   W.pick = (o, d, seated = null) => {
     const raw = floaters.pick(o, d), hit = raw && !W.summons.leaving(raw.body.summonId) ? raw : null;
     solids.pose();
     const prop = solids.ray(o, d, (use) => use.kind === 'seat' && use.seat === seated);
+    const gift = pickGift(o, d);
+    if (gift && !(prop?.t < gift.t) && !(hit?.t < gift.t)) return gift;
     if (prop && (!hit || prop.t < hit.t)) return prop.use ? { ...prop.use, t: prop.t } : null;
     if (hit) return hit;
     const g = pickBlock(o, d, { half: P.HALF, top: P.PORCH + 0.1, terrainH: P.terrainH, water });

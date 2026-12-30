@@ -88,7 +88,6 @@
   "whisper": {
     "yuzu": "A yuzu fell in, and the ducks come to it.",
     "collision": "Two ducks bumped.",
-    "overtake": "One duck passed another on the slide.",
     "slideDrop": "Down the copper slide."
   },
   "trait": {
@@ -435,6 +434,12 @@
     "daisy": "Daisy",
     "tiger": "Tiger",
     "lavender": "Lavender"
+  },
+  "places": {
+    "label": "Places",
+    "pool": "The Pool",
+    "sanctuary": "The Sanctuary",
+    "afterhours": "After Hours"
   },
   "guide": {
     "first": "Press a duck to ride along with it.",

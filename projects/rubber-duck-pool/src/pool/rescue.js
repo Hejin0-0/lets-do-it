@@ -3,14 +3,14 @@ import { isleSd, JETTY } from './island.js';
 import { OAR_RATE, PLACEMENTS, SHAPES } from './props.js';
 import { P } from './layout.js';
 import { oceanAt } from './ocean.js';
-import { COLLECTIBLES } from './collectibles.js';
+import { giftOf, titleOf } from './collectibles.js';
 
 export const MOORING = [JETTY.x1 - .55, P.SEA, JETTY.z + .84];
 /** What the boat brought home in events (its 'collected' items and 'rescued' ducks), by name: the items' titles, then
  * the ducks' names; null when it brought nothing home. */
 export function broughtHome(events, ducks) {
   const of = type => events.flatMap(e => (e.type === type ? e.ids : []));
-  const names = [...of('collected').map(id => COLLECTIBLES.find(c => c.id === id).title), ...of('rescued').map(id => ducks.find(d => d.id === id)?.name ?? 'a duck')];
+  const names = [...of('collected').map(titleOf), ...of('rescued').map(id => ducks.find(d => d.id === id)?.name ?? 'a duck')];
   return names.length ? names : null;
 }
 const STEP = .4, LIMIT = 50;
@@ -66,18 +66,23 @@ function sail(a, b, water) {
 }
 export const reachable = point => !!sail([MOORING[0], MOORING[2]], point, openWater);
 
-export function createRescue(W, dropIn, collectibles) {
+/** give(id, away): what comes of an item brought home (world.js); away: with the player gone. */
+export function createRescue(W, dropIn, collectibles, give) {
   const boat = { state: 'moored', p: MOORING.slice(), yaw: .05, aboard: [], row: 0 };   // row: 0 its oars laid in it, 1 rowing
   let path = [], plans = [], targetKind = null;
   const next = () => {
     const plan=plans.shift();
     boat.target=plan.id; targetKind=plan.kind; boat.state=plan.id === null ? 'home' : 'out'; path=plan.path;
   };
-  W.sendBoat = () => {
+  /** Out for all that is adrift; of the two gifts, only for pick (its id), or the first. A pick no longer adrift sends nothing. */
+  W.sendBoat = (pick) => {
     if (boat.state !== 'moored') return false;
+    const adrift = collectibles.api.adrift;
+    if (pick && !adrift.some(item => item.id === pick)) return false;
+    const gifts = adrift.filter(item => giftOf(item.id)), one = gifts.find(item => item.id === pick) ?? gifts[0];
     const targets = [
       ...W.ducks.filter(d=>d.state==='sea').map(d=>({id:d.id, kind:'duck', at:[d.body.p[0],d.body.p[2]]})),
-      ...collectibles.api.adrift.map(item=>({id:item.id, kind:'collectible', at:item.at})),
+      ...adrift.filter(item => !gifts.includes(item) || item === one).map(item=>({id:item.id, kind:'collectible', at:item.at})),
     ].sort((a,b)=>Math.hypot(a.at[0]-boat.p[0],a.at[1]-boat.p[2])-Math.hypot(b.at[0]-boat.p[0],b.at[1]-boat.p[2]));
     if (!targets.length) return false;
     let from=[boat.p[0],boat.p[2]]; const prepared=[];
@@ -86,10 +91,11 @@ export function createRescue(W, dropIn, collectibles) {
       if (!leg) return false;
       prepared.push({id:target?.id ?? null,kind:target?.kind,path:leg}); from=to;
     }
+    if (one) collectibles.letGo(one.id);
     plans=prepared; next(); W.events.push({type:'boatOut'}); return true;
   };
   // at the mooring: the ducks aboard drop into the pool and the items aboard are collected
-  const moor = () => {
+  const moor = (away = false) => {
     const ids=boat.aboard.slice();
     for (const id of ids) { const d=W.ducks.find(x=>x.id===id); if (d) { d.stats.rescued++; d.body.ghost=false; dropIn(d); } }
     boat.aboard=[]; boat.state='moored'; boat.p=MOORING.slice(); boat.yaw=.05;
@@ -97,9 +103,10 @@ export function createRescue(W, dropIn, collectibles) {
     const collectedIds=collectibles.returnAboard(ids);
     if (duckIds.length) W.events.push({type:'rescued',ids:duckIds});
     if (collectedIds.length) W.events.push({type:'collected',ids:collectedIds});
+    for (const id of collectedIds) give(id,away);
   };
   /** The player leaving with the boat out (home.js): it ends the trip at once, so what it picked up is not lost. */
-  W.boatHome = () => { if (boat.state !== 'moored') moor(); };
+  W.boatHome = () => { if (boat.state !== 'moored') moor(true); };
   /** Room for the oars: open water on both sides of it. By the jetty and between rocks they are taken in. */
   const wide = () => openWater(boat.p[0], boat.p[2], OARS - .1);
   const step = dt => {
@@ -114,7 +121,7 @@ export function createRescue(W, dropIn, collectibles) {
       if (targetKind === 'collectible') { if (collectibles.board(boat.target)) boat.aboard.push(boat.target); }
       else { const d=W.ducks.find(x=>x.id===boat.target && x.state==='sea'); if (d) { d.state='aboard'; boat.aboard.push(d.id); } }
       next();
-    } else moor();
+    } else moor(W.leaving);
     boat.p[1]=P.SEA-.055+oceanAt(boat.p[0],boat.p[2],W.time)[0];   // (props.js: BOAT_DRAFT)
     boat.aboard.forEach((id,i)=>{ const d=W.ducks.find(x=>x.id===id); if (!d) return; const offset=(i-(boat.aboard.length-1)/2)*.15; d.body.p=[boat.p[0]+Math.cos(boat.yaw)*offset,boat.p[1]+.16,boat.p[2]-Math.sin(boat.yaw)*offset]; d.body.q=[0,Math.sin(boat.yaw/2),0,Math.cos(boat.yaw/2)]; });
   };

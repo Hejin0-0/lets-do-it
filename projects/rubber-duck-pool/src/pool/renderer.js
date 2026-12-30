@@ -19,7 +19,7 @@ import { FX_MAX, FX_FLOATS } from './fx.js';
 import { CRITTER } from './critters.js';
 import { gullMesh } from './gull.js';
 import { FEET } from './feet.js';
-import { PLACEMENTS, PROP_FLOATS, LAMPS, OAR_RATE, SHAPES, seenRuns } from './props.js';
+import { BOTTLE_LINE, OWN, PLACEMENTS, PROP_FLOATS, LAMPS, OAR_RATE, SHAPES, seenRuns } from './props.js';
 import { HOUSE, RESTS } from './house-plan.js';
 import { inHouse } from './house.js';
 import { isleBlades, isleMesh, ISLE_WGSL, JETTY } from './island.js';
@@ -381,7 +381,7 @@ fn tiles(uv: vec2f, s: f32, c: vec3f, grout: vec3f, j: f32) -> vec3f {
 // what of a slab is not its colour: how its face leans (x, z), how rough it is over the plain stone (z), how wet (w)
 var<private> SLAB: vec4f = vec4f(0.0);
 // sand in stone: three sizes of grain, each turned its own way, so that no lattice shows
-fn grit2(p: vec2f) -> f32 { return 0.42 * vround(vec2f(0.83 * p.x + 0.56 * p.y, 0.83 * p.y - 0.56 * p.x) * 71.0) + 0.34 * vround(vec2f(0.31 * p.x - 0.95 * p.y, 0.31 * p.y + 0.95 * p.x) * 137.0) + 0.24 * vround(vec2f(0.62 * p.x + 0.78 * p.y, 0.62 * p.y - 0.78 * p.x) * 263.0); }
+fn grit2(p: vec2f) -> f32 { return 0.42 * vnoise(vec2f(0.83 * p.x + 0.56 * p.y, 0.83 * p.y - 0.56 * p.x) * 71.0) + 0.34 * vnoise(vec2f(0.31 * p.x - 0.95 * p.y, 0.31 * p.y + 0.95 * p.x) * 137.0) + 0.24 * vnoise(vec2f(0.62 * p.x + 0.78 * p.y, 0.62 * p.y - 0.78 * p.x) * 263.0); }
 fn travertine(p: vec2f) -> vec3f {
   let S = 0.45;
   let row = floor(p.y / S);
@@ -409,7 +409,7 @@ fn travertine(p: vec2f) -> vec3f {
     // its arrises eased by feet, more at one end than the other; sand and moss in the joints; its face never quite flat, the pits' lips turned in
     let lo = select(fc.x, fc.x - cut, two && fc.x > cut) * S; let hi = select(1.0 - fc.x, cut - fc.x, two && fc.x <= cut) * S; let up = fc.y * S; let dn = (1.0 - fc.y) * S;
     let ease = 0.008 + 0.012 * vnoise(p * 7.0 + id); let round = vec2f(smoothstep(ease, 0.002, hi) - smoothstep(ease, 0.002, lo), smoothstep(ease, 0.002, dn) - smoothstep(ease, 0.002, up));
-    let m0 = vround(p * 21.0); let e0 = grit2(p); let swell = vec2f(vround(p * 21.0 + vec2f(0.35, 0.0)) - m0, vround(p * 21.0 + vec2f(0.0, 0.35)) - m0); let grain = vec2f(grit2(p + vec2f(0.004, 0.0)) - e0, grit2(p + vec2f(0.0, 0.004)) - e0);
+    let m0 = vnoise(p * 21.0); let e0 = grit2(p); let swell = vec2f(vnoise(p * 21.0 + vec2f(0.35, 0.0)) - m0, vnoise(p * 21.0 + vec2f(0.0, 0.35)) - m0); let grain = vec2f(grit2(p + vec2f(0.004, 0.0)) - e0, grit2(p + vec2f(0.0, 0.004)) - e0);
     let gap = min(min(lo, hi), min(up, dn)); let green = smoothstep(0.52, 0.66, vnoise(p * 1.7 + 4.0) + 0.3 * (m0 - 0.5));
     c *= 1.0 - near * 0.20 * smoothstep(0.045, 0.004, gap + 0.030 * (m0 - 0.5)); c = mix(c, vec3f(0.17, 0.20, 0.07) * (0.6 + 0.8 * e0), near * 0.75 * green * smoothstep(0.012, 0.004, gap + 0.010 * (e0 - 0.5)));
     c *= 1.0 + near * 0.20 * (e0 - 0.5) + near * 0.10 * length(round);
@@ -480,8 +480,6 @@ fn poolLight(lp: vec3f, n: vec3f) -> vec3f {
   }
   return normalize(U.tint.rgb + vec3f(1e-4)) * 0.95 * s * on;   // the pools' glow, its colour drifting by night (index.js)
 }
-/** Noise in space (0 to 1): two slices of the plane's, so nothing stretches along any axis. */
-fn noise3(p: vec3f) -> f32 { let k = floor(p.z); let t = p.z - k; return mix(vnoise(p.xy + k * vec2f(17.3, 31.7)), vnoise(p.xy + (k + 1.0) * vec2f(17.3, 31.7)), t * t * (3.0 - 2.0 * t)); }
 fn lampLight(lp: vec3f, n: vec3f) -> vec3f {
   let on = smoothstep(0.02, 0.4, U.pal[${PAL.SKY}].w);
   if (on <= 0.0 || (INDOORS && ROOM.w > 0.5)) { return vec3f(0.0); }   // (the lamps outside do not shine through the pool house's walls)
@@ -1295,8 +1293,9 @@ fn gust(x: vec2f) -> f32 {
   o.wp = toWorld(lp); o.pos = V.vp * vec4f(o.wp, 1.0); o.lp = lp;
   o.n = nWorld(vec3f(dot(r0.xyz, n), dot(r1.xyz, n), dot(r2.xyz, n)));
   o.col = select(c, c * ex.rgb, kind > 6.5 && kind < 7.5);   // dyed cloth, its own shade baked in
-  o.kind = kind; o.defl = select(d, -1.0, ex.w < 0.0); o.mp = p0; o.shut = fract(ix); o.own = floor(ix);   // under 0: part of a bottle (props.js)
+  o.kind = kind; o.defl = select(d, ex.w, ex.w < 0.0); o.mp = p0; o.shut = fract(ix); o.own = floor(ix);   // under 0: part of a bottle (props.js)
   if (kind > 21.5 && kind < 22.5) { o.col = c * ex.rgb; }   // what whirls in the jug: its own mixture's colour
+  if (kind > 12.5 && kind < 13.5) { o.col = c * ex.rgb; }   // dyed glass
   if (kind > 7.5 && kind < 8.5) { o.col = c * ex.rgb; }   // a stone: its own shade of the rock
   return o;
 }
@@ -1327,30 +1326,24 @@ fn inWave(p: vec3f) -> vec3f {
 // bleached; scuff: hair scratches; big, mid, fine, grit: the thing's own patches (0.3, 0.06, 0.013 and 0.004 units across), each gone before it is a pixel wide;
 // h: the relief of it all, in units. A pattern lies on the thing itself (i.mp), another on each of its kind (i.own).
 struct Worn { bare: f32, deep: f32, dirt: f32, run: f32, sun: f32, scuff: f32, big: f32, mid: f32, fine: f32, grit: f32, h: f32 }
-// noise whose lattice comes round every 97 cells: as good at a thousand cells out as at none (hash21 runs out of digits there)
-fn vround(p: vec2f) -> f32 {
-  let i = floor(p); let f = fract(p); let u = f * f * (3.0 - 2.0 * f); let a = i - 97.0 * floor(i / 97.0); let b = a + 1.0 - 97.0 * step(vec2f(96.5), a + 1.0);
-  return mix(mix(hash21(a), hash21(vec2f(b.x, a.y)), u.x), mix(hash21(vec2f(a.x, b.y)), hash21(b), u.x), u.y);
-}
-fn nround(p: vec3f) -> f32 { let k = floor(p.z); let t = p.z - k; return mix(vround(p.xy + k * vec2f(17.0, 31.0)), vround(p.xy + (k + 1.0) * vec2f(17.0, 31.0)), t * t * (3.0 - 2.0 * t)); }
 fn weather(i: PrOut, k: u32, up: f32, edge: f32, px: f32) -> Worn {
   var w: Worn; let q = i.mp + fract(i.own * vec3f(0.618, 0.382, 0.237)) * 9.0; let tall = 1.0 - smoothstep(0.35, 0.75, abs(up));
-  w.big = nround(q * 3.3); w.mid = 0.5; w.fine = 0.5; w.grit = 0.5;
+  w.big = fnoise3(q * 3.3); w.mid = 0.5; w.fine = 0.5; w.grit = 0.5;
   let n1 = 1.0 - smoothstep(0.0035, 0.0075, px); let n2 = 1.0 - smoothstep(0.0016, 0.0050, px); let n3 = 1.0 - smoothstep(0.0005, 0.0016, px);
-  if (n1 > 0.0) { w.mid = mix(0.5, nround(q * 16.0), n1); }
-  if (n2 > 0.0) { w.fine = mix(0.5, nround(q * 74.0), n2); }
-  if (n3 > 0.0) { w.grit = mix(0.5, nround(q * 230.0), n3); }
+  if (n1 > 0.0) { w.mid = mix(0.5, fnoise3(q * 16.0), n1); }
+  if (n2 > 0.0) { w.fine = mix(0.5, fnoise3(q * 74.0), n2); }
+  if (n3 > 0.0) { w.grit = mix(0.5, fnoise3(q * 230.0), n3); }
   let still = distance(i.mp, i.lp) < 0.002; let foot = select(i.mp.y, i.lp.y - TER, still);   // how high over the ground it stands on
   // chips: where the arris is sharp and the patch is a worn one, their rims crisp
-  var lot = 0.5; if (n1 > 0.0) { lot = nround(q * 6.7 + 31.0); }   // in lots with sound paint between, or the patch alone would dash every arris like a road
+  var lot = 0.5; if (n1 > 0.0) { lot = fnoise3(q * 6.7 + 31.0); }   // in lots with sound paint between, or the patch alone would dash every arris like a road
   let loose = select(edge * (0.42 * w.big + 0.52 * lot) + 0.40 * (w.mid - 0.5), edge * (0.34 + 0.26 * lot) + 0.16 * (w.mid - 0.5), k == 23u) + select(0.90, 0.45, k == 23u) * (w.fine - 0.5) + 0.36 * (w.grit - 0.5);   // (the lamps: rubbed all along)
   let soft = select(0.035, 0.16, k == 23u) + 0.10 * smoothstep(0.0008, 0.006, px); w.bare = smoothstep(0.52 - soft, 0.52 + soft, loose) * n1; w.deep = smoothstep(0.62 - soft, 0.62 + soft, loose) * n1;
   w.dirt = clamp(i.shut * (0.45 + 1.1 * w.mid) + 0.55 * (1.0 - smoothstep(0.0, 0.075, foot + 0.09 * (w.mid - 0.5))) * step(-0.02, foot) * (0.4 + w.big), 0.0, 1.0);
-  if (tall > 0.0 && n1 > 0.0) { let c = vec2f((q.x + q.z) * 41.0, q.y * 2.1); w.run = tall * n1 * smoothstep(0.60, 0.86, 0.72 * vround(c) + 0.28 * vround(c * vec2f(3.1, 1.7) + 7.0)) * smoothstep(0.28, 0.62, w.big + 0.25 * (vround(vec2f(c.x * 0.5, q.y * 11.0)) - 0.5)); }
+  if (tall > 0.0 && n1 > 0.0) { let c = vec2f((q.x + q.z) * 41.0, q.y * 2.1); w.run = tall * n1 * smoothstep(0.60, 0.86, 0.72 * fnoise(c) + 0.28 * fnoise(c * vec2f(3.1, 1.7) + 7.0)) * smoothstep(0.28, 0.62, w.big + 0.25 * (fnoise(vec2f(c.x * 0.5, q.y * 11.0)) - 0.5)); }
   w.sun = clamp(0.35 + 0.65 * up, 0.0, 1.0) * smoothstep(0.30, 0.72, w.big + 0.22 * (w.mid - 0.5));
   if (n3 > 0.0 && (k == 2u || k == 4u || k == 17u)) {   // hair scratches, two ways across each other, short
     let a = vec2f(dot(q, vec3f(0.62, 0.35, 0.70)), dot(q, vec3f(-0.52, 0.81, 0.27))); let b = vec2f(dot(q, vec3f(-0.30, 0.52, 0.80)), dot(q, vec3f(0.79, 0.61, -0.10)));
-    w.scuff = n3 * max(smoothstep(0.90, 0.985, 1.0 - abs(2.0 * vround(a * vec2f(14.0, 300.0)) - 1.0)) * smoothstep(0.62, 0.72, vround(a * vec2f(9.0, 40.0) + 5.0)), smoothstep(0.90, 0.985, 1.0 - abs(2.0 * vround(b * vec2f(11.0, 260.0)) - 1.0)) * smoothstep(0.66, 0.76, vround(b * vec2f(8.0, 33.0) + 9.0)));
+    w.scuff = n3 * max(smoothstep(0.90, 0.985, 1.0 - abs(2.0 * fnoise(a * vec2f(14.0, 300.0)) - 1.0)) * smoothstep(0.62, 0.72, fnoise(a * vec2f(9.0, 40.0) + 5.0)), smoothstep(0.90, 0.985, 1.0 - abs(2.0 * fnoise(b * vec2f(11.0, 260.0)) - 1.0)) * smoothstep(0.66, 0.76, fnoise(b * vec2f(8.0, 33.0) + 9.0)));
   }
   w.h = -0.00055 * w.bare + 0.00022 * w.dirt * (w.fine - 0.3) + 0.00010 * n2 * (w.fine - 0.5);
   if (k == 6u && n1 > 0.0) {   // plaster: the trowel's sweeps, sand in the lime, a hair crack here and there
@@ -1358,7 +1351,7 @@ fn weather(i: PrOut, k: u32, up: f32, edge: f32, px: f32) -> Worn {
     w.h += n1 * (0.0011 * (w.mid - 0.5) + 0.00016 * (w.fine - 0.5) + 0.00005 * (w.grit - 0.5)) - 0.0005 * w.scuff;
   }
   if (n2 > 0.0 && (k == 1u || k == 18u || k == 19u)) {   // wood: its soft grain worn lower than its hard
-    let g = select(select(vec2f(q.z, q.y + q.x), vec2f(q.x, q.y + q.z), k == 18u), vec2f(q.y, q.x + q.z), k == 1u); w.h += n2 * 0.00034 * (vround(vec2f(g.x * 6.0, g.y * 92.0)) - 0.5);
+    let g = select(select(vec2f(q.z, q.y + q.x), vec2f(q.x, q.y + q.z), k == 18u), vec2f(q.y, q.x + q.z), k == 1u); w.h += n2 * 0.00034 * (fnoise(vec2f(g.x * 6.0, g.y * 92.0)) - 0.5);
   }
   return w;
 }
@@ -1379,15 +1372,18 @@ fn weeps(p: vec3f, n: vec3f) -> vec2f {
   }
   return got;
 }
+override KIND: u32 = 99;   // the one kind these shaders are for (props.js OWN); 99: any
 fn shadeProp(i: PrOut) -> FOut {
   let v = normalize(V.eye.xyz - i.wp);
   // how the surface turns from this pixel to the next: a bevel narrower than a pixel is as rough as it turns, so that its glint does not flicker; and how sharp an edge it is (1 / its radius)
   let nx = dpdx(i.n); let ny = dpdy(i.n); let wx = dpdx(i.wp); let wy = dpdy(i.wp); let step2 = dot(wx, wx) + dot(wy, wy);
   let turns = min(0.5 * (dot(nx, nx) + dot(ny, ny)), 0.18); let sharp = (dot(nx, wx) + dot(ny, wy)) / max(step2, 1e-10);
-  var n = normalize(i.n);
-  if (dot(n, v) < 0.0) { n = -n; }
+  let k = select(u32(i.kind + 0.5), KIND, KIND < 99u); let gift = i.defl < -1.5; let bottle = gift && i.defl > -2.5;   // one of the two adrift (props.js giftParts)
+  let veinStep = vec2f(dpdx(i.shut), dpdy(i.shut)) * 32.0;
+  var n = normalize(i.n); let back = dot(n, v) < 0.0;
+  if (back) { n = -n; }
   let smooth_n = n;
-  let k = u32(i.kind + 0.5); let hard = k == 1u || k == 2u || k == 4u || k == 6u || (k >= 17u && k <= 19u) || k == 23u;
+  let hard = k == 1u || k == 2u || k == 4u || k == 6u || (k >= 17u && k <= 19u) || k == 23u;
   let scale = length(U.M[0].xyz); let px = sqrt(step2 * 0.5) / scale; let up = (U.Minv * vec4f(n, 0.0)).y * scale; var W: Worn;
   let rim = smoothstep(select(45.0, 18.0, k == 23u), select(150.0, 85.0, k == 23u), sharp * scale) * (1.0 - smoothstep(0.0025, 0.0060, px));   // an arris, as sharp as a finger's width or less
   if (hard) {
@@ -1419,7 +1415,7 @@ fn shadeProp(i: PrOut) -> FOut {
     // The shallow ivory bed is visible through the sheet. Distortion is analytic here:
     // this opaque MRT pass cannot read the resolved scene used by the later pool-water pass.
     let adv=vec2f(uv.x-t*.34,uv.y);
-    let cells=vnoise(adv*vec2f(28.0,52.0)+slope*.7);
+    let cells=fnoise(adv*vec2f(28.0,52.0)+slope*.7);
     let caust=pow(1.0-abs(cells-.51)*2.0,9.0);
     let sheet=exp(-U.sigma.rgb*0.06/max(dot(n,v),0.2));   // a few centimetres of the pools' water over the tiled channel
     let bed=vec3f(.22,.62,.64)*sheet*(1.0+1.1*caust);
@@ -1432,7 +1428,7 @@ fn shadeProp(i: PrOut) -> FOut {
     col=mix(col,vec3f(.88,.96,.96)*(ambient(n)+sunC()*.6),foam);
     // over the rim it falls into the round pool: drawn out in threads, whiter as it goes
     let fall=smoothstep(${f(P.SLIDE[P.SLIDE.length-2][0]+0.03)},${f(P.SLIDE[P.SLIDE.length-1][0])},i.mp.x);
-    let thread=.55*vnoise(vec2f(uv.y*260.0,uv.x*9.0-t*3.4))+.45*vnoise(vec2f(uv.y*110.0+7.0,uv.x*5.0-t*2.6));
+    let thread=.55*fnoise(vec2f(uv.y*260.0,uv.x*9.0-t*3.4))+.45*fnoise(vec2f(uv.y*110.0+7.0,uv.x*5.0-t*2.6));
     let white=fall*smoothstep(.62-.42*fall,.80-.25*fall,thread);
     col=mix(col,vec3f(.90,.97,.98)*(ambient(n)+sunC()*.5*max(sun,.35)),white*.9);
     col+=poolLight(i.lp,vec3f(0.0,1.0,0.0))*.35;
@@ -1442,82 +1438,98 @@ fn shadeProp(i: PrOut) -> FOut {
     if (i.defl > 0.0) {
       let q = i.mp * 26.0;
       let e = 0.05;
-      let w0 = vnoise(q.xz + q.y);
-      n = normalize(n + i.defl * 0.9 * vec3f(vnoise(q.xz + vec2f(e, 0.0) + q.y) - w0, 0.0, vnoise(q.xz + vec2f(0.0, e) + q.y) - w0) / e * 0.08);
+      let w0 = fnoise(q.xz + q.y);
+      n = normalize(n + i.defl * 0.9 * vec3f(fnoise(q.xz + vec2f(e, 0.0) + q.y) - w0, 0.0, fnoise(q.xz + vec2f(0.0, e) + q.y) - w0) / e * 0.08);
     }
     rough = 0.2 + 0.1 * max(i.defl, 0.0); f0 = 0.05; alb += vec3f(0.12) * pow(1.0 - max(dot(n, v), 0.0), 3.0);
   }
-  else if (k == 1u) { let g = i.mp.x + i.mp.z; alb *= (0.84 + 0.22 * vnoise(vec2f(g * 85.0, i.mp.y * 7.0))) * (1.0 - 0.22 * pow(vnoise(vec2f(g * 170.0 + 9.0, i.mp.y * 3.0)), 3.0)); rough = 0.6;
-    if (distance(i.mp, i.lp) < 0.002) { let foot = tideMark(i.lp) * step(isleSd(i.lp.xz), 1.6); alb = mix(mix(alb * mix(1.0, 0.45, foot.x), WEED_LIT * 0.9, foot.y), mix(alb * vec3f(0.62, 0.66, 0.42), WEED_LIT * 0.7, 0.35 + 0.5 * noise3(i.lp * vec3f(11.0, 6.0, 11.0))) * (1.0 + 1.5 * smoothstep(0.0, 0.5, SEA - i.lp.y)), foot.z);   // (deeper down the lit sand all round shows it, not the sky)
+  else if (k == 1u) { let g = i.mp.x + i.mp.z; alb *= (0.84 + 0.22 * fnoise(vec2f(g * 85.0, i.mp.y * 7.0))) * (1.0 - 0.22 * pow(fnoise(vec2f(g * 170.0 + 9.0, i.mp.y * 3.0)), 3.0)); rough = 0.6;
+    if (distance(i.mp, i.lp) < 0.002) { let foot = tideMark(i.lp) * step(isleSd(i.lp.xz), 1.6); alb = mix(mix(alb * mix(1.0, 0.45, foot.x), WEED_LIT * 0.9, foot.y), mix(alb * vec3f(0.62, 0.66, 0.42), WEED_LIT * 0.7, 0.35 + 0.5 * fnoise3(i.lp * vec3f(11.0, 6.0, 11.0))) * (1.0 + 1.5 * smoothstep(0.0, 0.5, SEA - i.lp.y)), foot.z);   // (deeper down the lit sand all round shows it, not the sky)
       rough = mix(0.6, 0.35, foot.x); }   // the jetty's posts, in the sea (made in the block's own coordinates)   // (not on an island adrift, which has no tide)
   }   // wood, its grain upright
   else if (k == 18u || k == 19u) {   // the resort's wood: its grain along the piece (x or z), a warm varnish over it
     let q = select(vec3f(i.mp.z, i.mp.y, i.mp.x), i.mp, k == 18u);
-    alb *= 0.84 + 0.22 * vnoise(vec2f(q.x * 7.0, (q.y + q.z) * 85.0)) + 0.08 * vnoise(vec2f(q.x * 22.0, (q.y - q.z) * 210.0)); rough = 0.58;
-    alb *= 1.0 - 0.26 * pow(vnoise(vec2f(q.x * 2.6 + 5.0, (q.y + q.z) * 150.0)), 3.0);
+    alb *= 0.84 + 0.22 * fnoise(vec2f(q.x * 7.0, (q.y + q.z) * 85.0)) + 0.08 * fnoise(vec2f(q.x * 22.0, (q.y - q.z) * 210.0)); rough = 0.58;
+    alb *= 1.0 - 0.26 * pow(fnoise(vec2f(q.x * 2.6 + 5.0, (q.y + q.z) * 150.0)), 3.0);
   }
-  else if (k == 2u) { rough = 0.25; f0 = 0.6; alb *= 0.92 + 0.14 * vnoise(vec2f(i.mp.y * 420.0, (i.mp.x + i.mp.z) * 9.0)); }
+  else if (k == 2u) { rough = 0.25; f0 = 0.6; alb *= 0.92 + 0.14 * fnoise(vec2f(i.mp.y * 420.0, (i.mp.x + i.mp.z) * 9.0)); }
   else if (k == 3u || k == 7u) {   // cloth: woven, or, where it lies about as a towel does, a thick looped pile
     rough = 0.9; wrap = 0.35; let near = 1.0 - smoothstep(1.2, 5.0, distance(i.wp, V.eye.xyz));
     if (near > 0.0) {
       let nl = abs((U.Minv * vec4f(smooth_n, 0.0)).xyz); let uv = select(select(i.mp.xy, i.mp.zy, nl.x > nl.z), i.mp.xz, nl.y > 0.6);
-      if (i.mp.y < 0.05) { let a = vnoise(uv * 210.0); let b = vnoise(uv * 210.0 + 31.0); let deep = 0.6 * vnoise(uv * 230.0 + 7.0) + 0.4 * vnoise(uv * 14.0); alb *= 1.0 + near * (0.30 * deep - 0.15); n = normalize(n + near * 0.34 * nWorld(vec3f(a - 0.5, 0.0, b - 0.5))); }
-      else { let w = sin(uv * 900.0 * vec2f(1.0, 1.0)); alb *= 1.0 + near * near * 0.05 * w.x * w.y + near * 0.05 * (vnoise(uv * vec2f(9.0, 240.0)) + vnoise(uv * vec2f(240.0, 9.0)) - 1.0); }
+      if (i.mp.y < 0.05) { let a = fnoise(uv * 210.0); let b = fnoise(uv * 210.0 + 31.0); let deep = 0.6 * fnoise(uv * 230.0 + 7.0) + 0.4 * fnoise(uv * 14.0); alb *= 1.0 + near * (0.30 * deep - 0.15); n = normalize(n + near * 0.34 * nWorld(vec3f(a - 0.5, 0.0, b - 0.5))); }
+      else { let w = sin(uv * 900.0 * vec2f(1.0, 1.0)); alb *= 1.0 + near * near * 0.05 * w.x * w.y + near * 0.05 * (fnoise(uv * vec2f(9.0, 240.0)) + fnoise(uv * vec2f(240.0, 9.0)) - 1.0); }
     }
   }
   else if (k == 4u) { rough = 0.4; }
-  else if (k == 5u) { rough = 0.42; wrap = 0.4; alb *= (0.90 + 0.2 * vnoise(i.lp.xz * 9.0 + i.lp.y * 7.0)) * mix(vec3f(0.80, 0.92, 1.05), vec3f(1.28, 1.06, 0.80), smoothstep(0.25, 0.75, vnoise(i.lp.xz * 0.75 + 11.0)));
-    let below = smoothstep(0.05, -0.30, up) * smoothstep(0.0, 0.25 * alb.g + 1e-4, alb.g - max(alb.r, alb.b)); alb = mix(alb, dot(alb, vec3f(0.3, 0.6, 0.1)) * vec3f(1.16, 1.50, 0.80), 0.50 * below); rough += 0.25 * below; }   // (its underside paler, dull and grey-green) a leaf: satin, one tree's yellower and the next one's deeper, the light coming through it (below)
+  else if (k == 5u) {   // a leaf: a soft sheen above; beneath it dull, a little darker and cooler (sheet 25); one tree's yellower and the next one's deeper; a dry one gone to straw
+    let dry = smoothstep(1.05, 1.55, i.col.r / max(i.col.g, 0.01)); let under = max(select(0.0, 1.0, back), 0.85 * smoothstep(0.08, -0.35, up));
+    let tree = mix(vec3f(0.82, 0.93, 1.05), vec3f(1.25, 1.05, 0.81), smoothstep(0.25, 0.75, fnoise(i.lp.xz * 0.75 + 11.0)));
+    alb *= (0.91 + 0.18 * fnoise(i.lp.xz * 9.0 + i.lp.y * 7.0)) * mix(tree, vec3f(1.0), 0.55 * dry);
+    let q = i.shut * 32.0; let a = length(veinStep);
+    if (q > 0.5 && a < 0.5) {   // its side veins (kit.py, vein): pleats, each with a thin pale line in its fold, and finer ones between
+      let det = dot(cross(wx, wy), smooth_n); let g = (veinStep.x * cross(wy, smooth_n) + veinStep.y * cross(smooth_n, wx)) * sign(det);
+      let near = 1.0 - smoothstep(0.16, 0.45, a); let fine = 1.0 - smoothstep(0.04, 0.11, a); let line = smoothstep(0.80 - a, 0.97, abs(2.0 * fract(q) - 1.0));
+      n = normalize(n - g / max(length(g), 1e-9) * (0.17 * near * sin(q * 6.2832) + 0.05 * fine * sin(q * 31.416)));
+      alb *= 1.0 + near * (0.16 * line - 0.05) + 0.035 * fine * cos(q * 31.416);
+    }
+    alb *= mix(vec3f(1.0), vec3f(0.74, 0.86, 1.02), under * (1.0 - dry));
+    rough = mix(0.47 + 0.33 * dry, 0.82, under); f0 = mix(0.036, 0.018, max(dry, under)); wrap = mix(0.42, 0.24, dry);
+  }
   else if (k == 6u) {   // plaster: trowelled, mottled a little, weathered darker toward its foot
     let q = vec2f(i.lp.x + i.lp.z, i.lp.y);
-    alb *= (0.93 + 0.07 * vnoise(q * 9.0) + 0.04 * vnoise(q * 37.0 + 3.0) - 0.035 * smoothstep(0.55, 0.8, vnoise(q * 2.2 + 7.0))) * (0.9 + 0.1 * smoothstep(0.0, 0.35, i.lp.y - TER));
+    alb *= (0.93 + 0.07 * fnoise(q * 9.0) + 0.04 * fnoise(q * 37.0 + 3.0) - 0.035 * smoothstep(0.55, 0.8, fnoise(q * 2.2 + 7.0))) * (0.9 + 0.1 * smoothstep(0.0, 0.35, i.lp.y - TER));
     alb *= vec3f(0.985, 0.915, 0.83); rough = 0.85; wrap = 0.25;   // the warm lime wash of the finished picture
   }
   else if (k == 8u) {   // stone: sea-worn, mottled, bleached on top, dark and weedy where the sea wets it
-    let big = noise3(i.lp * 4.1); let mid = noise3(i.lp * 17.0 + 5.0); let near = 1.0 - smoothstep(2.0, 7.0, distance(i.wp, V.eye.xyz));
-    var grit = 0.5; if (near > 0.0) { grit = mix(0.5, 0.55 * nround(i.lp * 78.0) + 0.45 * nround(i.lp.zxy * 171.0), near); }
+    let big = fnoise3(i.lp * 4.1); let mid = fnoise3(i.lp * 17.0 + 5.0); let near = 1.0 - smoothstep(2.0, 7.0, distance(i.wp, V.eye.xyz));
+    var grit = 0.5; if (near > 0.0) { grit = mix(0.5, 0.55 * fnoise3(i.lp * 78.0) + 0.45 * fnoise3(i.lp.zxy * 171.0), near); }
     alb *= (0.84 + 0.20 * big + 0.12 * mid + 0.16 * grit) * (0.94 + 0.10 * smoothstep(0.1, 0.9, n.y));
     if (near > 0.0) {   // near to, granite: pale and dark grains, and rosettes of lichen
-      let seed = nround(i.lp.yzx * 210.0); let rose = 0.62 * nround(i.lp * 21.0 + 40.0) + 0.38 * nround(i.lp * 88.0);
+      let seed = fnoise3(i.lp.yzx * 210.0); let rose = 0.62 * fnoise3(i.lp * 21.0 + 40.0) + 0.38 * fnoise3(i.lp * 88.0);
       alb *= 1.0 + near * (0.34 * (grit - 0.5) + 0.12 * smoothstep(0.62, 0.74, seed) - 0.24 * smoothstep(0.36, 0.24, seed));
       alb = mix(alb, vec3f(0.60, 0.59, 0.50) * (0.7 + 0.6 * grit), 0.5 * near * smoothstep(0.66, 0.72, rose) * smoothstep(0.0, 0.5, n.y));
     }
-    alb *= mix(vec3f(0.93, 0.95, 1.0), vec3f(1.03, 0.98, 0.93), smoothstep(0.3, 0.7, noise3(i.lp * 2.3 + 20.0)));
+    alb *= mix(vec3f(0.93, 0.95, 1.0), vec3f(1.03, 0.98, 0.93), smoothstep(0.3, 0.7, fnoise3(i.lp * 2.3 + 20.0)));
     // small faces over the big ones (sheet 64), half of them flush with it and half leaning their own way; here and there the edge between two worn pale, or cracked dark; ochre drifting into a violet grey; pits
     let bend = sin(i.mp.yzx * 11.0 + 1.7 * sin(i.mp.zxy * 17.0));
     let hill = step(distance(i.mp, i.lp), 0.01);   // (the hill's own stones, modelled at their size: broader faces)
-    let cell = faces(i.mp * vec3f(5.6, 7.4, 5.6) * mix(1.0, 0.36, hill) + 0.16 * bend); let stands = smoothstep(0.42, 0.62, cell.y); let some = noise3(i.mp * 7.0 + 30.0);
+    let cell = faces(i.mp * vec3f(5.6, 7.4, 5.6) * mix(1.0, 0.36, hill) + 0.16 * bend); let stands = smoothstep(0.42, 0.62, cell.y); let some = fnoise3(i.mp * 7.0 + 30.0);
     let seam = (1.0 - smoothstep(0.0, 0.16, cell.x)) * smoothstep(0.35, 0.75, some); let crack = (1.0 - smoothstep(0.0, 0.035, cell.x)) * smoothstep(0.42, 0.25, some);
-    alb *= mix(vec3f(1.07, 1.0, 0.87), vec3f(0.90, 0.93, 1.02), smoothstep(0.30, 0.70, 0.85 * noise3(i.mp * 3.4 + 50.0) + 0.15 * cell.y)) * (1.0 + (0.12 * cell.z - 0.06) * stands);
+    alb *= mix(vec3f(1.07, 1.0, 0.87), vec3f(0.90, 0.93, 1.02), smoothstep(0.30, 0.70, 0.85 * fnoise3(i.mp * 3.4 + 50.0) + 0.15 * cell.y)) * (1.0 + (0.12 * cell.z - 0.06) * stands);
     alb = mix(mix(alb, alb * 1.14 + 0.02, 0.6 * seam), alb * vec3f(0.62, 0.57, 0.55), 0.35 * crack);
     let big3 = n;
     n = normalize(n + (vec3f(cell.w, cell.z, fract(cell.w * 7.3 + cell.z)) - 0.5) * 0.86 * stands * smoothstep(0.0, 0.14, cell.x));
-    if (near > 0.0) { alb *= 1.0 - 0.35 * near * smoothstep(0.82, 0.92, noise3(i.mp * 41.0 + 3.0)); n = normalize(n + 0.12 * near * (vec3f(vnoise(i.lp.xy * 41.0 + i.lp.z * 9.0), vnoise(i.lp.yz * 41.0 + 7.0), vnoise(i.lp.zx * 41.0 + 17.0)) - 0.5) + 0.26 * near * (vec3f(nround(i.lp * 96.0), nround(i.lp.yzx * 96.0 + 20.0), nround(i.lp.zxy * 96.0 + 40.0)) - 0.5)); }
+    if (near > 0.0) { alb *= 1.0 - 0.35 * near * smoothstep(0.82, 0.92, fnoise3(i.mp * 41.0 + 3.0)); n = normalize(n + 0.12 * near * (vec3f(fnoise(i.lp.xy * 41.0 + i.lp.z * 9.0), fnoise(i.lp.yz * 41.0 + 7.0), fnoise(i.lp.zx * 41.0 + 17.0)) - 0.5) + 0.26 * near * (vec3f(fnoise3(i.lp * 96.0), fnoise3(i.lp.yzx * 96.0 + 20.0), fnoise3(i.lp.zxy * 96.0 + 40.0)) - 0.5)); }
     let tuft = smoothstep(0.03, 0.30, 1.0 - alb.r / max(alb.g, 0.001));   // the green painted on the stone, broken into ragged moss
     if (tuft > 0.0) {
       let bare = vec3f(dot(alb, vec3f(0.3, 0.6, 0.1))) * vec3f(1.10, 1.0, 0.93);
-      alb = mix(bare, alb * (0.72 + 0.5 * noise3(i.lp * 95.0)), smoothstep(0.46, 0.56, tuft + 0.55 * (noise3(i.lp * 19.0) - 0.5) + 0.35 * (noise3(i.lp * 71.0) - 0.5)));
+      alb = mix(bare, alb * (0.72 + 0.5 * fnoise3(i.lp * 95.0)), smoothstep(0.46, 0.56, tuft + 0.55 * (fnoise3(i.lp * 19.0) - 0.5) + 0.35 * (fnoise3(i.lp * 71.0) - 0.5)));
     }
-    let moss = smoothstep(0.84, 0.89, big3.y + 0.30 * (vnoise(i.lp.xz * 2.6 + 3.0) - 0.5) + 0.16 * (vnoise(i.lp.xz * 13.0) - 0.5) + 0.07 * (vnoise(i.lp.xz * 60.0) - 0.5)) * smoothstep(1.35, 1.65, i.lp.y) * step(min(i.lp.x, i.lp.z), -5.0);   // over the shoulders of the hill behind the walls
-    alb = mix(alb, mix(vec3f(0.075, 0.20, 0.025), vec3f(0.27, 0.42, 0.05), vnoise(i.lp.xz * 15.0 + i.lp.y * 9.0)) * (0.55 + 0.45 * smoothstep(0.3, 1.0, moss) + 1.4 * (grit - 0.5)), 0.94 * moss);   // a cushion: darker at its rim, tufted
-    n = normalize(n + (0.10 + 0.5 * moss) * (vec3f(vnoise(i.lp.yz * 21.0), vnoise(i.lp.xz * 21.0 + 5.0), vnoise(i.lp.xy * 21.0 + 9.0)) - 0.5) + 0.10 * (vec3f(vnoise(i.lp.yz * 6.0), vnoise(i.lp.xz * 6.0 + 5.0), vnoise(i.lp.xy * 6.0 + 9.0)) - 0.5));
-    let foot = tideMark(i.lp) * step(isleSd(i.lp.xz), 1.6); let tuft2 = 0.6 * noise3(i.lp * vec3f(34.0, 13.0, 34.0)) + 0.4 * noise3(i.lp * vec3f(97.0, 31.0, 97.0)); alb = mix(alb * mix(1.0, 0.52, foot.x), WEED_LIT * mix(vec3f(0.62, 0.60, 0.70), vec3f(1.25, 1.20, 0.90), tuft2) * (0.35 + 0.9 * grit + 0.35 * tuft2), foot.y * (0.62 + 0.38 * smoothstep(0.30, 0.55, tuft2)));   // (combed downward, thicker here and the stone through it there)
+    let moss = smoothstep(0.84, 0.89, big3.y + 0.30 * (fnoise(i.lp.xz * 2.6 + 3.0) - 0.5) + 0.16 * (fnoise(i.lp.xz * 13.0) - 0.5) + 0.07 * (fnoise(i.lp.xz * 60.0) - 0.5)) * smoothstep(1.35, 1.65, i.lp.y) * step(min(i.lp.x, i.lp.z), -5.0);   // over the shoulders of the hill behind the walls
+    alb = mix(alb, mix(vec3f(0.075, 0.20, 0.025), vec3f(0.27, 0.42, 0.05), fnoise(i.lp.xz * 15.0 + i.lp.y * 9.0)) * (0.55 + 0.45 * smoothstep(0.3, 1.0, moss) + 1.4 * (grit - 0.5)), 0.94 * moss);   // a cushion: darker at its rim, tufted
+    n = normalize(n + (0.10 + 0.5 * moss) * (vec3f(fnoise(i.lp.yz * 21.0), fnoise(i.lp.xz * 21.0 + 5.0), fnoise(i.lp.xy * 21.0 + 9.0)) - 0.5) + 0.10 * (vec3f(fnoise(i.lp.yz * 6.0), fnoise(i.lp.xz * 6.0 + 5.0), fnoise(i.lp.xy * 6.0 + 9.0)) - 0.5));
+    let foot = tideMark(i.lp) * step(isleSd(i.lp.xz), 1.6); let tuft2 = 0.6 * fnoise3(i.lp * vec3f(34.0, 13.0, 34.0)) + 0.4 * fnoise3(i.lp * vec3f(97.0, 31.0, 97.0)); alb = mix(alb * mix(1.0, 0.52, foot.x), WEED_LIT * mix(vec3f(0.62, 0.60, 0.70), vec3f(1.25, 1.20, 0.90), tuft2) * (0.35 + 0.9 * grit + 0.35 * tuft2), foot.y * (0.62 + 0.38 * smoothstep(0.30, 0.55, tuft2)));   // (combed downward, thicker here and the stone through it there)
     alb = mix(alb, WEED_DEEP, foot.z);
     rough = mix(0.82, 0.55, foot.x);   // no glossier: the sea's blue would ring its edges
   }
   else if (k == 9u) { rough = 0.12; f0 = 0.04; }   // a lamp's glass (lit by night below)
   else if (k == 10u) {   // still water (a rock pool): clear, pebbles and the sun's net on its floor, the air's breath over it
-    let at = i.lp.xz; let time = U.eye.w; let e = 0.01; let h = vnoise(at * 26.0 + time * 0.5);
-    n = normalize(n + 0.05 * vec3f(vnoise((at + vec2f(e, 0.0)) * 26.0 + time * 0.5) - h, 0.0, vnoise((at + vec2f(0.0, e)) * 26.0 + time * 0.5) - h) / (e * 26.0));
-    let stones = smoothstep(0.56, 0.64, vnoise(at * 34.0 + 0.4 * h)); alb *= 0.62 * mix(1.0, 0.62 + 0.3 * vnoise(at * 11.0), stones) * (0.80 + 1.5 * causticNet(at * 1.1 + 0.03 * h, time * 0.6) * sun);
+    let at = i.lp.xz; let time = U.eye.w; let e = 0.01; let h = fnoise(at * 26.0 + time * 0.5);
+    n = normalize(n + 0.05 * vec3f(fnoise((at + vec2f(e, 0.0)) * 26.0 + time * 0.5) - h, 0.0, fnoise((at + vec2f(0.0, e)) * 26.0 + time * 0.5) - h) / (e * 26.0));
+    let stones = smoothstep(0.56, 0.64, fnoise(at * 34.0 + 0.4 * h)); alb *= 0.62 * mix(1.0, 0.62 + 0.3 * fnoise(at * 11.0), stones) * (0.80 + 1.5 * causticNet(at * 1.1 + 0.03 * h, time * 0.6) * sun);
     rough = 0.05; f0 = 0.03;
+  }
+  else if (bottle && k == 11u) {   // the gem, so much larger than on the shelf: cut, a table and two rings of facets, some lit and some deep
+    let r = length(i.mp.xz) / 0.011; let ring = step(0.42, r) + step(0.75, r); let facet = floor(atan2(i.mp.z, i.mp.x) / (2.0 * PI) * select(8.0, 16.0, ring > 1.5) + 0.5 * ring);
+    alb *= select(0.30 + 1.25 * hash21(vec2f(facet, ring) + 5.3), 1.25, ring < 0.5); rough = 0.12; f0 = 0.08;
   }
   else if (k == 11u) { rough = 0.3; f0 = 0.05; wrap = 0.4; }   // a mural's glazed paint: soft, the light wrapping round its raised shapes
   else if (k == 12u) {   // falling water (the spa's brim and its waterfall): glassy, streaks running down it
-    let st = vnoise(vec2f(i.mp.x * 46.0 + i.mp.z * 46.0, i.mp.y * 9.0 + U.eye.w * 3.2));
+    let st = fnoise(vec2f(i.mp.x * 46.0 + i.mp.z * 46.0, i.mp.y * 9.0 + U.eye.w * 3.2));
     alb *= 0.82 + 0.4 * smoothstep(0.45, 0.85, st); rough = 0.06; f0 = 0.04; wrap = 0.5;
   }
-  else if (k == 13u) { rough = 0.05; f0 = 0.06; alb = select(alb, vec3f(0.74, 0.79, 0.89), abs(length(alb.yz * 2.0 - 1.0) - 0.5) < 0.05) * vec3f(0.50, 0.66, 0.70); }
+  else if (k == 13u) { rough = 0.05; f0 = 0.06; alb = select(alb, vec3f(0.74, 0.79, 0.89), !bottle && abs(length(alb.yz * 2.0 - 1.0) - 0.5) < 0.05) * vec3f(0.50, 0.66, 0.70); }
   else if (k == 16u) { rough=.25; }
   else if (k == 21u) { rough = 0.2; }
   else if (k == 22u) {   // water with air driven through it, or fruit going round: strings of bubbles rising by the glass, a head of froth on top
@@ -1529,6 +1541,23 @@ fn shadeProp(i: PrOut) -> FOut {
   }
   else if (k == 17u) { rough = 0.17; f0 = 0.5; }   // polished brass
   else if (k == 23u) { rough = 0.52; f0 = 0.05; }   // cast iron under dark bronze paint
+  else if (k == 24u) {   // a palm's trunk, sheaths and rope: dry, its fibres up the grain (on the dark sheaths crossed, like sacking), with fine cracks and leaf scars; greyer where the sun has bleached it, darker at its damp foot
+    let p3 = i.mp + fract(i.own * vec3f(0.618, 0.382, 0.237)) * 7.0; let luma = dot(alb, vec3f(0.3, 0.6, 0.1)); let cloth = 1.0 - smoothstep(0.06, 0.14, luma);
+    let n1 = 1.0 - smoothstep(0.0025, 0.0070, px); let n2 = 1.0 - smoothstep(0.0009, 0.0032, px); let broad = fnoise3(p3 * vec3f(5.5, 4.0, 5.5));
+    alb = mix(alb, vec3f(luma) * vec3f(1.10, 1.04, 0.96) + 0.008, 0.10 * smoothstep(0.32, 0.76, broad) * smoothstep(0.14, 0.60, i.mp.y) * (1.0 - cloth));
+    let damp = 1.0 - smoothstep(0.00, 0.11, i.mp.y + 0.04 * (broad - 0.5)); alb *= 1.0 - 0.08 * damp;
+    var crack = 0.0; var fibre = 0.5; var scar = 0.5;
+    if (n1 > 0.0) {
+      scar = fnoise3(p3 * vec3f(16.0, 62.0, 16.0));
+      let c1 = 1.0 - abs(2.0 * fnoise3(p3 * vec3f(42.0, 5.2, 42.0)) - 1.0); let c2 = 1.0 - abs(2.0 * fnoise3(p3 * vec3f(68.0, 8.5, 68.0) + vec3f(9.0, 0.0, 9.0)) - 1.0);
+      crack = n1 * max(pow(c1, 6.0), 0.7 * pow(c2, 7.0)) * smoothstep(0.32, 0.68, broad + 0.25 * (scar - 0.5));
+    }
+    if (n2 > 0.0) { let along = fnoise3(p3 * vec3f(84.0, 14.0, 84.0)); fibre = mix(0.5, mix(along, 0.5 * (along + fnoise3(vec3f((p3.x + p3.y) * 76.0, (p3.z - p3.y) * 76.0, p3.y * 28.0))), cloth), n2); }
+    alb *= (0.93 + 0.14 * broad) * (1.0 - 0.15 * crack) * (1.0 + (0.14 * (fibre - 0.5) + 0.06 * (scar - 0.5)) * n1);
+    rough = clamp(0.80 + 0.08 * (0.5 - broad) + 0.05 * crack + 0.08 * cloth + 0.04 * damp, 0.72, 0.94); f0 = 0.020; wrap = 0.24;
+    let about = normalize(cross(normalize(nWorld(vec3f(0.0, 1.0, 0.0))), n) + vec3f(1e-4, 0.0, 0.0));
+    n = normalize(n + about * ((0.18 * (fibre - 0.5) - 0.14 * crack) * n2) + normalize(cross(n, about)) * (0.10 * (scar - 0.5) * n1));
+  }
   else if (k == 20u) {   // the pools' small glazed tiles: square on the floor and the walls, in rings round the round pool's drain
     TILE_FP = distance(i.wp, V.eye.xyz) * 0.0009 / max(abs(dot(v, n)), 0.15);
     let nl = abs((U.Minv * vec4f(n, 0.0)).xyz); let rel = i.lp.xz - ROUND.xy; let rr = length(rel);
@@ -1554,7 +1583,7 @@ fn shadeProp(i: PrOut) -> FOut {
     sun *= mix(1.0, min(into / max(dot(n, U.sun.xyz), 0.05), 1.0), smoothstep(SEA + 0.01, SEA - 0.03, i.lp.y));
   }
   if (k == 11u) {   // the mural's arrises, worn pale in patches
-    let worn = smoothstep(70.0, 260.0, sharp) * (1.0 - smoothstep(1e-5, 6e-5, step2)) * smoothstep(0.30, 0.62, noise3(i.lp * 23.0));
+    let worn = smoothstep(70.0, 260.0, sharp) * (1.0 - smoothstep(1e-5, 6e-5, step2)) * smoothstep(0.30, 0.62, fnoise3(i.lp * 23.0));
     alb = mix(alb, mix(alb, vec3f(dot(alb, vec3f(0.35, 0.5, 0.15))), 0.25) * 1.45 + 0.03, 0.55 * worn); rough = mix(rough, 0.8, 0.5 * worn);
   }
   if (k == 4u && i.lp.y < SEA + 0.05 && distance(i.lp.xz, U.pal[${PAL.AFLOAT}].xy) < 0.75) {   // the boat's paint: a line of scum where the water stands (props.js: BOAT_DRAFT), weed below it
@@ -1597,9 +1626,9 @@ fn shadeProp(i: PrOut) -> FOut {
     let q = select(select(vec3f(i.mp.z, i.mp.y, i.mp.x), i.mp, k == 18u), i.mp.yxz, k == 1u); let cut = abs(select(select(face.z, face.x, k == 18u), face.y, k == 1u)); let end = smoothstep(0.75, 0.92, cut);   // sawn across
     let seen = 1.0 - smoothstep(0.0012, 0.0045, px);
     if (seen > 0.0) {   // its year rings, cut slantwise along a board into long figures, and round on its sawn end; the late wood dark and thin
-      let pith = q.yz + vec2f(0.17, 0.09) + 0.05 * vec2f(vnoise(vec2f(q.x * 1.9, 3.0 + i.own)), vnoise(vec2f(q.x * 1.9 + 7.0, 11.0 + i.own))); let year = length(pith) * 88.0 + 0.9 * vnoise(vec2f(q.x * 5.0, dot(q.yz, vec2f(37.0, 29.0))));
+      let pith = q.yz + vec2f(0.17, 0.09) + 0.05 * vec2f(fnoise(vec2f(q.x * 1.9, 3.0 + i.own)), fnoise(vec2f(q.x * 1.9 + 7.0, 11.0 + i.own))); let year = length(pith) * 88.0 + 0.9 * fnoise(vec2f(q.x * 5.0, dot(q.yz, vec2f(37.0, 29.0))));
       let ring = fract(year); let late = smoothstep(0.30, 0.86, ring) * (1.0 - smoothstep(0.90, 1.0, ring)); alb *= 1.0 + seen * mix(0.24, 0.36, end) * (0.36 - late) * (0.6 + 0.8 * hash21(vec2f(floor(year), 5.0)));
-      let split = smoothstep(0.90, 0.985, 1.0 - abs(2.0 * vnoise(vec2f(q.x * 2.7 + 3.0, (q.y + q.z) * 62.0)) - 1.0)) * smoothstep(0.52, 0.66, vnoise(vec2f(q.x * 1.6 + 9.0, (q.y + q.z) * 17.0)) + 0.18 * W.sun);
+      let split = smoothstep(0.90, 0.985, 1.0 - abs(2.0 * fnoise(vec2f(q.x * 2.7 + 3.0, (q.y + q.z) * 62.0)) - 1.0)) * smoothstep(0.52, 0.66, fnoise(vec2f(q.x * 1.6 + 9.0, (q.y + q.z) * 17.0)) + 0.18 * W.sun);
       alb *= 1.0 - 0.62 * split * seen * (1.0 - end); rough += 0.10 * late * seen;
     }
     alb *= 1.0 - 0.30 * end; rough = mix(rough, 0.85, 0.8 * end);
@@ -1624,8 +1653,11 @@ fn shadeProp(i: PrOut) -> FOut {
     let t = normalize(cross(n, nWorld(vec3f(0.0, 1.0, 0.0)) + vec3f(1e-3, 0.0, 2e-3))); let h = normalize(v + U.sun.xyz); let th = dot(t, h); let nh = max(dot(n, h), 0.0);
     c += sunC() * alb * sun * 0.9 * pow(nh, 18.0) * exp(-th * th * 0.9) * smoothstep(0.0, 0.2, dot(n, U.sun.xyz));
   }
-  if (k == 5u) { c += alb * vec3f(1.15, 1.05, 0.35) * sunC() * max(-dot(n, U.sun.xyz), 0.0) * 0.55 * sun; }
-  if (INDOORS && k == 17u && ROOM.w > 0.5) { alb = mix(alb, vec3f(0.46, 0.33, 0.16), 0.62) * (0.80 + 0.34 * vnoise(i.mp.xy * 26.0 + i.mp.z * 19.0)); }   // the pipes in the house: old brass, gone brown in places
+  if (k == 5u) {   // the light that comes through it: yellower than what it gives back, most of it looking toward the sun
+    let thin = 1.0 - 0.78 * smoothstep(1.05, 1.55, i.col.r / max(i.col.g, 0.01)); let toSun = max(-dot(n, U.sun.xyz), 0.0);
+    c += alb * thin * (vec3f(1.22, 1.14, 0.30) * sunC() * sun * toSun * (0.55 + 0.40 * pow(max(-dot(v, U.sun.xyz), 0.0), 3.0)) + vec3f(0.95, 1.08, 0.55) * ambient(-n) * 0.14 * (1.0 - 0.6 * U.pal[${PAL.SKY}].w));
+  }
+  if (INDOORS && k == 17u && ROOM.w > 0.5) { alb = mix(alb, vec3f(0.46, 0.33, 0.16), 0.62) * (0.80 + 0.34 * fnoise(i.mp.xy * 26.0 + i.mp.z * 19.0)); }   // the pipes in the house: old brass, gone brown in places
   if (k == 17u) {   // brass: what it mirrors takes its colour, over a dim satin body; a bright rim where it turns away
     let shine = 1.0 - smoothstep(0.25, 0.75, rough); let tone = alb * vec3f(0.92, 0.86, 0.95); let r = reflect(-v, n); let ry = (U.Minv * vec4f(r, 0.0)).y * scale; let mirror = env(r) * mix(0.55, 1.45, smoothstep(-0.05, 0.40, ry)) * (1.0 - 0.62 * shine * exp(-pow((ry + 0.02) / 0.13, 2.0)));   // (the dark line of what stands along the horizon is what makes it look polished)
     let F = mix(vec3f(1.0), 1.0 / max(tone, vec3f(0.25)), 0.5 * pow(1.0 - max(dot(n, v), 0.0), 5.0));
@@ -1639,6 +1671,7 @@ fn shadeProp(i: PrOut) -> FOut {
   if (bathed && k != 20u && under > -0.02) { if (under > 0.0) { c = drowned(c, min(under, 0.09), v, sun); } c = skinned(c, under, i.lp, n, 0.0014 + 0.30 * px, sun); }
   c += alb * vec3f(0.16, 0.14, 0.12) * nightK * select(0.0, 1.0, k == 0u);   // vinyl keeps its colour by night: the lamps all round
   if (k == 9u) { c += mix(alb, vec3f(1.0, 0.8, 0.55), 0.5) * vec3f(1.0, 0.72, 0.4) * 3.2 * smoothstep(0.02, 0.4, U.pal[${PAL.SKY}].w); }   // alight, warm whatever its glass
+  if (gift) { c += alb * 0.24 * nightK; }
   if (k == 9u) { c += alb * vec3f(0.62, 0.46, 0.22); }   // lit inside by day too (43)
   if (k == 21u) { c = mix(alb * vec3f(0.55, 0.50, 0.46) + c * 0.4, vec3f(0.30, 0.40, 1.0) * 5.0 + 1.1, U.pal[${PAL.HOUSE}].x); }   // the sunbed's lamps: warm at rest, alight a hard blue white
   if (k == 22u) { c += alb * (0.16 + 0.55 * U.pal[${PAL.HOUSE}].w * step(distance(i.lp, HOUSE_AT + JUG), 0.12)); }   // lit through; the potion shines
@@ -1648,20 +1681,20 @@ fn shadeProp(i: PrOut) -> FOut {
   if (wave.x > -0.03 && k != 13u) {   // under the sheet it takes the water's colour; where it comes out, a collar of foam
     let up = vec3f(0.0, 1.0, 0.0); let sheet = lit(U.pal[${PAL.SAND}].rgb * vec3f(0.45, 1.14, 1.42), nWorld(up), v, 0.2, 0.03, sun, 0.1);
     c = mix(c, sheet, clamp(0.25 + 0.55 * wave.y + wave.x * 3.0, 0.0, 0.92) * smoothstep(-0.004, 0.006, wave.x));
-    let ring = (1.0 - smoothstep(0.004, 0.018, abs(wave.x + 0.004))) * smoothstep(0.25, 0.6, vnoise(i.lp.xz * 70.0 + U.eye.w * 0.7) + 0.25);
+    let ring = (1.0 - smoothstep(0.004, 0.018, abs(wave.x + 0.004))) * smoothstep(0.25, 0.6, fnoise(i.lp.xz * 70.0 + U.eye.w * 0.7) + 0.25);
     c = mix(c, vec3f(0.94, 0.955, 0.95) * (ambient(nWorld(up)) + sunC() * 0.6 * sun), ring * 0.9 * step(0.2, sideways));
   }
   var out = opaque(c, i.wp);
-  if (i.defl < 0.0 && i.mp.x < 0.125) { out.d.y = 1.0; }   // sealed in a bottle: the sea gathers no froth on it (fsOcean)
+  if (i.defl < 0.0 && i.defl > -2.5 && i.mp.x < 0.125) { out.d.y = 1.0; }   // sealed in a bottle: the sea gathers no froth on it (fsOcean)
   if (k == 13u) {   // clear acrylic and glass: a faint body, denser seen along the wall, the sky and the sun mirrored on it
     let c = max(dot(n, v), 0.0); let F = 0.04 + 0.96 * pow(1.0 - c, 5.0); let edge = pow(1.0 - c, 2.2);
     let shine = 0.55 * pow(max(dot(n, normalize(v + vec3f(0.25, 1.5, 0.35))), 0.0), 70.0) + 0.22 * pow(max(dot(n, normalize(v + vec3f(-0.9, 0.35, -0.6))), 0.0), 45.0);
-    let a = 0.12 + 0.62 * edge; let hot = sunC() * min(specGGX(n, v, U.sun.xyz, pow(0.00007 + turns, 0.25)), 40.0) * 0.06 * sun;
-    out.c = vec4f(alb * (ambient(n) + sunC() * 0.35 * sun + lampLight(i.lp, n)) * a + env(reflect(-v, n)) * F * 0.8 + hot + shine * (ambient(n) + sunC() * 0.2), clamp(a + F * 0.8 + shine, 0.0, 1.0));
+    let a = 0.12 + select(0.0, 0.20, bottle) + 0.62 * edge; let hot = sunC() * min(specGGX(n, v, U.sun.xyz, pow(0.00007 + turns, 0.25)), 40.0) * 0.06 * sun;
+    out.c = vec4f(alb * (ambient(n) + sunC() * 0.35 * sun + lampLight(i.lp, n) + select(0.0, 0.5, bottle) * U.pal[${PAL.SKY}].w) * a + env(reflect(-v, n)) * F * 0.8 + hot + shine * (ambient(n) + sunC() * 0.2), clamp(a + F * 0.8 + shine, 0.0, 1.0));
     let round = i.col.yz * 2.0 - 1.0;
-    if (abs(length(round) - 0.5) < 0.05) {   // the clear tube: the pump's water runs up its wall in ropes and beads, thick at its foot, thin past the bend
+    if (!bottle && abs(length(round) - 0.5) < 0.05) {   // the clear tube: the pump's water runs up its wall in ropes and beads, thick at its foot, thin past the bend
       let s = i.col.x * ${f(P.tube.len)}; let T = U.eye.w; let a = normalize(round); let w = vec3f(a * 1.5, s * 1.6 - T * 1.5);
-      let rope = noise3(w + vec3f(0.0, 0.0, 0.8 * noise3(vec3f(a * 2.0, s * 3.0 - T * 0.8)))); let bead = noise3(vec3f(a * 7.0, s * 11.0 - T * 5.2)) * noise3(vec3f(a * 4.0 + 5.0, s * 5.0 - T * 3.6));
+      let rope = fnoise3(w + vec3f(0.0, 0.0, 0.8 * fnoise3(vec3f(a * 2.0, s * 3.0 - T * 0.8)))); let bead = fnoise3(vec3f(a * 7.0, s * 11.0 - T * 5.2)) * fnoise3(vec3f(a * 4.0 + 5.0, s * 5.0 - T * 3.6));
       let low = (U.Minv * vec4f(n, 0.0)).y;   // lying down, it keeps to the bottom of the tube
       let much = mix(1.0, 0.55, smoothstep(0.3, 1.3, s)) * mix(1.0, smoothstep(0.35, -0.5, low * sign(dot(n, normalize(i.n)))), smoothstep(0.9, 1.4, s));
       let sheet = smoothstep(0.62 - 0.30 * much, 0.78 - 0.18 * much, rope) * much; let foam = clamp(smoothstep(0.30, 0.46, bead) * much + 0.75 * (1.0 - smoothstep(0.02, 0.16, s)) * smoothstep(0.35, 0.6, bead + 0.35 * rope), 0.0, 1.0);
@@ -1669,10 +1702,10 @@ fn shadeProp(i: PrOut) -> FOut {
       out.c = mix(out.c, film + out.c * (1.0 - film.a), sheet); out.c = mix(out.c, vec4f(vec3f(0.92, 0.97, 0.98) * lit_, 1.0), foam * 0.62);
     }
     if (i.lp.y < SEA + 0.25 && i.lp.y > SEA - 0.3 && isleSd(i.lp.xz) > 1.0) {   // a bottle adrift (props.js): under its waterline the glass is all but gone, along it the water climbs and froths
-      let up = i.mp.y + 0.034 + 0.004 * (vnoise(i.mp.xz * 60.0 + U.eye.w * 0.9) - 0.5);
+      let up = select(i.mp.y + 0.034, (i.mp.y - ${f(BOTTLE_LINE)}) * 3.5, bottle) + 0.004 * (fnoise(i.mp.xz * 60.0 + U.eye.w * 0.9) - 0.5);
       let neck = smoothstep(0.080, 0.112, i.mp.x) * step(abs(i.mp.z), 0.05); out.c = mix(out.c, vec4f(vec3f(0.62, 0.80, 0.80) * (ambient(n) + sunC() * 0.45 * sun) + env(reflect(-v, n)) * 0.10, 1.0), neck * (0.34 + 0.4 * edge));   // the neck's thick glass, so the cork is seen to stop it
       out.c = mix(out.c * 0.22, out.c, smoothstep(-0.003, 0.003, up));
-      let line = (1.0 - smoothstep(0.0006, 0.0022, abs(up))) * mix(0.1, 1.0, smoothstep(0.35, 0.6, vnoise(i.mp.xz * 90.0 - U.eye.w))); let white = vec3f(0.90, 0.95, 0.96) * (ambient(nWorld(vec3f(0.0, 1.0, 0.0))) + sunC() * 0.6 * sun);
+      let line = (1.0 - smoothstep(0.0006, 0.0022, abs(up))) * mix(0.1, 1.0, smoothstep(0.35, 0.6, fnoise(i.mp.xz * 90.0 - U.eye.w))); let white = vec3f(0.90, 0.95, 0.96) * (ambient(nWorld(vec3f(0.0, 1.0, 0.0))) + sunC() * 0.6 * sun);
       out.c = mix(out.c, vec4f(white, 1.0), 0.85 * line);
     }
   }
@@ -1832,7 +1865,7 @@ fn stirred(x: vec2f) -> vec3f {
     let A = U.pal[${PAL.AFLOAT} + j]; if (A.w <= 0.0) { continue; }
     let q = x - A.xy; let l = length(q); let ring = l - A.z; if (l > A.z + 1.6) { continue; }
     let swell = 0.75 + 0.25 * vnoise(q * 3.0 + time * 0.3);
-    o += vec3f(q / max(l, 0.01) * cos(ring * 42.0 - time * 4.2) * 0.22 * swell * exp(-max(ring, 0.0) * 3.4) * smoothstep(-0.05, 0.03, ring), 0.0);
+    o += vec3f(q / max(l, 0.01) * cos(ring * 42.0 - time * 4.2) * 0.22 * A.w * swell * exp(-max(ring, 0.0) * 3.4) * smoothstep(-0.05, 0.03, ring), 0.0);
   }
   return o;
 }
@@ -1840,6 +1873,12 @@ fn stirred(x: vec2f) -> vec3f {
 fn seaMirror(p: vec3f, s: vec2f, v: vec3f, t: f32) -> vec4f {
   if (v.y > 0.62 || t > 60.0) { return vec4f(0.0); }   // looked at from above the sea shows its floor
   var r = reflect(-v, normalize(vec3f(-s.x * 0.55, 1.0, -s.y * 0.55))); r.y = max(r.y, 0.02); r = normalize(r);
+  // the underside of the jetty, its planks and the beams that carry them, which the picture does not show: without it the open sky lies in the water beneath
+  var under = vec4f(0.0); var rise = 0.0;
+  if (t < 20.0) {
+    let o = (U.Minv * vec4f(p, 1.0)).xyz; let d = (U.Minv * vec4f(r, 0.0)).xyz; rise = max(${f(JETTY.y - 0.17)} - o.y, 0.0) / max(d.y, 0.02); let deck = o.xz + d.xz * rise;
+    under = vec4f(vec3f(0.34, 0.20, 0.11) * ambient(vec3f(0.0, -1.0, 0.0)), smoothstep(-0.16, 0.04, min(min(deck.x - ${f(JETTY.x0)}, ${f(JETTY.x1)} - deck.x), 0.46 - abs(deck.y - ${f(JETTY.z)}))) * (1.0 - smoothstep(9.0, 16.0, rise)) * (1.0 - smoothstep(12.0, 20.0, t)));
+  }
   var was = 0.0; var step = 0.07 + t * 0.005; var front = true;   // (it goes into a thing where it was before what is seen there and is behind it a step on, however far behind)
   for (var k = 0; k < 18; k++) {
     let at = was + step; let q = p + r * at;
@@ -1859,12 +1898,13 @@ fn seaMirror(p: vec3f, s: vec2f, v: vec3f, t: f32) -> vec4f {
       if (y > SEA + 0.015 && abs(miss) < 0.05 + 0.02 * t) {   // (not the sea's own floor, nor something it only went by behind the edge of)
         let edge = min(min(hit.x, 1.0 - hit.x), min(hit.y, 1.0 - hit.y)); let px = 0.35 * V.vp[1][1] * 0.03 * b / t;   // the farther off the thing, the more the little waves smear it up and down
         let col = 0.4 * textureSampleLevel(sceneTex, linS, hit, 0.0).rgb + 0.3 * textureSampleLevel(sceneTex, linS, hit + vec2f(0.0, px), 0.0).rgb + 0.3 * textureSampleLevel(sceneTex, linS, hit - vec2f(0.0, px), 0.0).rgb;
-        return vec4f(min(col, vec3f(3.0)), smoothstep(0.0, 0.08, edge) * (1.0 - smoothstep(9.0, 16.0, b)) * smoothstep(SEA + 0.015, SEA + 0.06, y) * (1.0 - smoothstep(0.15, 0.95, abs(miss) / (0.05 + 0.02 * t))));   // (surer or less sure, not one or the other from pixel to pixel)
+        let sure = smoothstep(0.0, 0.08, edge) * (1.0 - smoothstep(9.0, 16.0, b)) * smoothstep(SEA + 0.015, SEA + 0.06, y) * (1.0 - smoothstep(0.15, 0.95, abs(miss) / (0.05 + 0.02 * t))) * select(1.0, 1.0 - under.a, b > rise);   // (surer or less sure, not one or the other from pixel to pixel; and hidden by the planks if it stands beyond them)
+        let both = sure + under.a * (1.0 - sure); return vec4f(mix(under.rgb, min(col, vec3f(3.0)), sure / max(both, 1e-4)), both);
       }
     }
     was = at; step *= 1.30;
   }
-  return vec4f(0.0);
+  return under;
 }
 @fragment fn fsOcean(i: OcOut) -> @location(0) vec4f {
   var s = vec2f(0.0);
@@ -2166,6 +2206,8 @@ export async function createRenderer(gpu, canvas, mesh, ducks, ocean, props, qua
   gpu.device.queue.writeTexture({ texture: shore }, shoreField(cutAt(P.SEA, props)), { bytesPerRow: SHORE.n }, [SHORE.n, SHORE.n]);
   const sea = oceanMesh(), isle = isleMesh(), gull = gullMesh(), turf = isleBlades(isle, 1750, bare);
   const twin = { constants: { INDOORS: 1 }, when: (f) => f.U[UO.PAL + 4 * (PAL.HOUSE + 1) + 3] >= 0.5 };   // the pool house is open to look into (house.js houseLight)
+  const solids = { vs: 'vsProp', fs: 'fsProp', buffers: VB_PROP, vert: props.vert, index: props.index, solid: true };
+  const drawProps = (p, view, f) => { const s = seenRuns(props.runs, f.inst, propBase(mesh), ...view); for (let i = 0; i < s.length; i += 2) p.drawIndexed(s[i + 1], 1, s[i]); };   // only what the camera, or the sun's map, takes in
   const renderer = await createDioramaRenderer(gpu, canvas, {
     N: P.GN, half: P.HALF, terrainH: groundH, terrainNormal: P.terrainNormal, groundMask: P.zones, base: P.SEA - 1.5,
     wgsl: WGSL + duckWGSL(duckBase(mesh) / 4) + hatWGSL(hatBase(mesh) / 4) + fxWGSL(fxBase(mesh) / 4) + propWGSL(propBase(mesh) / 4) + GRASS_WGSL + POOL_WATER_WGSL + OCEAN_WGSL + ISLE_WGSL + ISLE_LAYER_WGSL, waterFS: 'fsPoolWater', backdrop: backdrop(oceanSpectrum().variance),
@@ -2176,8 +2218,8 @@ export async function createRenderer(gpu, canvas, mesh, ducks, ocean, props, qua
       { vs: 'vsDuck', fs: 'fsDuckOver', twin, buffers: VB_DUCK, ...ducks.clear, over: true, count: (f) => f.nDucks, draw: (p, f) => drawDucks(p, f, 'clear') },
       { vs: 'vsHat', fs: 'fsProp', twin, buffers: VB_HAT, ...props.hats, shadow: true, solid: true, count: (f) => f.hatRuns?.length || 0, draw: (p, f) => drawHats(p, f) },
       { vs: 'vsOcean', fs: 'fsOcean', buffers: VB_OCEAN, vert: sea.vert, index: sea.index, texture: ocean.texture, map: shore, water: true },
-      { vs: 'vsProp', fs: 'fsProp', twin, buffers: VB_PROP, vert: props.vert, index: props.index, shadow: true, solid: true,
-        draw: (p, f, n, sun) => { const s = sun ? seenRuns(props.runs, f.inst, propBase(mesh), f.U, sun, f.U, UO.M) : seenRuns(props.runs, f.inst, propBase(mesh), f.cam, 0, f.U, UO.M, canvas.height); for (let i = 0; i < s.length; i += 2) p.drawIndexed(s[i + 1], 1, s[i]); } },   // only what the camera, or the sun's map, takes in
+      { ...solids, twin, shadow: true, draw: (p, f, n, sun) => drawProps(p, sun ? [f.U, sun, f.U, UO.M] : [f.cam, 0, f.U, UO.M, canvas.height, twin.when(f) ? -1 : OWN.length], f) },
+      ...OWN.map((KIND, own) => ({ ...solids, constants: { KIND }, count: (f) => (twin.when(f) ? 0 : 1), draw: (p, f) => drawProps(p, [f.cam, 0, f.U, UO.M, canvas.height, own], f) })),
       { vs: 'vsGrass', fs: 'fsGrass', buffers: VB_FX, vert: GRASS_BLADE.vert, index: GRASS_BLADE.index, count: () => GRASS_BLADES, solid: true },
       { vs: 'vsTurf', fs: 'fsGrass', buffers: VB_TURF, vert: turf.vert, index: turf.index, solid: true },
       { vs: 'vsProp', fs: 'fsPropClear', twin, buffers: VB_PROP, vert: props.glassVert, index: props.glassIndex, over: true },

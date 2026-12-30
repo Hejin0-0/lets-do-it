@@ -4,6 +4,7 @@
 // reader reads is in the real controls (seat-menu.js, book-view.js).
 import LeonSans from '../../vendor/leonsans/leonsans.js';
 
+export const EDGE = 20;   // the least room between a word and the window's edge, in CSS px
 const PAPER = '#fffdf4', HALO = 'rgba(6,16,20,.78)';   // over the scene, one ink at every hour: paper-white, its soft dark edge holds it off sand and sky
 const kept = new Map();
 let slip = null;
@@ -19,6 +20,19 @@ export const wrap = (text, max, size, weight) => text.split(' ').reduce((out, w)
   if (joined && width(joined, size, weight) <= max) out[out.length - 1] = joined; else out.push(w);
   return out;
 }, []);
+/** Where a word goes, wide to either side of its middle: at (x, y), or the nearest place clear of the words that are there
+ * already (taken: [x0, y0, x1, y1] each) and of the edges of a window W by H. */
+export function clearSpot(x, y, wide, size, taken, W, H) {
+  const fit = (v, room, all) => (2 * room > all ? all / 2 : Math.max(room, Math.min(all - room, v))), across = (v) => fit(v, wide + EDGE, W), down = (v) => fit(v, size / 2 + EDGE, H);
+  // round each word there is, the middles this one's may not come to
+  const kept = taken.map(([x0, y0, x1, y1]) => [x0 - wide - size * 0.6, y0 - size * 0.85, x1 + wide + size * 0.6, y1 + size * 0.85]), free = (a, b) => !kept.some(([x0, y0, x1, y1]) => a > x0 && a < x1 && b > y0 && b < y1);
+  let best = [across(x), down(y)], least = Infinity;
+  if (free(...best)) return best;
+  for (const a of [x, ...kept.flatMap((k) => [k[0], k[2]])].map(across)) for (const b of [y, ...kept.flatMap((k) => [k[1], k[3]])].map(down)) {
+    const far = Math.hypot(a - x, b - y); if (far < least && free(a, b)) { least = far; best = [a, b]; }
+  }
+  return best;
+}
 /** text at (x, y), y its middle. o: { size, weight, colour, align (-1 from the left, 0, 1 to the right), p (0 to 1
  * written), halo (a soft edge of this colour, over a scene) }. */
 export function word(g, text, x, y, { size, weight = 520, colour, align = 0, p = 1, halo = null }) {

@@ -37,6 +37,7 @@ export function createSanctuaryCameraRig({
   controls,
   bounds = { xMin: -18.5, xMax: 17.5, zMin: -14.0, zMax: 23.5 },
   isBlocked = () => false,
+  isRiding = () => false,
   onMove = null,
   onReset = null,
   onToggleMute = null,
@@ -108,10 +109,11 @@ export function createSanctuaryCameraRig({
     }
     const dx = Number(heldMove.has('KeyD')) - Number(heldMove.has('KeyA'));
     const dz = Number(heldMove.has('KeyS')) - Number(heldMove.has('KeyW'));
-    const walkLen = Math.hypot(dx, dz);
-    const turn = Number(heldMove.has('ArrowLeft')) - Number(heldMove.has('ArrowRight'));
+    const riding = isRiding(); // beside a duck one does not walk off: the same keys go round it, nearer and farther
+    const walkLen = riding ? 0 : Math.hypot(dx, dz);
+    const turn = Number(heldMove.has('ArrowLeft')) - Number(heldMove.has('ArrowRight')) + (riding ? dx : 0);
     const tilt = Number(heldMove.has('ArrowDown')) - Number(heldMove.has('ArrowUp'));
-    const zoomDir = Number(heldZoomOut.size > 0) - Number(heldZoomIn.size > 0);
+    const zoomDir = Number(heldZoomOut.size > 0) - Number(heldZoomIn.size > 0) + (riding ? dz : 0);
     if (!walkLen && !turn && !tilt && !zoomDir) return false;
 
     const step = Math.min(0.05, Math.max(0.001, dt)) * (heldMove.has('ShiftLeft') || heldMove.has('ShiftRight') ? 2.2 : 1.0);

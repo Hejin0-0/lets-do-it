@@ -1,7 +1,7 @@
 // probe.mjs — run index.html in real Chrome, report console errors + runtime stats + a screenshot.
 // Zero dependencies: drives Chrome over CDP using Node 22's global WebSocket.
 //
-// usage: node tools/probe.mjs [--wait 6000] [--shot out.png] [--url file://...] [--eval "expr"]
+// usage: node tools/probe.mjs [--wait 6000] [--until "expr": then on till it holds, a minute at most] [--shot out.png] [--url file://...] [--eval "expr"]
 //        [--w 1600] [--h 900] [--mobile] [--headful] [--webgpu] [--reduced-motion] [--serve dist --path '#11']
 // --serve serves a built folder (a project's dist/) on a free local port for this run only, and --path is
 // appended to its address. --webgpu turns WebGPU on (the Mac's GPU, headless). --mobile is a 390x844 phone.
@@ -21,6 +21,7 @@ const arg = (k, d) => { const i = argv.indexOf('--' + k); return i === -1 ? d : 
 const flag = (k) => argv.includes('--' + k)
 
 const WAIT = +arg('wait', 6000)
+const UNTIL = arg('until', '')
 const MOBILE = flag('mobile')
 const W = +arg('w', MOBILE ? 390 : 1600)
 const H = +arg('h', MOBILE ? 844 : 900)
@@ -155,6 +156,7 @@ ws.addEventListener('message', async (e) => {
 const t0 = Date.now()
 await S('Page.navigate', { url: URL_ })
 await new Promise(r => setTimeout(r, WAIT))
+if (UNTIL) for (const end = Date.now() + 60000; Date.now() < end; await new Promise(r => setTimeout(r, 100))) if ((await S('Runtime.evaluate', { expression: `!!(${UNTIL})`, returnByValue: true })).result.value) break
 
 let stats = null, evalErr = null
 try {

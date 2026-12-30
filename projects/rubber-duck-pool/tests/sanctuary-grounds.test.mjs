@@ -9,7 +9,8 @@ import { raiseWaterways } from '../src/sanctuary/waterways.js';
 import { furnishGarden } from '../src/sanctuary/garden.js';
 import { raisePier } from '../src/sanctuary/pier.js';
 import { FLOCK, playerOf, swimmerAt } from '../src/sanctuary/flock.js';
-import { cutByArea, fewer, simplifierReady } from '../src/sanctuary/lod.js';
+import { fewer, simplifierReady } from '../src/sanctuary/backroom.js';
+import { cutByArea } from '../src/sanctuary/lod.js';
 import { DESIGNS } from '../src/sanctuary/designs.js';
 import { SEA_WAVES } from '../src/sanctuary/sea-waves.js';
 import { alongSlide, slideLine } from '../src/sanctuary/terrace.js';
@@ -100,7 +101,7 @@ test('the coarse version of a shape is lighter and stays where the shape was, in
   await simplifierReady;
   const ball = new THREE.SphereGeometry(1, 48, 32);
   for (const g of [ball, ball.toNonIndexed()]) {
-    const left = fewer(g, 0.02), box = new THREE.Box3();
+    const left = fewer({ points: g.attributes.position.array, index: g.index?.array, error: 0.02 }), box = new THREE.Box3();
     assert.ok(left.length > 60 && left.length < ball.index.count / 3);
     for (const k of left) box.expandByPoint(at(g.attributes.position, k));
     assert.ok(box.min.distanceTo(new THREE.Vector3(-1, -1, -1)) < 0.06 && box.max.distanceTo(new THREE.Vector3(1, 1, 1)) < 0.06);

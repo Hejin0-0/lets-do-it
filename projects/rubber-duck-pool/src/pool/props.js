@@ -12,7 +12,7 @@ import { srgbToLinear } from '@lid/diorama/math.js';
 import { RESORT_SHAPES } from './resort-shapes.js';
 import { COOLER_SITES, LID_OPEN } from './cooler-sites.js';
 import { LID_MODELS, lidModels, lidPose } from './lid.js';
-import { HOUSE_PARTS, housePose } from './house.js';
+import { COLOUR, HOUSE_PARTS, MODEL_OF, housePose } from './house.js';
 import { HOUSE } from './house-plan.js';
 import { COLONNADE } from './scenery.js';
 import { STATIONS } from './radio.js';
@@ -20,7 +20,8 @@ import { P } from './layout.js';
 import { isleH, isleSd, isleCover, shoreCalm, JETTY } from './island.js';
 import { oceanAt } from './ocean.js';
 import { SIGN, written } from './title.js';
-import { COLLECTIBLES } from './collectibles.js';
+import { HATS } from './ducks.js';
+import { COLLECTIBLES, GIFTS } from './collectibles.js';
 
 export const PROP_FLOATS = 16;   // four vec4 a placement: its 3x4 transform as rows, then its tint
 const k = (v) => v * P.K;
@@ -41,6 +42,19 @@ const laid = (model, x, z, yaw, tint, l, w) => {
 const TEAL = '#36a9a4', MAGENTA = '#dc2f86', CORAL = '#ef5148', PINK = '#ff8fa8', MILK = '#fff4dc';   // the resort's cloth and its blooms
 const STEEP = 0.12;   // the most a plant may be seated below the ground at its centre: past that it stands on a drop, its foot in the air
 
+/** What a gift adrift (GIFTS) is made of, its front along x and its waterline at y 0: the pool house's bottle, its glass dyed,
+ * with the thing standing in it, big enough to be told from the sea chair; or a hat on a lifebuoy. fit: where the part sits. */
+const BOTTLE = { scale: 4.6, draft: .075, thing: { shell: .78, star: .52, gem: 2.35, fruit: 1.55 } }, BUOY_DRAFT = .005, HAT_ACROSS = .36;   // (the party hat from its brim up: its elastic hangs through the ring)
+export const BOTTLE_LINE = BOTTLE.draft / BOTTLE.scale;   // where the sea stands on that bottle (its own lengths)
+function giftParts({ kind, of }) {
+  if (kind === 'reply') {
+    const [thing] = MODEL_OF[of], fit = A.mul(A.t(0, -BOTTLE.draft, 0), A.s(BOTTLE.scale)), [lo, hi] = SHAPES[thing].bounds;
+    return [{ model: 'hs_bottle', fit, dye: COLOUR[of] }, { model: thing, fit: A.mul(fit, A.t(0, .044, 0), A.rz(-Math.PI / 2), A.s(BOTTLE.thing[of]), A.t(...lo.map((v, i) => -(v + hi[i]) / 2))) }];
+  }
+  const model = `hat_${HATS[of].id}`, [at, hi] = SHAPES[model].bounds, lo = [at[0], model === 'hat_party' ? .04 : at[1], at[2]], size = HAT_ACROSS / Math.max(...hi.map((v, i) => v - lo[i]));
+  return [{ model: 'lifebuoy', fit: A.t(0, -BUOY_DRAFT, 0) }, { model, fit: A.mul(A.t(0, .04 - BUOY_DRAFT, 0), A.s(size), A.t(-(lo[0] + hi[0]) / 2, -lo[1], -(lo[2] + hi[2]) / 2)) }];
+}
+
 /** Every placement: { model, tint?, follow? ('toy0' 'toy1' 'toy2' 'swan' 'radio': posed each frame) or at, yaw, scale }; an
  * inflatable's ring [R, r, side] (its tube's radius and thickness, the side its neck or palm stands on) lets the props
  * layer let the air out of it (the world's deflate, in place of a tint). */
@@ -49,6 +63,7 @@ export const PLACEMENTS = (() => {
     { model: 'swan', follow: 'swan', ring: [P.SWAN.R, P.SWAN.r, 1] }, { model: 'radio', follow: 'radio' }];
   // Each collectible is its own model (tools/resort/finds.py): adrift or aboard, and in the pool once summoned.
   for (const {id} of COLLECTIBLES) list.push({ model: `collectible-${id}`, follow: 'collectible', collectibleId: id });
+  for (const g of GIFTS) for (const part of giftParts(g)) list.push({ ...part, follow: 'collectible', collectibleId: g.id });
   for (const {id} of COLLECTIBLES) list.push({ model: `collectible-${id}`, follow: 'summon', summonId: id });
   const put = (model, x, z, y, yaw = 0, scale = 1, tint) => list.push({ model, at: [x, y ?? P.terrainH(x, z), z], yaw, scale, tint });
   for (const [s, tint] of [[P.SEATS[0], TEAL], [P.SEATS[1], TEAL]]) put('chair', s.at[0], s.at[1], s.y, s.yaw, 1, tint);   // the seats (P.SEATS)
@@ -238,7 +253,8 @@ function dress(list) {
 
 const LIN = Array.from({ length: 256 }, (_, b) => { const c = b / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
 /** A props file's bytes (an ArrayBuffer) against its shape table as V (ten floats a vertex: position, unit normal, linear
- * colour, kind), H (how closed in each vertex is, 0 to 255: where dirt gathers) and I (each model's indices from its first
+ * colour, kind), H (how closed in each vertex is, 0 to 255: where dirt gathers; on a leaf, which side vein it lies on, in
+ * eighths: kit.py, vein) and I (each model's indices from its first
  * vertex): 20 bytes a vertex in it (position float32 x3, normal snorm8 x3, kind, colour as sRGB bytes x3, H: tools/resort/pack.py). */
 export function decodeProps(bin, shapes, file = 'props') {
   const nv = shapes.vertices, ni = shapes.indices;
@@ -269,11 +285,8 @@ export function lighten({ V, I, vertex, vertices, index, indices }, simplify) {
   return { near: ix, glass, far: simplify.simplifyWithAttributes(ix, at, 3, look, 7, [0.1, 0.1, 0.1, 0.3, 0.3, 0.3, 1], null, 0, ERR, ['ErrorAbsolute'])[0], shade: simplify.simplify(ix, at, 3, 0, ERR, ['ErrorAbsolute'])[0] };
 }
 
-/** The props' models (public/props, fetched next to the page) as the one mesh the layer draws: position, normal, colour,
- * kind and the placement's number (its fraction: how closed in it is there), 11 floats a vertex; its index holds every placement near, then every one far, then in
- * shade (lighten), and runs says where each lies in the three: [first, count] of each. */
 /** How loose a thing hangs at a place on its model (0: held fast, 1: free): the cabana's curtains, between the rail and the tie and
- * below it, and the edge of its roof; a parasol's hem; the bougainvillea where it falls from the wall. The wind takes these (renderer.js vsProp). */
+ * below it, and the edge of its roof; a parasol's hem and the pool house's awning's; the bougainvillea where it falls from the wall. The wind takes these (renderer.js vsProp). */
 const HANGS = {
   cabana(x, y, z) {
     const a = Math.abs(x), b = Math.abs(z);
@@ -281,8 +294,15 @@ const HANGS = {
     return a > 0.61 || b > 0.55 ? 0.16 * Math.min(1, Math.max(0, (0.872 - y) / 0.06)) : 0;
   },
   parasol: (x, y, z) => (Math.hypot(x, z) > 0.44 ? 0.20 * Math.min(1, Math.max(0, (0.835 - y) / 0.05)) : 0),
+  poolhouse_front: (x, y, z) => (z > 0.99 && Math.abs(x) < 0.5 ? 0.35 * Math.min(1, Math.max(0, (0.974 - y) / 0.075)) : 0),
   bougain: (x, y) => Math.min(1, Math.max(0, (-0.03 - y) / 0.34)),
 };
+/** The kinds with a shader each: one that does them all is slow at every one of them. */
+export const OWN = [5, 8, 6];
+/** The props' models (public/props, fetched next to the page) as the one mesh the layer draws: position, normal, colour,
+ * kind and the placement's number (its fraction: how closed in it is there), 11 floats a vertex; its index holds every placement near, then every one far, then in
+ * shade (lighten), and runs says where each lies in the three: [first, count] of each, the triangles of each of the OWN kinds
+ * together and those of all the others last: cuts says where each of these ends. */
 export async function loadProps() {
   const read = async (file, shapes) => {
     const r = await fetch(new URL(`props/${file}`, document.baseURI));
@@ -307,11 +327,16 @@ export async function loadProps() {
       const p = PLACEMENTS[pi], M = poseOf(p);
       for (let q = v; q < v + m.vertices; q++) { const w = A.apply(M, [vert[q * 11], vert[q * 11 + 1], vert[q * 11 + 2]]); vert[q * 11 + 1] += isleH(w[0], w[2]) - p.at[1]; }
     }
-    const l = light.get(m), lods = LODS.map((k, j) => { const first = next[j]; for (const q of l[k]) index[next[j]++] = q + v; return [first, l[k].length]; });
+    const l = light.get(m), cuts = [], lods = LODS.map((k, j) => {
+      const first = next[j], tris = [...OWN, 0].map(() => []);
+      for (let q = 0; q < l[k].length; q += 3) { const own = OWN.indexOf(Math.floor(vert[(l[k][q] + v) * 11 + 9])); tris[own < 0 ? OWN.length : own].push(q); }
+      cuts[j] = tris.map((of) => { for (const q of of) for (let c = 0; c < 3; c++) index[next[j]++] = l[k][q + c] + v; return next[j] - first; });
+      return [first, l[k].length];
+    });
     for (const q of l.glass) glass.push(q + v);
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (let q = v; q < v + m.vertices; q++) for (let k = 0; k < 3; k++) { const u = vert[q * 11 + k]; if (u < lo[k]) lo[k] = u; if (u > hi[k]) hi[k] = u; }
-    runs.push({ at: lo.map((u, k) => (u + hi[k]) / 2), r: Math.hypot(...lo.map((u, k) => hi[k] - u)) / 2, lods });
+    runs.push({ at: lo.map((u, k) => (u + hi[k]) / 2), r: Math.hypot(...lo.map((u, k) => hi[k] - u)) / 2, lods, cuts });
     v += m.vertices;
   });
   // Acrylic has its own compact non-shadow-casting mesh.
@@ -325,8 +350,9 @@ const SIDES = new Float32Array(20), SEEN = [];
 /** The stretches [first, count, first, count, ...] of the props' index to draw: the placements poseProps wrote into inst from
  * base that are not hidden and whose ball reaches into the view. vp, m: the view's and the block's matrices (columns), each
  * from its offset. tall: the picture's height in pixels, by which one far enough for its lighter mesh to look the same is
- * drawn with that; 0 for the sun's map: the shapes only. The list is the same array every time. */
-export function seenRuns(runs, inst, base, vp, vpAt, m, mAt, tall = 0) {
+ * drawn with that; 0 for the sun's map: the shapes only. own: of each only the triangles of that one of the OWN kinds
+ * (OWN.length: of the others); without it all of them. The list is the same array every time. */
+export function seenRuns(runs, inst, base, vp, vpAt, m, mAt, tall = 0, own = -1) {
   const row = (r, c) => { let s = 0; for (let k = 0; k < 4; k++) s += vp[vpAt + 4 * k + r] * m[mAt + 4 * c + k]; return s; };
   for (let c = 0; c < 4; c++) { const x = row(0, c), y = row(1, c), w = row(3, c); SIDES[c] = w + x; SIDES[4 + c] = w - x; SIDES[8 + c] = w + y; SIDES[12 + c] = w - y; SIDES[16 + c] = w; }
   const px = tall * Math.hypot(row(1, 0), row(1, 1), row(1, 2)) / (Math.hypot(row(3, 0), row(3, 1), row(3, 2)) || 1) / 2;   // a unit's height in the picture at a distance of 1
@@ -340,7 +366,8 @@ export function seenRuns(runs, inst, base, vp, vpAt, m, mAt, tall = 0) {
     let out = false;
     for (let p = 0; p < 20 && !out; p += 4) out = SIDES[p] * X + SIDES[p + 1] * Y + SIDES[p + 2] * Z + SIDES[p + 3] < -r;
     if (out) continue;
-    const away = SIDES[16] * X + SIDES[17] * Y + SIDES[18] * Z + SIDES[19] - r, [first, count] = b.lods[!tall ? 2 : away * SUB > px * ERR * size ? 1 : 0];
+    const away = SIDES[16] * X + SIDES[17] * Y + SIDES[18] * Z + SIDES[19] - r, lod = !tall ? 2 : away * SUB > px * ERR * size ? 1 : 0;
+    const from = own > 0 ? b.cuts[lod][own - 1] : 0, first = b.lods[lod][0] + from, count = (own < 0 ? b.lods[lod][1] : b.cuts[lod][own]) - from;
     if (!count) continue;
     if (SEEN.length && SEEN[SEEN.length - 2] + SEEN[SEEN.length - 1] === first) SEEN[SEEN.length - 1] += count; else SEEN.push(first, count);
   }
@@ -360,15 +387,16 @@ export const CROWNS = PALMS.map((p) => {
 });
 
 /** What hides the sea from the sea chair (block-local x, z, radius, and for a crown the height its fronds hang down to):
- * palm trunks, torch and lamp posts and parasol poles, and the palms' crowns. The world keeps a visit's item out from
- * behind them. */
+ * palm trunks, torch and lamp posts and parasol poles, the palms' crowns, and the loungers' backs ([x, z, radius, , the
+ * height of their top]). The world keeps what a visit sets adrift out from behind them (world.js inSight). */
 // ponytail: each post counts at its foot; a palm that leans far would need its trunk as a segment.
 const POST = { palm: .1, palm2: .07, palm3: .08, torch: .04, lantern: .05, parasol: .03 };
 // Each palm model's fronds (its leaves in resort.bin, model units; tests/props-place.test.mjs checks them against the file): the lowest tip's
 // height, and the farthest tip from the centre of its footprint.
 export const FRONDS = Object.fromEntries(['palm', 'palm2', 'palm3'].map((m) => [m, SHAPES[m].fronds]));
 export const SEA_VIEW_OCCLUDERS = [...PLACEMENTS.filter((p) => p.at && POST[p.model]).map((p) => [p.at[0], p.at[2], POST[p.model] * p.scale]),
-  ...PALMS.map((p, i) => [CROWNS[i][0], CROWNS[i][1], FRONDS[p.model].reach * p.scale, p.at[1] + FRONDS[p.model].low * p.scale])];
+  ...PALMS.map((p, i) => [CROWNS[i][0], CROWNS[i][1], FRONDS[p.model].reach * p.scale, p.at[1] + FRONDS[p.model].low * p.scale]),
+  ...PLACEMENTS.filter((p) => p.model === 'lounger').map((p) => { const M = poseOf(p), [x, , z] = A.apply(M, [0.35, 0, 0]); return [x, z, 0.16, undefined, A.apply(M, [0.45, SHAPES.lounger.bounds[1][1], 0])[1]]; })];
 
 // What a camera must not fly through: the parasols' and the cabana's canopies, the palms' crowns and trunks, lamps and poles, the slide's tube: [x, z, radius, foot, top].
 const CANOPIES = [...PLACEMENTS.filter((p) => p.at && /^(parasol|cabana)$/.test(p.model)).map((p) => { const [lo, hi] = SHAPES[p.model].bounds; return [p.at[0], p.at[2], hi[0] * p.scale, p.at[1] + 0.7 * hi[1] * p.scale, p.at[1] + hi[1] * p.scale]; }),
@@ -380,13 +408,14 @@ const WALLS = [[-P.HALF, P.WALL_L, 0, P.TER + 1.66, -P.HALF, P.FRONT], [-P.HALF,
 export const clearance = ([x, y, z]) => Math.min(...WALLS.map(([a, b, c, d, e, f]) => Math.hypot(Math.max(a - x, 0, x - b), Math.max(c - y, 0, y - d), Math.max(e - z, 0, z - f))),
   ...CANOPIES.map(([a, b, r, lo, hi]) => Math.hypot(Math.max(0, Math.hypot(x - a, z - b) - r), Math.max(0, lo - y, y - hi))));
 
-const TINTS = PLACEMENTS.map((p) => (p.tint ? srgbToLinear(p.tint) : [1, 1, 1]));
+const TINTS = PLACEMENTS.map((p) => p.dye ?? (p.tint ? srgbToLinear(p.tint) : [1, 1, 1]));
 const FIXED = PLACEMENTS.map((p) => (p.at ? poseOf(p) : null));
 // In the pool an item is a toy among the ducks; out at sea, ten units off, it is drawn larger so it can be seen from the sea
 // chair, and floats with its lowest DRAFT (model units) under the surface: an island's rim, a bottle up to the sea inside it.
 const COLLECTIBLE_SCALE = .8, COLLECTIBLE_SEA_SCALE = 1.3, COLLECTIBLE_DRAFT = { diorama: .024, bottle: .058 }, COLLECTIBLE_BOB = .004, COLLECTIBLE_BOB_RATE = 1.5, COLLECTIBLE_ABOARD_HEIGHT = .3, COLLECTIBLE_ABOARD_OFFSET = .5;
-const BOTTLED = PLACEMENTS.map((p) => (/-bottle/.test(p.model) ? -1 : 0));   // what is in a bottle stays dry (renderer.js)
-const LIFT = PLACEMENTS.map((p) => (p.follow === 'collectible' ? (-SHAPES[p.model].bounds[0][1] - COLLECTIBLE_DRAFT[p.model.split('-')[1]]) * COLLECTIBLE_SEA_SCALE : 0));
+const BOTTLED = PLACEMENTS.map((p) => (/-bottle/.test(p.model) ? -1 : p.collectibleId?.startsWith('reply') ? -2 : p.collectibleId?.startsWith('hat') ? -3 : 0));   // what is in a bottle stays dry; -2: a gift's bottle, -3: a gift's hat, both of which keep their colour by night (renderer.js)
+const LIFT = PLACEMENTS.map((p) => (p.follow === 'collectible' && !p.fit ? (-SHAPES[p.model].bounds[0][1] - COLLECTIBLE_DRAFT[p.model.split('-')[1]]) * COLLECTIBLE_SEA_SCALE : 0));
+const SEA_FIT = PLACEMENTS.map((p) => (p.follow === 'collectible' ? p.fit ?? A.s(COLLECTIBLE_SEA_SCALE) : null)), EYE = P.SEATS[1].eye;
 const BOAT_PLACEMENT = PLACEMENTS.find((p) => p.follow === 'boat');
 const HIDDEN = A.s(0); // Degenerate geometry casts no shadow and covers no pixels.
 
@@ -434,7 +463,7 @@ export function glassAt({ glass: { turn } }) {
 export function adriftTops(W) {
   return (W.collectibles?.adrift ?? []).map(({ id, at: [x, z] }) => {
     const i = PLACEMENTS.findIndex(p => p.follow === 'collectible' && p.collectibleId === id), [h] = seaAt(x, z, W.time);
-    const top = SHAPES[PLACEMENTS[i].model].bounds[1][1] * COLLECTIBLE_SEA_SCALE;
+    const top = Math.max(...PLACEMENTS.flatMap((p, k) => (p.collectibleId === id && p.follow === 'collectible' ? [A.apply(SEA_FIT[k], [0, SHAPES[p.model].bounds[1][1], 0])[1]] : [])));
     return [x, P.SEA + h + LIFT[i] + COLLECTIBLE_BOB * Math.sin(W.time * COLLECTIBLE_BOB_RATE) + top, z];
   });
 }
@@ -462,11 +491,12 @@ export function poseProps(buf, base, W) {
     else if (p.follow === 'house') m = housePose(p, W);
     else if (p.follow === 'collectible') {
       const item = collectibles.get(p.collectibleId);
-      if (item?.state === 'adrift') {
+      if (item?.state === 'adrift' || item?.state === 'drifting') {
         const [x,z] = item.at, [h, gx, gz] = seaAt(x,z,W.time);
-        m = A.mul(A.t(x, P.SEA + h + LIFT[i] + COLLECTIBLE_BOB * Math.sin(W.time * COLLECTIBLE_BOB_RATE), z), A.rz(Math.atan(gx) * 0.9 + 0.03 * Math.sin(W.time * 1.1)), A.rx(-Math.atan(gz) * 0.9 + 0.05 * Math.sin(W.time * 0.8 + 1)), A.s(COLLECTIBLE_SEA_SCALE));   // leaning with the wave under it
+        m = A.mul(A.t(x, P.SEA + h + LIFT[i] + COLLECTIBLE_BOB * Math.sin(W.time * COLLECTIBLE_BOB_RATE), z), A.rz(Math.atan(gx) * 0.9 + 0.03 * Math.sin(W.time * 1.1)), A.rx(-Math.atan(gz) * 0.9 + 0.05 * Math.sin(W.time * 0.8 + 1)),   // leaning with the wave under it
+          p.fit ? A.ry(Math.atan2(z - EYE[2], EYE[0] - x) + 0.3 * Math.sin(W.time * 0.31)) : A.id(), A.s(item.size ?? 1), SEA_FIT[i]);   // a gift keeps its front to the sea chair
       } else if (item?.state === 'aboard') {
-        m = A.mul(boatAt(BOAT_PLACEMENT, W.time, W.boat), A.t((W.boat.aboard.indexOf(item.id) - (W.boat.aboard.length - 1) / 2) * COLLECTIBLE_ABOARD_OFFSET, COLLECTIBLE_ABOARD_HEIGHT, 0), A.s(COLLECTIBLE_SEA_SCALE));
+        m = A.mul(boatAt(BOAT_PLACEMENT, W.time, W.boat), A.t((W.boat.aboard.indexOf(item.id) - (W.boat.aboard.length - 1) / 2) * COLLECTIBLE_ABOARD_OFFSET, COLLECTIBLE_ABOARD_HEIGHT, 0), SEA_FIT[i]);
       } else m = HIDDEN;
     }
     else if (p.follow === 'summon') {

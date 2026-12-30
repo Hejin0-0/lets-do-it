@@ -20,8 +20,12 @@ export const inHouse = (station, p) => A.apply(FRAME[station], p);
 const local = (station, p) => inHouse(station, p).map((v, i) => v - HOUSE.at[i]);   // in the house's lengths
 
 export const KINDS = ['shell', 'star', 'gem', 'fruit'], ROOM_FOR = 3, SHELF = HOUSE.shelf.z.length;
-const MODEL_OF = { shell: ['shell', 0.34], star: ['starfish', 0.36], gem: ['hs_gem', 1], fruit: ['hs_fruit', 1] };
-const COLOUR = { shell: [0.90, 0.42, 0.40], star: [0.95, 0.30, 0.08], gem: [0.10, 0.62, 0.72], fruit: [1.0, 0.50, 0.04] };   // linear
+export const MODEL_OF = { shell: ['shell', 0.34], star: ['starfish', 0.36], gem: ['hs_gem', 1], fruit: ['hs_fruit', 1] };
+export const COLOUR = { shell: [0.90, 0.42, 0.40], star: [0.95, 0.30, 0.08], gem: [0.10, 0.62, 0.72], fruit: [1.0, 0.50, 0.04] };   // linear
+/** The rare ducks (DESIGNS) that answer a bottle of each kind, once every page is found: the ship, the two from the sky, the
+ * crystal, and the music box, its brass the colour of the fruit. */
+export const ANSWERS = Object.fromEntries(Object.entries({ shell: ['03-bottle_ship'], star: ['12-mini_astronaut', '14-starlight_aurora'], gem: ['13-koi_pond_crystal'], fruit: ['15-clockwork_musicbox'] })
+  .map(([kind, ids]) => [kind, ids.map((id) => DESIGNS.findIndex((d) => d.id === id))]));
 /** Where the duck sits at each station: its place, the way it faces and its size there. */
 const SIZE = 0.62;
 const SPOT = {
@@ -37,11 +41,12 @@ const SPOT = {
 const HOP = 0.55, JET = 2.6, SPIN = 2.4, BAKED = 75, BRONZED = 240, MINI = 45, GLOWS = 120, REPLY = 40, SPRINGY = 150;   // seconds; SPRINGY: how long a well-pumped duck bounces on the water
 const LEAK = 0.05, SQUIRT = 0.115, HELD = 1.1;   // the valves' pressure lost a second; the air in one step on the pump; how long the needle must stand in the green
 
-/** W: the world; o: { rand, fly(d, from, to, T, H) -> sends duck d through the air to land in the big pool, grab(d), arrive(design | null) -> a new duck of a rare design }. */
-export function createHouse(W, { rand, fly, grab, arrive }) {
+/** W: the world; o: { rand, fly(d, from, to, T, H) -> sends duck d through the air to land in the big pool, grab(d), arrive(design | null, spread) -> a new duck of a rare design, dropped in over the pool (spread: how far from its middle, 0 to 1),
+ * waits() -> whether an answer waits to be fetched from the sea, every page being found }. */
+export function createHouse(W, { rand, fly, grab, arrive, waits }) {
   const H = {
     shown: false, inside: false, door: 0, doorTo: 0, station: 'room',
-    guest: null, soap: 0, boost: 0, whirl: 0, shelf: [], sea: null, reply: 0,
+    guest: null, soap: 0, boost: 0, whirl: 0, shelf: [], sea: null, reply: 0, sent: null, promised: false,   // sent: the kind of the bottle that waits for its reply; promised: this visit's gift is that reply
     tan: null, valves: null, pump: null, blend: null,
   };
   const say = (what, more = {}) => W.events.push({ type: 'house', what, ...more });
@@ -213,13 +218,23 @@ export function createHouse(W, { rand, fly, grab, arrive }) {
   /** Bottle i off the shelf and into the sea at the jetty's end; a reply comes some time after. */
   function launch(i) {
     if (H.reply > 0 || !H.shelf[i]) return false;
-    H.sea = { items: H.shelf[i], t: 0 }; H.shelf.splice(i, 1); H.reply = REPLY; say('adrift'); return true;
+    H.sea = { items: H.shelf[i], t: 0 }; H.sent = H.sea.items.at(-1); H.shelf.splice(i, 1); H.reply = REPLY; say('adrift'); return true;
   }
   function stepSea(dt) {
     if (H.sea && (H.sea.t += dt) > REPLY) H.sea = null;
-    if (!(H.reply > 0) || (H.reply -= dt) > 0) return;
+    if (!(H.reply > 0) || waits() || (H.reply -= dt) > 0) return;
     const rare = DESIGNS.map((d, i) => i).filter((i) => DESIGNS[i].unexpected && !W.ducks.some((d) => d.colour === i));   // a duck of a rare design none of which is here
     if (rare.length && arrive(rare[Math.floor(rand() * rare.length)])) say('reply'); else H.reply = 5;
+  }
+  /** The kind that waits for its reply, which this visit's gift now is; null: none, or one from an older save, of any kind. */
+  function promise() { H.promised = H.reply > 0; return H.promised ? H.sent : null; }
+  /** A gift bottle of a kind brought home: a rare duck of it, or, with none missing or the player gone, the bottle on the shelf;
+   * with no room there it is still to come. The new duck. */
+  function answer(kind, away) {
+    const rare = away ? [] : ANSWERS[kind].filter((i) => !W.ducks.some((d) => d.colour === i)), d = rare.length ? arrive(rare[Math.floor(rand() * rare.length)], 0.2) : null;   // near the middle of the pool: the sea chair sees that past the slide's pillars
+    if (d || H.shelf.length < SHELF) { if (!d) H.shelf.push([kind]); if (H.promised) H.reply = 0; }
+    else if (!(H.reply > 0)) { H.reply = REPLY; H.sent = kind; }
+    H.promised = false; say('answered'); return d;
   }
 
   // ----- every step -----
@@ -268,7 +283,7 @@ export function createHouse(W, { rand, fly, grab, arrive }) {
   }
   let puffed = 0;
   Object.assign(H, {
-    invite, out, wear, set, dial, stop, poke, turn, foot, add, run, bottle, give, empty, launch,
+    invite, out, wear, set, dial, stop, poke, turn, foot, add, run, bottle, give, empty, launch, promise, answer,
     /** Whether the duck may hop into the jug, and it does. */
     dip() { const B = H.blend; if (!H.guest || H.guest.spot !== 'blend' || B.items.length || B.potion || B.on) return false; B.lidV = 1.1; hop('jug', { T: 0.6, h: 0.24 }); return true; },
     /** The player turns to a station: the duck goes along. */
@@ -278,8 +293,8 @@ export function createHouse(W, { rand, fly, grab, arrive }) {
       const g = H.guest, to = SPOT[name] ? name : 'room'; if (g && !g.jet && !g.pant && g.spot !== to && g.move?.to !== to) hop(to, { h: to === 'room' || to === 'valves' ? 0.14 : 0.30, T: 0.65 });   // (at the shelf it stays on its rug)
     },
     open(v) { if (H.doorTo !== +!!v) say('door'); H.doorTo = v ? 1 : 0; },
-    saved: () => ({ shelf: H.shelf.map((s) => s.slice()), owed: H.reply > 0 ? 1 : 0 }),
-    restore(s) { H.shelf = (Array.isArray(s?.shelf) ? s.shelf : []).filter((b) => Array.isArray(b) && b.length && b.length <= ROOM_FOR && b.every((k) => KINDS.includes(k))).slice(0, SHELF); H.reply = s?.owed ? REPLY / 2 : 0; },
+    saved: () => ({ shelf: H.shelf.map((s) => s.slice()), owed: H.reply > 0 ? H.sent ?? 1 : 0 }),
+    restore(s) { H.shelf = (Array.isArray(s?.shelf) ? s.shelf : []).filter((b) => Array.isArray(b) && b.length && b.length <= ROOM_FOR && b.every((k) => KINDS.includes(k))).slice(0, SHELF); H.reply = s?.owed ? REPLY / 2 : 0; H.sent = KINDS.includes(s?.owed) ? s.owed : null; },
     step(dt) {
       H.door += clamp(H.doorTo - H.door, -dt / 0.7, dt / 0.7);
       stepTan(dt); stepValves(dt); stepPump(dt); stepBlend(dt); stepGuest(dt); stepDucks(dt); stepSea(dt);

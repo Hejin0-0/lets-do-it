@@ -372,20 +372,23 @@ function copyStandardPropsToNode(src, dst) {
  * edges and stray cushions round them; a patch is cushions crowded together, dark between, fuzzed at the tips. */
 export const mossGrowth = Fn(() => {
   const p = positionWorld;
-  const up = smoothstep(0.45, 0.92, normalize(normalWorldGeometry).y);
-  const pixel = length(fwidth(p));
-  const near = float(1.0).sub(smoothstep(0.004, 0.016, pixel)), mid = float(1.0).sub(smoothstep(0.014, 0.05, pixel));
-  // cushions of every size run into one another; from afar only their mean is left
-  const swell = noise(p.mul(8.5)).mul(0.42).add(noise(p.mul(21.0).add(4.0)).mul(0.30)).add(noise(p.mul(47.0).add(8.0)).mul(0.16));
-  const cushion = saturate(swell.mul(mid).add(0.58)).toVar();
-  const patch = noise(p.mul(1.15)).mul(0.75).add(noise(p.mul(4.1).add(9.0)).mul(0.42));
-  const depth = patch.add(up.mul(0.40)).add(cushion.sub(0.55).mul(0.55)).sub(0.36).toVar(); // how thick it lies
-  const cover = smoothstep(0.0, 0.05, depth).mul(up);
-  const fuzz = noise(p.mul(230.0)).mul(0.30).add(noise(p.mul(96.0)).mul(0.24)).mul(near);
-  const lit = smoothstep(0.22, 0.95, cushion.add(fuzz)).mul(smoothstep(-0.02, 0.24, depth).mul(0.65).add(0.35));
-  const hue = smoothstep(-0.35, 0.4, noise(p.mul(0.63).add(31.0)));
-  const deep = vec3(0.012, 0.024, 0.007), tip = mix(vec3(0.052, 0.096, 0.018), vec3(0.118, 0.136, 0.026), hue);
-  return vec4(mix(deep, tip, lit), cover);
+  const up = smoothstep(0.45, 0.92, normalize(normalWorldGeometry).y), moss = vec4(0).toVar();
+  If(up.greaterThan(0), () => {
+    const pixel = length(fwidth(p));
+    const near = float(1.0).sub(smoothstep(0.004, 0.016, pixel)), mid = float(1.0).sub(smoothstep(0.014, 0.05, pixel));
+    // cushions of every size run into one another; from afar only their mean is left
+    const swell = noise(p.mul(8.5)).mul(0.42).add(noise(p.mul(21.0).add(4.0)).mul(0.30)).add(noise(p.mul(47.0).add(8.0)).mul(0.16));
+    const cushion = saturate(swell.mul(mid).add(0.58)).toVar();
+    const patch = noise(p.mul(1.15)).mul(0.75).add(noise(p.mul(4.1).add(9.0)).mul(0.42));
+    const depth = patch.add(up.mul(0.40)).add(cushion.sub(0.55).mul(0.55)).sub(0.36).toVar(); // how thick it lies
+    const cover = smoothstep(0.0, 0.05, depth).mul(up);
+    const fuzz = noise(p.mul(230.0)).mul(0.30).add(noise(p.mul(96.0)).mul(0.24)).mul(near);
+    const lit = smoothstep(0.22, 0.95, cushion.add(fuzz)).mul(smoothstep(-0.02, 0.24, depth).mul(0.65).add(0.35));
+    const hue = smoothstep(-0.35, 0.4, noise(p.mul(0.63).add(31.0)));
+    const deep = vec3(0.012, 0.024, 0.007), tip = mix(vec3(0.052, 0.096, 0.018), vec3(0.118, 0.136, 0.026), hue);
+    moss.assign(vec4(mix(deep, tip, lit), cover));
+  });
+  return moss;
 });
 
 /** Metres between a surface and where it looks up its shadow. */
@@ -573,16 +576,17 @@ export function attachCartoonDuckFeatures(duckRoot, designId = '01-classic') {
   });
 
   let stickerOutline = null;
-  if (bodyMesh && bodyMesh.geometry) {
-    const outlineGeo = getSmoothOutlineGeometry(bodyMesh.geometry, 0.055);
-    stickerOutline = new THREE.Mesh(outlineGeo, createStickerOutlineMat());
+  const drawOutline = () => {
+    if (!bodyMesh?.geometry) return null;
+    stickerOutline = new THREE.Mesh(getSmoothOutlineGeometry(bodyMesh.geometry, 0.055), createStickerOutlineMat());
     stickerOutline.name = `${duckRoot.name}_StickerOutline`;
     stickerOutline.visible = false;
     stickerOutline.castShadow = false;
     stickerOutline.receiveShadow = false;
     stickerOutline.raycast = () => {};
     bodyMesh.add(stickerOutline);
-  }
+    return stickerOutline;
+  };
 
   let beautyMark = null;
   if (designId === '01-classic' && eyeL) { // it belongs under the modelled eye
@@ -602,7 +606,8 @@ export function attachCartoonDuckFeatures(duckRoot, designId = '01-classic') {
     eyeR,
     eyeLBaseScaleY: eyeL ? eyeL.scale.y : 1,
     eyeRBaseScaleY: eyeR ? eyeR.scale.y : 1,
-    stickerOutline,
+    /** Made when it is first asked for: working one out takes about 12 ms. */
+    get stickerOutline() { return stickerOutline ?? drawOutline(); },
     beautyMark,
     stickerActive: false,
   };
@@ -611,7 +616,7 @@ export function attachCartoonDuckFeatures(duckRoot, designId = '01-classic') {
 }
 
 export function setDuckStickerHighlight(rig, active, shake = 0) {
-  if (!rig || !rig.stickerOutline) return;
+  if (!rig || (!active && !rig.stickerActive) || !rig.stickerOutline) return;
   rig.stickerActive = Boolean(active);
   rig.stickerOutline.visible = rig.stickerActive;
   if (rig.stickerOutline.material?.uniforms?.uShake) {
@@ -629,7 +634,7 @@ export function updateCartoonDuckRig(rig, {
   sleepingEyes = false,
 } = {}) {
   if (!rig) return;
-  if (rig.stickerOutline?.visible && rig.stickerOutline.material?.uniforms) {
+  if (rig.stickerActive && rig.stickerOutline.material?.uniforms) {
     rig.stickerOutline.material.uniforms.uTime.value = time;
     rig.stickerOutline.material.uniforms.uShake.value = squeezePressure;
   }

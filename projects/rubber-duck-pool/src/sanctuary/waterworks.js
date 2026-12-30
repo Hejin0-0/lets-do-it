@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import {
   If, Fn, normalize, select, abs, asin, atan, floor, attribute, modelScale, cameraProjectionMatrix, cameraViewMatrix,
   cameraWorldMatrix, clamp, cos, dot, exp, float, fract, fwidth, length, max, mix, mx_worley_noise_float, normalView,
-  normalWorldGeometry, output, positionGeometry, positionViewDirection, positionWorld, pow, screenUV, sin, smoothstep, sqrt, tan, uniform,
+  normalWorldGeometry, output, positionGeometry, positionView, positionViewDirection, positionWorld, pow, refract, screenUV, sin, smoothstep, sqrt, tan, uniform, uniformArray,
   materialOpacity, positionLocal, uv, varying, varyingProperty, vec2, vec3, vec4, viewportOpaqueMipTexture,
 } from 'three/tsl';
 import { noise } from './noise.js';
@@ -165,6 +165,8 @@ function spray() {
 }
 
 const TOWER = { x: 7.75, z: 13.2, bottom: -2.1 };
+/** The middle of each duck riding up the glass tower (w: 1, or 0 for nobody). */
+const uRiders = uniformArray(Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 0, 0))), riders = [0, 1, 2, 3].map((i) => uRiders.element(i));
 /** Air rising up the glass tower: beads that swell and sway as they climb, clear but for a bright rim and a glint. */
 function bubbles(count = 900) {
   const geo = new THREE.InstancedBufferGeometry().copy(new THREE.CircleGeometry(1, 20)), bead = [];
@@ -238,7 +240,8 @@ function liftJet() {
   // a plume of fine bubbles, thick in the middle and thinning to nothing at its sides
   const strand = noise(ring(1.7)).add(noise(ring(4.6)).mul(0.6)).toVar(), grain = noise(p.mul(vec3(62, 40, 62)).sub(vec3(0, uTime.mul(62), 0))).mul(0.6).add(noise(p.mul(vec3(140, 95, 140)).sub(vec3(0, uTime.mul(120), 0))).mul(0.5));
   const facing = clamp(abs(dot(normalView, positionViewDirection)), 0, 1), out = smoothstep(LEVEL - 0.03, LEVEL + 0.05, p.y), white = smoothstep(-0.55, 0.85, strand.add(grain));
-  const m = clearSurface({ side: THREE.FrontSide }, 'M_Lift_Jet', mix(pow(facing, 1.6).mul(white.mul(0.60).add(0.05)), edge().mul(0.25).add(white.mul(0.66)), out), mix(vec3(0.10, 0.40, 0.40), vec3(0.88, 0.97, 0.97), white.mul(0.8).add(0.2)).mul(daylight().mul(0.85).add(0.15)), out);
+  const parted = riders.map((d) => fade(0.16, 0.36, length(p.sub(d.xyz))).mul(d.w)).reduce((a, b) => max(a, b)).mul(0.9).oneMinus(); // it breaks on whoever rides it, and goes round
+  const m = clearSurface({ side: THREE.FrontSide }, 'M_Lift_Jet', mix(pow(facing, 1.6).mul(white.mul(0.60).add(0.05)), edge().mul(0.25).add(white.mul(0.66)), out).mul(parted), mix(vec3(0.10, 0.40, 0.40), vec3(0.88, 0.97, 0.97), white.mul(0.8).add(0.2)).mul(daylight().mul(0.85).add(0.15)), out);
   m.normalNode = normalView.add(vec3(strand.mul(0.4), noise(ring(3)).mul(0.3), 0)).normalize();
   const g = positionGeometry, sway = noise(vec3(g.y.mul(1.1).sub(uTime.mul(1.3)), 3, uTime.mul(0.4))).mul(0.05), swell = noise(vec3(g.x.mul(7), g.y.mul(2.3).sub(uTime.mul(3.9)), g.z.mul(7))).mul(0.30).add(1);
   m.positionNode = vec3(g.x.mul(swell).add(sway), g.y, g.z.mul(swell).add(sway));
@@ -247,7 +250,8 @@ function liftJet() {
 }
 
 /** What stands in the siphon: a pillar of clear green water. Water in the round is a strong lens: it shows what is behind it
- * turned about and squeezed together, dark at its sides, as a full glass does. Froth lies on its surface. */
+ * turned about and squeezed together, dark at its sides, as a full glass does; but a duck in it, being near, only grows a
+ * little. Froth lies on its surface. */
 export function risingWater() {
   const p = positionWorld, turn = atan(p.z.sub(TOWER.z), p.x.sub(TOWER.x)), climb = p.y.sub(uTime.mul(0.55)), night = daylight().mul(0.85).add(0.15);
   const around = (k, y) => noise(vec3(cos(turn).mul(k), y, sin(turn).mul(k))), sway = around(2.2, climb.mul(1.3)), fine = around(8, climb.mul(4.5));
@@ -257,8 +261,16 @@ export function risingWater() {
     const N = normalView.add(vec3(sway.mul(0.030).add(fine.mul(0.012)), sway.mul(0.016).add(fine.mul(0.010)), 0)).normalize(), face = clamp(dot(N, positionViewDirection), 0, 1), aslant = N.sub(positionViewDirection.mul(face)).toVar();
     const s = length(aslant).clamp(0.001, 0.985).toVar(), bend = tan(asin(s).sub(asin(s.div(1.33))).mul(2)).min(1.6).mul(0.55), toward = aslant.xy.div(s).mul(bend).toVar();
     const at = screenUV.add(vec2(toward.x.mul(cameraProjectionMatrix.element(0).x).mul(-0.5), toward.y.mul(cameraProjectionMatrix.element(1).y).mul(0.5))).toVar();
-    const seen = viewportOpaqueMipTexture(vec2(float(1).sub(abs(abs(at.x).sub(1))), float(1).sub(abs(abs(at.y).sub(1)))), smoothstep(0.1, 0.9, s).mul(1.6).add(1.0)).rgb;
-    const deep = sqrt(float(1).sub(s.mul(s))), body = seen.mul(mix(vec3(0.80, 0.95, 0.94), vec3(0.42, 0.80, 0.77), deep)).add(vec3(0.004, 0.034, 0.033).mul(deep).mul(night));
+    at.assign(vec2(float(1).sub(abs(abs(at.x).sub(1))), float(1).sub(abs(abs(at.y).sub(1)))));
+    const way = refract(positionViewDirection.negate(), N, 1 / 1.33).toVar(), inIt = float(0).toVar(), duckAt = vec2(0).toVar();
+    const up = cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz;
+    for (const d of riders) {
+      const off = cameraViewMatrix.mul(vec4(d.xyz, 1)).xyz.sub(positionView), q = positionView.add(way.mul(dot(off, way).max(0))).toVar(), here = fade(0.32, 0.80, abs(dot(q.sub(positionView).sub(off), up))).mul(d.w).toVar();
+      If(here.greaterThan(inIt), () => { inIt.assign(here); duckAt.assign(vec2(q.x.mul(cameraProjectionMatrix.element(0).x), q.y.mul(cameraProjectionMatrix.element(1).y).negate()).div(q.z.negate()).mul(0.5).add(0.5)); });
+    }
+    at.assign(mix(at, duckAt, inIt));
+    const seen = viewportOpaqueMipTexture(at, smoothstep(0.1, 0.9, s).mul(1.6).add(1.0).mul(inIt.oneMinus())).rgb;
+    const deep = sqrt(float(1).sub(s.mul(s))), body = seen.mul(mix(vec3(0.80, 0.95, 0.94), vec3(0.42, 0.80, 0.77), deep.mul(inIt.mul(-0.5).add(1)))).add(vec3(0.004, 0.034, 0.033).mul(deep).mul(night));
     const froth = fade(0.015, 0.085, abs(p.y.sub(LEVEL).add(fine.mul(0.03)).add(noise(p.mul(31).sub(vec3(0, uTime.mul(3), 0))).mul(0.03)))).mul(noise(p.mul(70).sub(vec3(0, uTime.mul(9), 0))).mul(0.5).add(0.62));
     return vec4(mix(body.mul(fade(0.86, 1.0, s).mul(0.55).add(0.45)).add(output.rgb), vec3(0.74, 0.92, 0.91).mul(night), clamp(froth, 0, 1).mul(0.8)), 1);
   })();
@@ -400,7 +412,7 @@ function lipFall() {
   return mesh;
 }
 
-/** Dresses the loaded chunk's glass and running water. Call after it is stylized; `tickWaterworks(t)` moves it. */
+/** Dresses the loaded chunk's glass and running water. Call after it is stylized; `tickWaterworks(t, ducks)` moves it. */
 export function dressWaterworks(root, scene) {
   let landed = false;
   root.traverse((o) => {
@@ -409,4 +421,9 @@ export function dressWaterworks(root, scene) {
   if (landed) scene.add(...LANDINGS.map((l) => foamPatch(l)), spray(), bubbles(), liftJet(), slideStream(), lipFall());
 }
 
-export function tickWaterworks(t) { uTime.value = t; }
+/** `ducks`: all of the map's ({ obj }); those in the tower's water are seen through it as they are. */
+export function tickWaterworks(t, ducks = []) {
+  uTime.value = t; let n = 0;
+  for (const { obj: { visible, position: at } } of ducks) if (visible && n < riders.length && at.y < LEVEL + 0.3 && Math.hypot(at.x - TOWER.x, at.z - TOWER.z) < 0.9) uRiders.array[n++].set(at.x, at.y + 0.12, at.z, 1);
+  while (n < riders.length) uRiders.array[n++].w = 0;
+}

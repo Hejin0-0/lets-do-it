@@ -45,7 +45,7 @@ test('visit seeds choose every unfound item, repeat exactly, and skip found item
  assert.deepEqual(x,y); assert.notDeepEqual(x,z); assert.ok(Math.abs(x.t-COLLECTIBLE_FIRST_DELAY)<1e-9);
  const later=appear(make(5,['bottle-second'])); assert.ok(later.t>=15&&later.t<=45);   // once a page is found: 15 to 45 s
  x.at[0]=999; assert.notEqual(a.collectibles.adrift[0].at[0],999);
- const done=make(2,COLLECTIBLES.map(x=>x.id)); done.collectibles.arm(); done.step(120*46); assert.deepEqual(done.collectibles.adrift,[]);
+ const done=make(2,COLLECTIBLES.map(x=>x.id)); done.collectibles.arm(); done.step(120*46); assert.ok(done.collectibles.adrift.every(x=>!COLLECTIBLES.some(c=>c.id===x.id)));
 });
 
 test('duck and item return together and only that item page is filled',()=>{

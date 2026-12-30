@@ -1,30 +1,30 @@
 // The resort's models in public/props/resort.bin (tools/resort: npm run assets:resort)
 export const RESORT_SHAPES = {
-  "vertices": 879013,
-  "indices": 4127340,
+  "vertices": 924025,
+  "indices": 4184364,
   "models": {
     "agave": {
       "vertex": 0,
-      "vertices": 735,
+      "vertices": 1024,
       "index": 0,
-      "indices": 3024,
+      "indices": 4416,
       "bounds": [
         [
-          -0.1815,
-          0.0155,
-          -0.1745
+          -0.1615,
+          -0.0057,
+          -0.1611
         ],
         [
-          0.186,
-          0.1834,
-          0.1658
+          0.1658,
+          0.1849,
+          0.1586
         ]
       ]
     },
     "architecture": {
-      "vertex": 735,
+      "vertex": 1024,
       "vertices": 25379,
-      "index": 3024,
+      "index": 4416,
       "indices": 137712,
       "bounds": [
         [
@@ -40,9 +40,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "architecture_lights": {
-      "vertex": 26114,
+      "vertex": 26403,
       "vertices": 9994,
-      "index": 140736,
+      "index": 142128,
       "indices": 50556,
       "bounds": [
         [
@@ -58,9 +58,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "ball": {
-      "vertex": 36108,
+      "vertex": 36397,
       "vertices": 2282,
-      "index": 191292,
+      "index": 192684,
       "indices": 12240,
       "bounds": [
         [
@@ -76,9 +76,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "boat": {
-      "vertex": 38390,
+      "vertex": 38679,
       "vertices": 9788,
-      "index": 203532,
+      "index": 204924,
       "indices": 43560,
       "bounds": [
         [
@@ -94,9 +94,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "boat_oar": {
-      "vertex": 48178,
+      "vertex": 48467,
       "vertices": 652,
-      "index": 247092,
+      "index": 248484,
       "indices": 2556,
       "bounds": [
         [
@@ -112,9 +112,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "bougain": {
-      "vertex": 48830,
+      "vertex": 49119,
       "vertices": 6824,
-      "index": 249648,
+      "index": 251040,
       "indices": 24432,
       "bounds": [
         [
@@ -130,9 +130,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "bucket": {
-      "vertex": 55654,
+      "vertex": 55943,
       "vertices": 1664,
-      "index": 274080,
+      "index": 275472,
       "indices": 8544,
       "bounds": [
         [
@@ -148,9 +148,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "cabana": {
-      "vertex": 57318,
+      "vertex": 57607,
       "vertices": 17763,
-      "index": 282624,
+      "index": 284016,
       "indices": 85032,
       "bounds": [
         [
@@ -166,9 +166,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "chair": {
-      "vertex": 75081,
+      "vertex": 75370,
       "vertices": 3962,
-      "index": 367656,
+      "index": 369048,
       "indices": 12984,
       "bounds": [
         [
@@ -184,9 +184,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "collectible-bottle-fifth": {
-      "vertex": 79043,
+      "vertex": 79332,
       "vertices": 7277,
-      "index": 380640,
+      "index": 382032,
       "indices": 37056,
       "bounds": [
         [
@@ -202,9 +202,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "collectible-bottle-first": {
-      "vertex": 86320,
+      "vertex": 86609,
       "vertices": 5666,
-      "index": 417696,
+      "index": 419088,
       "indices": 26361,
       "bounds": [
         [
@@ -220,9 +220,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "collectible-bottle-fourth": {
-      "vertex": 91986,
+      "vertex": 92275,
       "vertices": 6383,
-      "index": 444057,
+      "index": 445449,
       "indices": 30777,
       "bounds": [
         [
@@ -238,9 +238,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "collectible-bottle-second": {
-      "vertex": 98369,
+      "vertex": 98658,
       "vertices": 11405,
-      "index": 474834,
+      "index": 476226,
       "indices": 47361,
       "bounds": [
         [
@@ -256,9 +256,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "collectible-bottle-sixth": {
-      "vertex": 109774,
+      "vertex": 110063,
       "vertices": 10006,
-      "index": 522195,
+      "index": 523587,
       "indices": 47064,
       "bounds": [
         [
@@ -274,9 +274,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "collectible-bottle-third": {
-      "vertex": 119780,
+      "vertex": 120069,
       "vertices": 9298,
-      "index": 569259,
+      "index": 570651,
       "indices": 41865,
       "bounds": [
         [
@@ -292,9 +292,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "collectible-diorama-fifth": {
-      "vertex": 129078,
+      "vertex": 129367,
       "vertices": 11269,
-      "index": 611124,
+      "index": 612516,
       "indices": 60381,
       "bounds": [
         [
@@ -310,9 +310,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "collectible-diorama-first": {
-      "vertex": 140347,
+      "vertex": 140636,
       "vertices": 8315,
-      "index": 671505,
+      "index": 672897,
       "indices": 45582,
       "bounds": [
         [
@@ -328,9 +328,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "collectible-diorama-fourth": {
-      "vertex": 148662,
+      "vertex": 148951,
       "vertices": 10162,
-      "index": 717087,
+      "index": 718479,
       "indices": 47052,
       "bounds": [
         [
@@ -346,10 +346,10 @@ export const RESORT_SHAPES = {
       ]
     },
     "collectible-diorama-second": {
-      "vertex": 158824,
-      "vertices": 19825,
-      "index": 764139,
-      "indices": 89676,
+      "vertex": 159113,
+      "vertices": 20052,
+      "index": 765531,
+      "indices": 88380,
       "bounds": [
         [
           -0.1772,
@@ -358,15 +358,15 @@ export const RESORT_SHAPES = {
         ],
         [
           0.1738,
-          0.1613,
+          0.1612,
           0.1654
         ]
       ]
     },
     "collectible-diorama-sixth": {
-      "vertex": 178649,
+      "vertex": 179165,
       "vertices": 18386,
-      "index": 853815,
+      "index": 853911,
       "indices": 68496,
       "bounds": [
         [
@@ -382,10 +382,10 @@ export const RESORT_SHAPES = {
       ]
     },
     "collectible-diorama-third": {
-      "vertex": 197035,
-      "vertices": 17006,
-      "index": 922311,
-      "indices": 78216,
+      "vertex": 197551,
+      "vertices": 15654,
+      "index": 922407,
+      "indices": 68232,
       "bounds": [
         [
           -0.158,
@@ -400,9 +400,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "cooler": {
-      "vertex": 214041,
+      "vertex": 213205,
       "vertices": 3646,
-      "index": 1000527,
+      "index": 990639,
       "indices": 19812,
       "bounds": [
         [
@@ -418,9 +418,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "cooler_lid": {
-      "vertex": 217687,
+      "vertex": 216851,
       "vertices": 1242,
-      "index": 1020339,
+      "index": 1010451,
       "indices": 7056,
       "bounds": [
         [
@@ -436,10 +436,10 @@ export const RESORT_SHAPES = {
       ]
     },
     "crag": {
-      "vertex": 218929,
-      "vertices": 54878,
-      "index": 1027395,
-      "indices": 266016,
+      "vertex": 218093,
+      "vertices": 92947,
+      "index": 1017507,
+      "indices": 327480,
       "bounds": [
         [
           -8.1943,
@@ -454,9 +454,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "daybed": {
-      "vertex": 273807,
+      "vertex": 311040,
       "vertices": 4412,
-      "index": 1293411,
+      "index": 1344987,
       "indices": 19704,
       "bounds": [
         [
@@ -472,9 +472,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "driftwood": {
-      "vertex": 278219,
+      "vertex": 315452,
       "vertices": 1726,
-      "index": 1313115,
+      "index": 1364691,
       "indices": 9696,
       "bounds": [
         [
@@ -490,27 +490,27 @@ export const RESORT_SHAPES = {
       ]
     },
     "fern": {
-      "vertex": 279945,
-      "vertices": 3510,
-      "index": 1322811,
-      "indices": 14688,
+      "vertex": 317178,
+      "vertices": 8182,
+      "index": 1374387,
+      "indices": 22320,
       "bounds": [
         [
-          -0.2425,
-          0.0072,
-          -0.2196
+          -0.2257,
+          0.0082,
+          -0.2497
         ],
         [
-          0.223,
-          0.2082,
-          0.2319
+          0.2197,
+          0.2228,
+          0.2368
         ]
       ]
     },
     "flamingo": {
-      "vertex": 283455,
+      "vertex": 325360,
       "vertices": 5528,
-      "index": 1337499,
+      "index": 1396707,
       "indices": 31980,
       "bounds": [
         [
@@ -526,9 +526,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "flowerbush": {
-      "vertex": 288983,
+      "vertex": 330888,
       "vertices": 5924,
-      "index": 1369479,
+      "index": 1428687,
       "indices": 22284,
       "bounds": [
         [
@@ -544,9 +544,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "flume_water": {
-      "vertex": 294907,
+      "vertex": 336812,
       "vertices": 666,
-      "index": 1391763,
+      "index": 1450971,
       "indices": 3504,
       "bounds": [
         [
@@ -562,9 +562,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "glass_bulbs": {
-      "vertex": 295573,
+      "vertex": 337478,
       "vertices": 1290,
-      "index": 1395267,
+      "index": 1454475,
       "indices": 7560,
       "bounds": [
         [
@@ -580,9 +580,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "glass_frame": {
-      "vertex": 296863,
+      "vertex": 338768,
       "vertices": 10586,
-      "index": 1402827,
+      "index": 1462035,
       "indices": 59472,
       "bounds": [
         [
@@ -598,9 +598,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "hanglamp": {
-      "vertex": 307449,
+      "vertex": 349354,
       "vertices": 4472,
-      "index": 1462299,
+      "index": 1521507,
       "indices": 19452,
       "bounds": [
         [
@@ -616,9 +616,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "hat_blades": {
-      "vertex": 311921,
+      "vertex": 353826,
       "vertices": 658,
-      "index": 1481751,
+      "index": 1540959,
       "indices": 3456,
       "bounds": [
         [
@@ -634,9 +634,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "hat_bowtie": {
-      "vertex": 312579,
+      "vertex": 354484,
       "vertices": 2384,
-      "index": 1485207,
+      "index": 1544415,
       "indices": 11076,
       "bounds": [
         [
@@ -652,9 +652,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "hat_crown": {
-      "vertex": 314963,
+      "vertex": 356868,
       "vertices": 4374,
-      "index": 1496283,
+      "index": 1555491,
       "indices": 20616,
       "bounds": [
         [
@@ -670,9 +670,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "hat_flower": {
-      "vertex": 319337,
+      "vertex": 361242,
       "vertices": 5899,
-      "index": 1516899,
+      "index": 1576107,
       "indices": 12594,
       "bounds": [
         [
@@ -688,9 +688,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "hat_party": {
-      "vertex": 325236,
+      "vertex": 367141,
       "vertices": 1786,
-      "index": 1529493,
+      "index": 1588701,
       "indices": 7548,
       "bounds": [
         [
@@ -706,9 +706,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "hat_pirate": {
-      "vertex": 327022,
+      "vertex": 368927,
       "vertices": 2783,
-      "index": 1537041,
+      "index": 1596249,
       "indices": 14664,
       "bounds": [
         [
@@ -724,9 +724,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "hat_propeller": {
-      "vertex": 329805,
+      "vertex": 371710,
       "vertices": 2077,
-      "index": 1551705,
+      "index": 1610913,
       "indices": 10728,
       "bounds": [
         [
@@ -742,9 +742,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "hat_shades": {
-      "vertex": 331882,
+      "vertex": 373787,
       "vertices": 2766,
-      "index": 1562433,
+      "index": 1621641,
       "indices": 7920,
       "bounds": [
         [
@@ -760,9 +760,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "hat_tophat": {
-      "vertex": 334648,
+      "vertex": 376553,
       "vertices": 1753,
-      "index": 1570353,
+      "index": 1629561,
       "indices": 8784,
       "bounds": [
         [
@@ -778,9 +778,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "hs_bench": {
-      "vertex": 336401,
+      "vertex": 378306,
       "vertices": 14294,
-      "index": 1579137,
+      "index": 1638345,
       "indices": 62484,
       "bounds": [
         [
@@ -796,9 +796,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "hs_blend": {
-      "vertex": 350695,
+      "vertex": 392600,
       "vertices": 49926,
-      "index": 1641621,
+      "index": 1700829,
       "indices": 180162,
       "bounds": [
         [
@@ -814,9 +814,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "hs_bottle": {
-      "vertex": 400621,
+      "vertex": 442526,
       "vertices": 2789,
-      "index": 1821783,
+      "index": 1880991,
       "indices": 15984,
       "bounds": [
         [
@@ -832,9 +832,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "hs_fizz": {
-      "vertex": 403410,
+      "vertex": 445315,
       "vertices": 226,
-      "index": 1837767,
+      "index": 1896975,
       "indices": 1008,
       "bounds": [
         [
@@ -850,9 +850,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "hs_fruit": {
-      "vertex": 403636,
+      "vertex": 445541,
       "vertices": 708,
-      "index": 1838775,
+      "index": 1897983,
       "indices": 2664,
       "bounds": [
         [
@@ -868,9 +868,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "hs_gem": {
-      "vertex": 404344,
+      "vertex": 446249,
       "vertices": 86,
-      "index": 1841439,
+      "index": 1900647,
       "indices": 504,
       "bounds": [
         [
@@ -886,9 +886,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "hs_jug_lid": {
-      "vertex": 404430,
+      "vertex": 446335,
       "vertices": 752,
-      "index": 1841943,
+      "index": 1901151,
       "indices": 4488,
       "bounds": [
         [
@@ -904,9 +904,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "hs_knob": {
-      "vertex": 405182,
+      "vertex": 447087,
       "vertices": 490,
-      "index": 1846431,
+      "index": 1905639,
       "indices": 2268,
       "bounds": [
         [
@@ -922,9 +922,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "hs_lever": {
-      "vertex": 405672,
+      "vertex": 447577,
       "vertices": 405,
-      "index": 1848699,
+      "index": 1907907,
       "indices": 2178,
       "bounds": [
         [
@@ -940,9 +940,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "hs_mint": {
-      "vertex": 406077,
+      "vertex": 447982,
       "vertices": 1626,
-      "index": 1850877,
+      "index": 1910085,
       "indices": 9096,
       "bounds": [
         [
@@ -958,9 +958,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "hs_mix": {
-      "vertex": 407703,
+      "vertex": 449608,
       "vertices": 272,
-      "index": 1859973,
+      "index": 1919181,
       "indices": 1260,
       "bounds": [
         [
@@ -976,9 +976,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "hs_needle": {
-      "vertex": 407975,
+      "vertex": 449880,
       "vertices": 184,
-      "index": 1861233,
+      "index": 1920441,
       "indices": 756,
       "bounds": [
         [
@@ -994,9 +994,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "hs_pedal": {
-      "vertex": 408159,
+      "vertex": 450064,
       "vertices": 1498,
-      "index": 1861989,
+      "index": 1921197,
       "indices": 5676,
       "bounds": [
         [
@@ -1012,9 +1012,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "hs_puff": {
-      "vertex": 409657,
+      "vertex": 451562,
       "vertices": 340,
-      "index": 1867665,
+      "index": 1926873,
       "indices": 1800,
       "bounds": [
         [
@@ -1030,9 +1030,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "hs_red": {
-      "vertex": 409997,
+      "vertex": 451902,
       "vertices": 1626,
-      "index": 1869465,
+      "index": 1928673,
       "indices": 9096,
       "bounds": [
         [
@@ -1048,9 +1048,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "hs_rod": {
-      "vertex": 411623,
+      "vertex": 453528,
       "vertices": 100,
-      "index": 1878561,
+      "index": 1937769,
       "indices": 576,
       "bounds": [
         [
@@ -1066,9 +1066,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "hs_room": {
-      "vertex": 411723,
+      "vertex": 453628,
       "vertices": 43986,
-      "index": 1879137,
+      "index": 1938345,
       "indices": 228132,
       "bounds": [
         [
@@ -1084,9 +1084,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "hs_shades": {
-      "vertex": 455709,
+      "vertex": 497614,
       "vertices": 2766,
-      "index": 2107269,
+      "index": 2166477,
       "indices": 7920,
       "bounds": [
         [
@@ -1102,9 +1102,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "hs_star": {
-      "vertex": 458475,
+      "vertex": 500380,
       "vertices": 200,
-      "index": 2115189,
+      "index": 2174397,
       "indices": 456,
       "bounds": [
         [
@@ -1120,9 +1120,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "hs_sun": {
-      "vertex": 458675,
+      "vertex": 500580,
       "vertices": 574,
-      "index": 2115645,
+      "index": 2174853,
       "indices": 1728,
       "bounds": [
         [
@@ -1138,9 +1138,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "hs_tan": {
-      "vertex": 459249,
+      "vertex": 501154,
       "vertices": 12373,
-      "index": 2117373,
+      "index": 2176581,
       "indices": 57654,
       "bounds": [
         [
@@ -1156,9 +1156,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "hs_tan_dial": {
-      "vertex": 471622,
+      "vertex": 513527,
       "vertices": 490,
-      "index": 2175027,
+      "index": 2234235,
       "indices": 2268,
       "bounds": [
         [
@@ -1174,9 +1174,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "hs_tan_lid": {
-      "vertex": 472112,
+      "vertex": 514017,
       "vertices": 3755,
-      "index": 2177295,
+      "index": 2236503,
       "indices": 18174,
       "bounds": [
         [
@@ -1192,9 +1192,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "hs_valves": {
-      "vertex": 475867,
+      "vertex": 517772,
       "vertices": 15424,
-      "index": 2195469,
+      "index": 2254677,
       "indices": 65388,
       "bounds": [
         [
@@ -1210,9 +1210,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "lantern": {
-      "vertex": 491291,
+      "vertex": 533196,
       "vertices": 2750,
-      "index": 2260857,
+      "index": 2320065,
       "indices": 11136,
       "bounds": [
         [
@@ -1228,9 +1228,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "ledge": {
-      "vertex": 494041,
+      "vertex": 535946,
       "vertices": 5523,
-      "index": 2271993,
+      "index": 2331201,
       "indices": 32292,
       "bounds": [
         [
@@ -1246,9 +1246,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "lifebuoy": {
-      "vertex": 499564,
+      "vertex": 541469,
       "vertices": 1638,
-      "index": 2304285,
+      "index": 2363493,
       "indices": 9072,
       "bounds": [
         [
@@ -1264,9 +1264,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "lounger": {
-      "vertex": 501202,
+      "vertex": 543107,
       "vertices": 6578,
-      "index": 2313357,
+      "index": 2372565,
       "indices": 25692,
       "bounds": [
         [
@@ -1282,9 +1282,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "mooring": {
-      "vertex": 507780,
+      "vertex": 549685,
       "vertices": 135,
-      "index": 2339049,
+      "index": 2398257,
       "indices": 798,
       "bounds": [
         [
@@ -1300,9 +1300,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "mural": {
-      "vertex": 507915,
+      "vertex": 549820,
       "vertices": 86976,
-      "index": 2339847,
+      "index": 2399055,
       "indices": 469092,
       "bounds": [
         [
@@ -1318,9 +1318,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "noodles": {
-      "vertex": 594891,
+      "vertex": 636796,
       "vertices": 3331,
-      "index": 2808939,
+      "index": 2868147,
       "indices": 15468,
       "bounds": [
         [
@@ -1336,9 +1336,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "oleander": {
-      "vertex": 598222,
+      "vertex": 640127,
       "vertices": 7394,
-      "index": 2824407,
+      "index": 2883615,
       "indices": 28872,
       "bounds": [
         [
@@ -1354,75 +1354,75 @@ export const RESORT_SHAPES = {
       ]
     },
     "palm": {
-      "vertex": 605616,
-      "vertices": 16979,
-      "index": 2853279,
-      "indices": 79380,
+      "vertex": 647521,
+      "vertices": 16487,
+      "index": 2912487,
+      "indices": 75492,
       "bounds": [
         [
-          -0.3176,
-          -0.0105,
-          -0.6719
+          -0.2556,
+          -0.035,
+          -0.6811
         ],
         [
-          0.9754,
-          1.828,
-          0.6674
+          1.0617,
+          1.7891,
+          0.6461
         ]
       ],
       "fronds": {
-        "low": 1.0908,
-        "reach": 0.787
+        "low": 1.0218,
+        "reach": 0.7673
       }
     },
     "palm2": {
-      "vertex": 622595,
-      "vertices": 14229,
-      "index": 2932659,
-      "indices": 66132,
+      "vertex": 664008,
+      "vertices": 14103,
+      "index": 2987979,
+      "indices": 64476,
       "bounds": [
         [
-          -0.6945,
-          -0.005,
-          -0.5774
+          -0.6745,
+          -0.035,
+          -0.5579
         ],
         [
-          0.4926,
-          1.2535,
-          0.5313
+          0.5013,
+          1.2513,
+          0.5561
         ]
       ],
       "fronds": {
-        "low": 0.64,
-        "reach": 0.6477
+        "low": 0.6292,
+        "reach": 0.62
       }
     },
     "palm3": {
-      "vertex": 636824,
-      "vertices": 15854,
-      "index": 2998791,
-      "indices": 73860,
+      "vertex": 678111,
+      "vertices": 15390,
+      "index": 3052455,
+      "indices": 70428,
       "bounds": [
         [
-          -0.3662,
-          -0.0068,
-          -0.6254
+          -0.3669,
+          -0.035,
+          -0.5919
         ],
         [
-          0.8292,
-          1.5397,
-          0.5901
+          0.7833,
+          1.5542,
+          0.5719
         ]
       ],
       "fronds": {
-        "low": 0.8717,
-        "reach": 0.71
+        "low": 0.8739,
+        "reach": 0.7225
       }
     },
     "palmring": {
-      "vertex": 652678,
+      "vertex": 693501,
       "vertices": 11737,
-      "index": 3072651,
+      "index": 3122883,
       "indices": 68616,
       "bounds": [
         [
@@ -1438,9 +1438,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "parasol": {
-      "vertex": 664415,
+      "vertex": 705238,
       "vertices": 3516,
-      "index": 3141267,
+      "index": 3191499,
       "indices": 18768,
       "bounds": [
         [
@@ -1456,9 +1456,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "pebbles": {
-      "vertex": 667931,
+      "vertex": 708754,
       "vertices": 974,
-      "index": 3160035,
+      "index": 3210267,
       "indices": 5760,
       "bounds": [
         [
@@ -1474,9 +1474,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "pier": {
-      "vertex": 668905,
+      "vertex": 709728,
       "vertices": 25743,
-      "index": 3165795,
+      "index": 3216027,
       "indices": 122172,
       "bounds": [
         [
@@ -1492,9 +1492,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "planters": {
-      "vertex": 694648,
+      "vertex": 735471,
       "vertices": 7228,
-      "index": 3287967,
+      "index": 3338199,
       "indices": 21384,
       "bounds": [
         [
@@ -1510,9 +1510,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "pool_ladder": {
-      "vertex": 701876,
+      "vertex": 742699,
       "vertices": 4148,
-      "index": 3309351,
+      "index": 3359583,
       "indices": 18096,
       "bounds": [
         [
@@ -1528,9 +1528,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "pool_structure": {
-      "vertex": 706024,
+      "vertex": 746847,
       "vertices": 20181,
-      "index": 3327447,
+      "index": 3377679,
       "indices": 87948,
       "bounds": [
         [
@@ -1546,9 +1546,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "poolhouse": {
-      "vertex": 726205,
+      "vertex": 767028,
       "vertices": 12496,
-      "index": 3415395,
+      "index": 3465627,
       "indices": 52620,
       "bounds": [
         [
@@ -1564,9 +1564,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "poolhouse_door": {
-      "vertex": 738701,
+      "vertex": 779524,
       "vertices": 2069,
-      "index": 3468015,
+      "index": 3518247,
       "indices": 9744,
       "bounds": [
         [
@@ -1582,9 +1582,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "poolhouse_front": {
-      "vertex": 740770,
+      "vertex": 781593,
       "vertices": 6067,
-      "index": 3477759,
+      "index": 3527991,
       "indices": 27972,
       "bounds": [
         [
@@ -1600,9 +1600,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "poolhouse_pane": {
-      "vertex": 746837,
+      "vertex": 787660,
       "vertices": 226,
-      "index": 3505731,
+      "index": 3555963,
       "indices": 1344,
       "bounds": [
         [
@@ -1618,9 +1618,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "potflower": {
-      "vertex": 747063,
+      "vertex": 787886,
       "vertices": 6077,
-      "index": 3507075,
+      "index": 3557307,
       "indices": 25308,
       "bounds": [
         [
@@ -1636,27 +1636,27 @@ export const RESORT_SHAPES = {
       ]
     },
     "potpalm": {
-      "vertex": 753140,
-      "vertices": 4300,
-      "index": 3532383,
-      "indices": 19272,
+      "vertex": 793963,
+      "vertices": 8489,
+      "index": 3582615,
+      "indices": 26064,
       "bounds": [
         [
-          -0.2853,
+          -0.2662,
           0.0,
-          -0.2931
+          -0.2676
         ],
         [
-          0.2739,
-          0.3891,
-          0.2789
+          0.265,
+          0.4197,
+          0.2793
         ]
       ]
     },
     "potshrub": {
-      "vertex": 757440,
+      "vertex": 802452,
       "vertices": 4320,
-      "index": 3551655,
+      "index": 3608679,
       "indices": 17160,
       "bounds": [
         [
@@ -1672,9 +1672,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "radio": {
-      "vertex": 761760,
+      "vertex": 806772,
       "vertices": 6402,
-      "index": 3568815,
+      "index": 3625839,
       "indices": 25740,
       "bounds": [
         [
@@ -1690,9 +1690,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "return_fittings": {
-      "vertex": 768162,
+      "vertex": 813174,
       "vertices": 24789,
-      "index": 3594555,
+      "index": 3651579,
       "indices": 136692,
       "bounds": [
         [
@@ -1708,9 +1708,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "return_glass": {
-      "vertex": 792951,
+      "vertex": 837963,
       "vertices": 3840,
-      "index": 3731247,
+      "index": 3788271,
       "indices": 22752,
       "bounds": [
         [
@@ -1726,9 +1726,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "rock": {
-      "vertex": 796791,
+      "vertex": 841803,
       "vertices": 2562,
-      "index": 3753999,
+      "index": 3811023,
       "indices": 15360,
       "bounds": [
         [
@@ -1744,9 +1744,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "rock2": {
-      "vertex": 799353,
+      "vertex": 844365,
       "vertices": 2562,
-      "index": 3769359,
+      "index": 3826383,
       "indices": 15360,
       "bounds": [
         [
@@ -1762,9 +1762,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "rockpool": {
-      "vertex": 801915,
+      "vertex": 846927,
       "vertices": 5977,
-      "index": 3784719,
+      "index": 3841743,
       "indices": 31983,
       "bounds": [
         [
@@ -1780,9 +1780,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "sandcastle": {
-      "vertex": 807892,
+      "vertex": 852904,
       "vertices": 12062,
-      "index": 3816702,
+      "index": 3873726,
       "indices": 36468,
       "bounds": [
         [
@@ -1798,9 +1798,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "sconce": {
-      "vertex": 819954,
+      "vertex": 864966,
       "vertices": 1519,
-      "index": 3853170,
+      "index": 3910194,
       "indices": 6468,
       "bounds": [
         [
@@ -1816,9 +1816,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "shell": {
-      "vertex": 821473,
+      "vertex": 866485,
       "vertices": 1403,
-      "index": 3859638,
+      "index": 3916662,
       "indices": 2868,
       "bounds": [
         [
@@ -1834,9 +1834,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "shrub": {
-      "vertex": 822876,
+      "vertex": 867888,
       "vertices": 3938,
-      "index": 3862506,
+      "index": 3919530,
       "indices": 14040,
       "bounds": [
         [
@@ -1852,9 +1852,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "shrub2": {
-      "vertex": 826814,
+      "vertex": 871826,
       "vertices": 3077,
-      "index": 3876546,
+      "index": 3933570,
       "indices": 11016,
       "bounds": [
         [
@@ -1870,9 +1870,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "signpost": {
-      "vertex": 829891,
+      "vertex": 874903,
       "vertices": 8733,
-      "index": 3887562,
+      "index": 3944586,
       "indices": 49104,
       "bounds": [
         [
@@ -1888,9 +1888,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "slide_flume": {
-      "vertex": 838624,
+      "vertex": 883636,
       "vertices": 4170,
-      "index": 3936666,
+      "index": 3993690,
       "indices": 17112,
       "bounds": [
         [
@@ -1906,9 +1906,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "starfish": {
-      "vertex": 842794,
+      "vertex": 887806,
       "vertices": 1350,
-      "index": 3953778,
+      "index": 4010802,
       "indices": 7440,
       "bounds": [
         [
@@ -1924,9 +1924,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "stepstone": {
-      "vertex": 844144,
+      "vertex": 889156,
       "vertices": 392,
-      "index": 3961218,
+      "index": 4018242,
       "indices": 2340,
       "bounds": [
         [
@@ -1942,9 +1942,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "surfboards": {
-      "vertex": 844536,
+      "vertex": 889548,
       "vertices": 2226,
-      "index": 3963558,
+      "index": 4020582,
       "indices": 9864,
       "bounds": [
         [
@@ -1960,9 +1960,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "swan": {
-      "vertex": 846762,
+      "vertex": 891774,
       "vertices": 7795,
-      "index": 3973422,
+      "index": 4030446,
       "indices": 46200,
       "bounds": [
         [
@@ -1978,9 +1978,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "table": {
-      "vertex": 854557,
+      "vertex": 899569,
       "vertices": 934,
-      "index": 4019622,
+      "index": 4076646,
       "indices": 4644,
       "bounds": [
         [
@@ -1996,9 +1996,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "torch": {
-      "vertex": 855491,
+      "vertex": 900503,
       "vertices": 2051,
-      "index": 4024266,
+      "index": 4081290,
       "indices": 9198,
       "bounds": [
         [
@@ -2014,9 +2014,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "towel": {
-      "vertex": 857542,
+      "vertex": 902554,
       "vertices": 1650,
-      "index": 4033464,
+      "index": 4090488,
       "indices": 8016,
       "bounds": [
         [
@@ -2032,9 +2032,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "towels": {
-      "vertex": 859192,
+      "vertex": 904204,
       "vertices": 4656,
-      "index": 4041480,
+      "index": 4098504,
       "indices": 27792,
       "bounds": [
         [
@@ -2050,9 +2050,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "tuft": {
-      "vertex": 863848,
+      "vertex": 908860,
       "vertices": 300,
-      "index": 4069272,
+      "index": 4126296,
       "indices": 960,
       "bounds": [
         [
@@ -2068,9 +2068,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "uplight": {
-      "vertex": 864148,
+      "vertex": 909160,
       "vertices": 404,
-      "index": 4070232,
+      "index": 4127256,
       "indices": 2016,
       "bounds": [
         [
@@ -2086,9 +2086,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "urnflower": {
-      "vertex": 864552,
+      "vertex": 909564,
       "vertices": 7585,
-      "index": 4072248,
+      "index": 4129272,
       "indices": 30828,
       "bounds": [
         [
@@ -2104,9 +2104,9 @@ export const RESORT_SHAPES = {
       ]
     },
     "whirlpool_bowl": {
-      "vertex": 872137,
+      "vertex": 917149,
       "vertices": 6876,
-      "index": 4103076,
+      "index": 4160100,
       "indices": 24264,
       "bounds": [
         [

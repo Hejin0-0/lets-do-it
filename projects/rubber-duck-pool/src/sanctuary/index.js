@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import {
   pass, Fn, uniform, float, vec2, vec3, vec4, screenUV, screenSize, perspectiveDepthToViewZ, length, smoothstep, mix,
-  dot, color, luminance, texture, lights, normalize, pow, exp, getViewPosition,
+  dot, color, luminance, texture, lights, normalize, pow, exp, getViewPosition, floor, fract, rtt, textureSize,
 } from 'three/tsl';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -12,7 +12,8 @@ import { clearOfFloats, launchFloats } from './floats.js';
 import { furnish } from './furnish.js';
 import { FLOCK, duckling, hatchFlock, playerOf, recast, roasting, swimmerAt, wearPainting } from './flock.js';
 import { createSurroundings, shareMirrors, stillMirror, sunlitAir, EYE_ONLY, FAR, SHADE } from './surroundings.js';
-import { chooseDetail, showEveryDetail, simplifierReady } from './lod.js';
+import { allDone, openBackroom } from './aside.js';
+import { chooseDetail, showEveryDetail } from './lod.js';
 
 import {
   createEnvSkyNodeMaterial,
@@ -48,11 +49,12 @@ import { createI18n, SUPPORTED_LANGS } from './i18n.js';
 import { createSharpness } from '../pool/sharpness.js';
 import { createSanctuaryGraph, GUITAR_CHORDS, FISHING_BAITS, SHELL_SHOP_ITEMS } from './sanctuary-graph.js';
 import { createDramaEngine } from './drama-engine.js';
-import { createDramaVfx } from './drama-vfx.js';
+import { createDramaVfx, FISHING_VIEW } from './drama-vfx.js';
 import { createWaterSplash } from './water-splash.js';
 import { createWeatherSystem, WEATHER_MODES } from './weather.js';
 import { createWeatherFx, mistFog } from './weather-fx.js';
 import { createSanctuaryCameraRig, keepClear } from './camera-rig.js';
+import { startRide, stayBehind, stepRide, takeOver } from './ride-camera.js';
 import { createLogbookSync } from './logbook-sync.js';
 import { createQuirksEngine } from './quirks-engine.js';
 import { runChunkedBoot } from './chunk-boot.js';
@@ -81,6 +83,7 @@ import { clearDraft, raiseEstate } from './estate.js';
 import { poolEdge } from './grounds.js';
 import { wayIn } from './conservatory.js';
 import { hearthFlame } from './hearth.js';
+import { createSignpost } from './signpost.js';
 import { bakeSkylight } from './skylight.js';
 import { breathe } from './finishes.js';
 import {
@@ -145,6 +148,11 @@ const CAMERA_PRESETS = {
     pos: b2t(-7.18, -12.36, -1.28),
     target: b2t(-8.62, -14.22, -1.62),
     fov: 40,
+  },
+  signpost: {
+    pos: b2t(-4.5, -12.4, 2.75),
+    target: b2t(-5.6, -6.6, 1.75),
+    fov: 38,
   },
   fishing_pier: {
     pos: b2t(-2.78, -18.45, 0.62),
@@ -437,13 +445,22 @@ aoPass.samples.value = 12;
 const uShafts = uniform(0), uShaftDir = uSunDir, uShaftColor = uniform(new THREE.Color(1, 1, 1));
 const cameraWorldMatrix = uniform(camera.matrixWorld), cameraProjectionMatrixInverse = uniform(camera.projectionMatrixInverse), uAirTime = uniform(0);
 const sunAir = sunlitAir({ depth: sceneDepth, sun: moonDir, toWorld: cameraWorldMatrix, fromClip: cameraProjectionMatrixInverse, eye: uniform(camera.position), time: uAirTime });
-// The grain of both is smoothed over the neighbours at about the same distance, so neither bleeds across an outline.
-const softened = Fn(() => {
-  const shade = aoPass.getTextureNode(), eyeZ = (at) => perspectiveDepthToViewZ(sceneDepth.sample(at).r, cameraNear, cameraFar);
-  const here = eyeZ(screenUV).toVar(), sum = vec2(0).toVar(), weight = float(0).toVar();
-  for (const y of [-3.75, -1.25, 1.25, 3.75]) for (const x of [-3.75, -1.25, 1.25, 3.75]) { // the grain repeats every 10 pixels
-    const at = screenUV.add(vec2(x, y).div(screenSize)), w = float(1.001).sub(eyeZ(at).div(here).sub(1).abs().mul(25)).max(0.001);
+// The grain of both is smoothed over the neighbours at about the same distance, so neither bleeds across an outline: at their
+// own half size, and then once more from there to the picture's.
+const eyeZ = (at) => perspectiveDepthToViewZ(sceneDepth.sample(at).r, cameraNear, cameraFar), alike = (z, here) => float(1.001).sub(z.div(here).sub(1).abs().mul(25)).max(0.001);
+const smoothed = rtt(Fn(() => {
+  const shade = aoPass.getTextureNode(), here = eyeZ(screenUV).toVar(), sum = vec2(0).toVar(), weight = float(0).toVar();
+  for (const y of [-1.875, -0.625, 0.625, 1.875]) for (const x of [-1.875, -0.625, 0.625, 1.875]) { // the grain repeats every 5 pixels
+    const at = screenUV.add(vec2(x, y).div(screenSize)), w = alike(eyeZ(at), here);
     sum.addAssign(vec2(shade.sample(at).r, sunAir.sample(at).r).mul(w)); weight.addAssign(w);
+  }
+  return vec4(sum.div(weight), here, 1);
+})(), null, null, { resolutionScale: 0.5, depthBuffer: false });
+const softened = Fn(() => {
+  const size = vec2(textureSize(smoothed, 0)), at = screenUV.mul(size).sub(0.5), f = fract(at), here = eyeZ(screenUV).toVar(), sum = vec2(0).toVar(), weight = float(0).toVar();
+  for (const y of [0, 1]) for (const x of [0, 1]) {
+    const s = smoothed.sample(floor(at).add(vec2(x + 0.5, y + 0.5)).div(size)), w = alike(s.z, here).mul((x ? f.x : f.x.oneMinus()).mul(y ? f.y : f.y.oneMinus()).add(0.001));
+    sum.addAssign(s.xy.mul(w)); weight.addAssign(w);
   }
   return sum.div(weight);
 })();
@@ -754,6 +771,15 @@ function applyTranslations() {
   setText('lbl-cmp-shop', 'shop.title');
   setText('lbl-cmp-requests', 'requests.title');
   setText('btn-cmp-yuzu', 'companion.yuzuBtn');
+  setText('btn-portal-classic', 'places.pool');
+  setText('btn-portal-afterhours', 'places.afterhours');
+  setText('nav-place-pool', 'places.pool');
+  setText('nav-place-sanctuary', 'places.sanctuary');
+  setText('nav-place-afterhours', 'places.afterhours');
+  const classicPortal = document.getElementById('btn-portal-classic');
+  if (classicPortal) classicPortal.title = i18n.t('places.pool');
+  const afterhoursPortal = document.getElementById('btn-portal-afterhours');
+  if (afterhoursPortal) afterhoursPortal.title = i18n.t('places.afterhours');
   toastEl?.classList.add('hidden');
 
   const langBtn = document.getElementById('btn-cmp-lang');
@@ -777,6 +803,7 @@ function applyTranslations() {
   for (const list of [interactiveTargets, onsenInteractiveTargets, campfireInteractiveTargets]) {
     for (const item of list) {
       if (roleKey[item.role]) item.label = i18n.t(roleKey[item.role]);
+      if (item.labelKey) item.label = i18n.t(item.labelKey);
       if (item.variety) item.label = i18n.t('hover.duckToSkewer', { name: i18n.t(`variety.${item.variety}`) });
     }
   }
@@ -1090,6 +1117,8 @@ function initWatercolorEngine() {
 const NARROWEST = { book: 1.30, atelier: 1.12, board: 1.15, onsen: 0.95, campfire: 0.80, fishing: 0.80 }; // width over height below which a view needs more room
 let focusMode = null; // null | 'atelier' | 'campfire' | 'onsen' | 'book'
 let followedDuck = null;
+let ride = null;
+const _ridden = new THREE.Vector3(); // where the ride left the eye: if it is elsewhere, the player moved it
 
 const interactiveTargets = [];
 const duckPickTargets = [];
@@ -1693,7 +1722,7 @@ function handleFishingAction(forceCatch = false, pump = 0.36) {
     const activeMin = BATH_MINERALS.find((m) => m.id === activeMinId);
     sanctuaryGraph.castLine(null, { mineralBoost: activeMin ? activeMin.rarityBoost : 0 });
     ambientAudio.playCue('cast');
-    if (focusMode === 'fishing') glideTo(b2t(-3.22, -21.7, -0.36), b2t(-4.02, -27, -2.2), 44); // to the pier's end, the rod's tip and the float both in view
+    if (focusMode === 'fishing') glideTo(FISHING_VIEW.pos, FISHING_VIEW.target, FISHING_VIEW.fov);
     syncFishingUi();
     return { action: 'cast' };
   }
@@ -1933,16 +1962,22 @@ function startFollowDuck(entry) {
   controls.minDistance = 0.85;
   controls.maxDistance = 12;
   const p = entry.obj.position;
+  controls.enablePan = false;
+  controls.enableDamping = false; controls.update(); controls.enableDamping = true; // what was left of a turn ends here
+  ride = startRide(p, reducedMotion?.matches);
   controls.target.copy(p);
-  camera.position.set(p.x - 1.9, p.y + 1.35, p.z + 2.35);
+  camera.position.copy(stepRide(ride, p, 0));
   camera.fov = 46;
   camera.updateProjectionMatrix();
   controls.update();
+  _ridden.copy(camera.position);
 }
 
 function stopFollowDuck(returnHero = true, instant = false) {
   if (!followedDuck) return;
   followedDuck = null;
+  ride = null;
+  controls.enablePan = true;
   if (followDuckUI) followDuckUI.classList.add('hidden');
   controls.minDistance = 0.5;
   controls.maxDistance = 68;
@@ -2164,6 +2199,8 @@ function applyCameraScript(scriptId, instant = false) {
 function goPreset(name, instant = false) {
   const p = CAMERA_PRESETS[name];
   if (!p) return;
+  if (followedDuck) stopFollowDuck(false);
+  hoverTip.classList.add('hidden');
   activeCameraScript = null;
   waterPovBasePos = null;
   syncCameraScriptButtons();
@@ -2634,7 +2671,7 @@ function bindBookChunk(bookRoot) {
 
 const laden = (q) => document.getElementById('opening').style.setProperty('--laden', q);   // the line under the title, 0 to 1
 async function bootChunkedSanctuary() {
-  let parts = 0; laden(0.08);
+  let parts = 0; laden(0.08); openBackroom();
   const restSpecs = [
     { id: 'onsen', path: 'sanctuary/chunks/chunk_02_onsen.glb' },
     { id: 'book', path: 'sanctuary/chunks/chunk_03_book.glb' },
@@ -2645,7 +2682,7 @@ async function bootChunkedSanctuary() {
     coreSpec: { id: 'core', path: 'sanctuary/chunks/chunk_01_core.glb' },
     restSpecs,
     loadChunk: async (sp) => {
-      const [res, scans, hatched] = await Promise.all([loadGlbAsync(sp.path), loadScans(sp.id), sp.id === 'core' ? hatchFlock(loadGlbAsync) : null, simplifierReady]);
+      const [res, scans, hatched] = await Promise.all([loadGlbAsync(sp.path), loadScans(sp.id), sp.id === 'core' ? hatchFlock(loadGlbAsync) : null]);
       flock ??= hatched; laden(0.45 + 0.12 * parts++);
       scannedSurfaceCount += applyScans(res.gltf.scene, scans);
       return { ...res, scans };
@@ -2681,6 +2718,9 @@ async function bootChunkedSanctuary() {
       floats = launchFloats(coreRes.gltf.scene, scene, uShaftDir);
       floats.group.add(...estate.lanterns);
       furnish(coreRes.gltf.scene, scene, uShaftDir, floats.group);
+      const signpost = createSignpost(coreRes.scans);
+      scene.add(signpost.group);
+      interactiveTargets.push(...signpost.picks.map((p) => ({ ...p, label: i18n.t(p.labelKey) })));
       if (foliage) scene.add(foliage.group);
       bakeSkylight(scene);
       registerCoreDucks(coreRes.gltf.scene);
@@ -2739,6 +2779,7 @@ async function bootChunkedSanctuary() {
 
 /** Draws the stations once behind the title, in sight or not: whatever is there is built now, not when it first comes into view. */
 async function warmUp() {
+  await allDone();
   initWatercolorEngine();
   const culled = []; scene.traverse((o) => { if (o.isMesh && o.frustumCulled) { culled.push(o); o.frustumCulled = false; } });
   showEveryDetail(true); surroundings.forget(); let shown = 0;
@@ -2859,12 +2900,28 @@ if (portalInit.muted === true) {
   ambientAudio.setMasterMuted(true);
   syncAudioUi();
 }
-document.getElementById('btn-portal-classic')?.addEventListener('click', (e) => {
+function buildClassicPortalUrl() {
   logbookSync.flush(clock ? clock.getElapsedTime() : 0, simHour, duckRoots);
-  e.currentTarget.setAttribute('href', buildPortalHref('index.html', {
+  return buildPortalHref('index.html', {
     hour: simHour,
     muted: ambientAudio.isMuted(),
-  }));
+  });
+}
+function returnToHeroView() {
+  if (followedDuck) stopFollowDuck(true, false);
+  else goPreset('hero', false);
+}
+for (const id of ['btn-portal-classic', 'nav-place-pool']) {
+  document.getElementById(id)?.addEventListener('click', (e) => {
+    e.currentTarget.setAttribute('href', buildClassicPortalUrl());
+  });
+}
+document.getElementById('nav-place-sanctuary')?.addEventListener('click', (e) => {
+  e.preventDefault();
+  if (photoMode) setPhotoMode(false);
+  if (focusMode) exitFocusMode();
+  returnToHeroView();
+  canvas.focus({ preventScroll: true });
 });
 document.getElementById('btn-fish-action')?.addEventListener('click', () => handleFishingAction(false));
 document.getElementById('btn-onsen-terminal')?.addEventListener('click', () => openOnsenTerminal());
@@ -3292,6 +3349,7 @@ const cameraRig = createSanctuaryCameraRig({
   camera,
   controls,
   isBlocked: () => Boolean(focusMode) || Boolean(heldDuckDrag?.active),
+  isRiding: () => Boolean(followedDuck),
   onMove: () => { camTween = trail = null; },
   onReset: () => {
     if (followedDuck) stopFollowDuck(true, false);
@@ -3825,6 +3883,8 @@ canvas.addEventListener('pointermove', (ev) => {
     return;
   }
 
+  if (focusMode) { canvas.style.cursor = 'grab'; hoverTip.classList.add('hidden'); return; } // the line, the atelier looked round: a click there goes to no station
+
   // Main Sanctuary view: check both stations and live ducks, picking the closer target!
   const stHit = pickTarget(ev, interactiveTargets);
   const dkHit = pickTarget(ev, duckPickTargets);
@@ -3841,13 +3901,14 @@ canvas.addEventListener('pointermove', (ev) => {
     hoverTip.textContent = best.label;
     hoverTip.style.left = `${ev.clientX}px`;
     hoverTip.style.top = `${ev.clientY}px`;
-    hoverTip.classList.remove('hidden');
+    hoverTip.classList.toggle('hidden', best.role === 'sign' && !farFromSign()); // near, the board says it itself
   } else {
     canvas.style.cursor = 'grab';
     hoverTip.classList.add('hidden');
   }
 });
 
+const farFromSign = () => camera.position.distanceTo(CAMERA_PRESETS.signpost.target) > 9;
 /** A duck's label goes when the duck has swum out from under the pointer. */
 let tipOn = null;
 function letTipGo() {
@@ -3954,14 +4015,14 @@ canvas.addEventListener('pointerup', (ev) => {
       }
       const grudgeRes = quirksEngine.recordDuckFling(drag.entry.id);
       sanctuaryGraph.recordEdge('hand->physics');
-      ambientAudio.playCue(rel?.launchedSlide ? 'slide' : 'splash', rel ? { x: rel.x, y: drag.planeY, z: rel.z } : null);
+      ambientAudio.playCue(rel?.launchedSlide && !rel.waits ? 'slide' : 'splash', rel ? { x: rel.x, y: drag.planeY, z: rel.z } : null);
       duckSqueak(drag.entry);
       if (rel?.launchedSlide) sentDown.add(drag.entry.id);
       if (grudgeRes.stubborn && rel) {
         dramaVfx.emitEmote(rel.x, drag.planeY + 0.15, rel.z, 'anger');
         jot('quirk.grudgeWhisper');
       } else if (rel?.launchedSlide) {
-        slideRides += 1;
+        if (!rel.waits) slideRides += 1;
         dramaVfx.emitBurst(rel.x, -0.05, rel.z, 0xffd86b, 14, 1.7);
         dramaVfx.emitEmote(rel.x, -0.05, rel.z, 'star');
         jot('whisper.slideDrop');
@@ -4079,6 +4140,12 @@ canvas.addEventListener('pointerup', (ev) => {
   else if (hit.role === 'ledger') enterFocusMode('ledger');
   else if (hit.role === 'board') enterFocusMode('board');
   else if (hit.role === 'fishing') enterFocusMode('fishing');
+  else if (hit.role === 'sign' && !photoMode) {
+    if (ev.pointerType === 'touch' && farFromSign()) { goPreset('signpost'); return; } // its boards are too small for a finger
+    if (hit.place === 'pool') window.location.href = buildClassicPortalUrl();
+    else if (hit.place === 'afterhours') window.location.href = hit.href;
+    else returnToHeroView();
+  }
 });
 
 canvas.addEventListener('dblclick', (ev) => {
@@ -4218,7 +4285,7 @@ function processPhysicsEvents(physEvents, liveVisuals = true) {
   for (let i = 0; i < physEvents.length; i++) {
     const ev = physEvents[i];
     if (liveVisuals && (ev.id === followedDuck?.id || sentDown.has(ev.id))) ambientAudio.hear(ev);
-    if (ev.type === 'launch') sentDown.delete(ev.id);
+    if (ev.type === 'launch' || ev.type === 'strayed') sentDown.delete(ev.id);
     if (ev.type === 'skim') {
       if (liveVisuals) {
         spawnWaterRipple(ev.x, -0.12, ev.z, 1.35);
@@ -4263,19 +4330,6 @@ function processPhysicsEvents(physEvents, liveVisuals = true) {
           emoteCooldown = 1.6;
         }
       }
-    } else if (ev.type === 'overtake') {
-      dramaEngine.recordOvertake(ev.id, ev.passed || 'neighbor');
-      if (liveVisuals) {
-        const passer = findDuckById(ev.id);
-        if (passer) {
-          dramaVfx.emitBurst(passer.obj.position.x, passer.obj.position.y, passer.obj.position.z, 0xffe468, 8, 1.4);
-          if (emoteCooldown <= 0) {
-            dramaVfx.emitEmote(passer.obj.position.x, passer.obj.position.y, passer.obj.position.z, 'star');
-            jot('whisper.overtake');
-            emoteCooldown = 1.4;
-          }
-        }
-      }
     } else if (ev.type === 'splash' || ev.type === 'launch') {
       if (ev.type === 'splash') {
         const racer = findDuckById(ev.id);
@@ -4304,7 +4358,7 @@ function processPhysicsEvents(physEvents, liveVisuals = true) {
     } else if (ev.type === 'slide') {
       const slider = findDuckById(ev.id);
       sanctuaryEcology.onSlideEntry(ev.id, slider?.name || ev.id, nowSec);
-      if (liveVisuals && followedDuck && followedDuck.id === ev.id) {
+      if (liveVisuals && (ev.id === followedDuck?.id || sentDown.has(ev.id))) {
         slideRides += 1;
         checkSecrets();
       }
@@ -4482,7 +4536,7 @@ function animate(now) {
   if (focusMode !== 'campfire') {
     waterUniforms.uTime.value = t;
     flowSlide(t);
-    tickWaterworks(t); estate?.tick(t);
+    tickWaterworks(t, duckRoots); estate?.tick(t);
     floats?.tick(t, duckRoots, dt);
     if (rendererReady) {
       poolLight.update(renderer, t, terraceDaylight(shownHour), weatherSystem.getState().overcast);
@@ -4734,28 +4788,38 @@ function animate(now) {
   });
   weatherFx.update(t, wxState, _openLight, focusMode !== 'campfire' && focusMode !== 'onsen');
 
-  // Smoothly carry OrbitControls target & camera along with the followed duck!
+  const rigMoved = cameraRig.frame(dt);
   if (followedDuck && !focusMode) {
     const curPos = followedDuck.obj.position;
-    const dx = curPos.x - _prevFollowPos.x;
-    const dy = curPos.y - _prevFollowPos.y;
-    const dz = curPos.z - _prevFollowPos.z;
-    controls.target.x += dx;
-    controls.target.y += dy;
-    controls.target.z += dz;
-    camera.position.x += dx;
-    camera.position.y += dy;
-    camera.position.z += dz;
-    controls.target.lerp(curPos, 1 - Math.exp(-dt * 6));
+    if (heldDuckDrag?.active && heldDuckDrag.entry === followedDuck) stayBehind(ride, camera.position, curPos); // following it, the eye would carry the hand along, and the hand the duck
+    else {
+      const turned = rigMoved || camera.position.distanceToSquared(_ridden) > 1e-8;
+      const dx = curPos.x - _prevFollowPos.x;
+      const dy = curPos.y - _prevFollowPos.y;
+      const dz = curPos.z - _prevFollowPos.z;
+      controls.target.x += dx;
+      controls.target.y += dy;
+      controls.target.z += dz;
+      camera.position.x += dx;
+      camera.position.y += dy;
+      camera.position.z += dz;
+      controls.target.lerp(curPos, 1 - Math.exp(-dt * 6));
+      _ridden.copy(camera.position);
+      controls.update(); // what is left of a turn runs out
+      if (turned || camera.position.distanceToSquared(_ridden) > 1e-6 || (controls.state !== -1 && ride.hands)) takeOver(ride, camera.position, curPos);
+      camera.position.copy(stepRide(ride, curPos, dt));
+      camera.lookAt(controls.target);
+    }
+    _ridden.copy(camera.position);
     if (followDuckStage) {
       const lbl = i18n.t(`stage.${followedDuck.stage}`) || i18n.t('ui.sanctuaryPool');
       if (followDuckStage.textContent !== lbl) followDuckStage.textContent = lbl;
     }
+  } else {
+    controls.update();
   }
-  cameraRig.frame(dt);
-  controls.update();
   letTipGo();
-  if (!focusMode && !camTween) keepClear(camera.position);
+  if (!focusMode && !camTween && !followedDuck) keepClear(camera.position);
 
   const inCampfire = focusMode === 'campfire';
   cfStoke = Math.max(0, cfStoke - dt * 0.42);
@@ -4924,7 +4988,7 @@ function animate(now) {
     totalComputeCalls = renderer.info.compute?.calls ?? totalComputeCalls;
   }
 
-  shareMirrors([mirrors.upper, mirrors.lower], camera, mirrorFrame++);
+  shareMirrors([mirrors.upper, mirrors.lower], camera, moonDir.shadow.needsUpdate ? null : mirrorFrame++); // not in the frames that draw the shadows
   if (window.__sanctuaryCoreReady) surroundings.update({ hour: shownHour, overcast: wxState.overcast, lamps: lastNight });
   if (shouldUseComposer()) {
     renderPipeline.render();
@@ -4956,6 +5020,11 @@ window.__sanctuary = {
     camera.fov = fov;
     camera.updateProjectionMatrix();
     controls.update();
+  },
+  /** Where the signpost's boards are on the screen, by the place each leads to, and how far off the eye is. */
+  signpost() {
+    const onScreen = (o) => { const p = o.getWorldPosition(new THREE.Vector3()).project(camera); return [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight]; };
+    return { away: camera.position.distanceTo(CAMERA_PRESETS.signpost.target), ...Object.fromEntries(interactiveTargets.filter((t) => t.role === 'sign').map((t) => [t.place, onScreen(t.obj)])) };
   },
   enterFocusMode,
   exitFocusMode,
@@ -5046,7 +5115,7 @@ window.__sanctuary = {
     sanctuaryGraph.recordEdge('hand->physics');
     if (rel?.launchedSlide) {
       sentDown.add(targetId);
-      slideRides += 1;
+      if (!rel.waits) slideRides += 1;
       checkSecrets();
     }
     return rel;

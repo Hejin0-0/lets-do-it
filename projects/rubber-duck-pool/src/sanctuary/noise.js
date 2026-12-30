@@ -3,9 +3,9 @@
 import * as THREE from 'three/webgpu';
 import { Fn, If, dFdx, dFdy, float, length, nodeObject, smoothstep, texture3D, vec3 } from 'three/tsl';
 
-const CELLS = 16, SIZE = 128;
+const CELLS = 16, FINE = 128, COARSE = 64; // the fine block is too big for the GPU to keep at hand: read with a stride, as from afar, it cost a tenth of the frame
 
-export function bakeNoise() {
+export function bakeNoise(SIZE = FINE) {
   // half floats: eight bits lie in steps, and where a slope is mirrored in water every step is drawn as a contour line
   const half = Uint16Array.from({ length: 4097 }, (_, i) => THREE.DataUtils.toHalfFloat(i / 2048 - 1));
   const out = new Uint16Array(SIZE ** 3), step = CELLS / SIZE, sub = SIZE / CELLS;
@@ -32,10 +32,10 @@ export function bakeNoise() {
   return out;
 }
 
-let block = null;
-function noiseBlock() {
-  if (block) return block;
-  block = new THREE.Data3DTexture(bakeNoise(), SIZE, SIZE, SIZE);
+const blocks = {};
+function noiseBlock(size = FINE) {
+  if (blocks[size]) return blocks[size];
+  const block = blocks[size] = new THREE.Data3DTexture(bakeNoise(size), size, size, size);
   block.format = THREE.RedFormat;
   block.type = THREE.HalfFloatType;
   block.minFilter = block.magFilter = THREE.LinearFilter;
@@ -45,14 +45,15 @@ function noiseBlock() {
 }
 
 /** Noise at a point as it is, however far off: for what is walked through step by step, and for what moves. */
-export const plainNoise = (at) => texture3D(noiseBlock(), vec3(nodeObject(at)).div(CELLS)).level(0).r;
+export const plainNoise = (at, size) => texture3D(noiseBlock(size), vec3(nodeObject(at)).div(CELLS)).level(0).r;
 
 /** Noise at a point of a surface: a vec3, or a vec2 for a flat pattern. Where its cells grow smaller than a pixel it goes to
  * its mean, 0, and is not read at all: finer than that it would only sparkle as the eye moves, and cost the most to fetch. */
 const seenNoise = Fn(([at], { shaderStage }) => {
   if (shaderStage !== 'fragment') return plainNoise(at);
   const cells = length(dFdx(at)).add(length(dFdy(at))).mul(0.5).toVar(), value = float(0).toVar();
-  If(cells.lessThan(1.4), () => { value.assign(plainNoise(at).mul(float(1).sub(smoothstep(0.45, 1.4, cells)))); });
+  If(cells.lessThan(CELLS / FINE), () => { value.assign(plainNoise(at)); })
+    .ElseIf(cells.lessThan(1.4), () => { value.assign(plainNoise(at, COARSE).mul(float(1).sub(smoothstep(0.45, 1.4, cells)))); });
   return value;
 });
 export const noise = (at) => seenNoise(vec3(nodeObject(at)));

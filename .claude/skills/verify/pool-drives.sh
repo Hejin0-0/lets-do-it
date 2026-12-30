@@ -14,7 +14,7 @@ one() {
   [ $n = pool-house ] && [ -z "$3" ] && one "$1" "$2" --mobile
   case $n in pool-phone) flag=--mobile ;; pool-reduced) flag=--reduced-motion ;; esac
   door='?hour=15'; [ $n = pool-title ] && door=   # through a door, as from another place: straight in, without the title
-  if node packages/dev-kit/probe.mjs --serve projects/rubber-duck-pool/dist --path "$door" --webgpu --wait 7000 $flag \
+  if node packages/dev-kit/probe.mjs --serve projects/rubber-duck-pool/dist --path "$door" --webgpu --wait 7000 --until window.__pool $flag \
     --shot "$2/$n$3.png" --eval "$(cat .claude/skills/verify/drive/lid.js "$1")" > "$2/$n$3.log" 2>&1; then echo "PASS $n$3"; else echo "FAIL $n$3 ($2/$n$3.log)"; fi
 }
 export -f one

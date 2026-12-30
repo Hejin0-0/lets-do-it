@@ -4,7 +4,7 @@
 // layers, bubbles), the sea's back faces (r32float), the sea's front faces over a copy of the opaque scene,
 // the composite to the canvas. A specimen brings its WGSL (groundTop and its layers' entry points) and its
 // layers: { vs, fs, buffers, vert, index, count?(frame) -> instances, shadow?, cull? }. Optional foam on the sea.
-import { coreWGSL, PAL } from './wgsl.js';
+import { coreWGSL, PAL, NOISE, noiseLevels } from './wgsl.js';
 import { createPost, makePipeline, named } from './post.js';
 
 /** Uniform offsets (floats) of the core's fields; the palette starts at UO.PAL (U.pal[k] at UO.PAL + 4k). */
@@ -101,6 +101,7 @@ const VB_WALL = [{ arrayStride: 24, attributes: [{ shaderLocation: 0, offset: 0,
  *          water? (drawn with the sea, over a copy of the opaque scene, which its fs may read as sceneTex and distTex: it gives one colour and hides what is behind it),
  *          texture? (a 2d-array GPUTexture: the layer's own, at @group(3) @binding(0) with a mipmapped, repeating sampler at @binding(1); the vertex stage reads it too),
  *          map? (with texture: a second GPUTexture, 2d, at @group(3) @binding(2)),
+ *          constants? (what the wgsl's `override`s are set to in its shaders),
  *          twin? ({ constants, when(frame) }: the same shaders built a second time with the wgsl's `override`s set so, and drawn with while when says so: what few frames need costs the others nothing) }
  */
 export async function createDioramaRenderer(gpu, canvas, spec) {
@@ -136,7 +137,9 @@ export async function createDioramaRenderer(gpu, canvas, spec) {
     { binding: 6, visibility: FS, sampler: { type: 'filtering' } },
     { binding: 7, visibility: FS, sampler: { type: 'comparison' } },
     { binding: 8, visibility: FS, texture: { sampleType: 'float' } },
-    { binding: 9, visibility: FS, texture: { sampleType: 'float', viewDimension: '3d' } }] });
+    { binding: 9, visibility: FS, texture: { sampleType: 'float', viewDimension: '3d' } },
+    { binding: 10, visibility: VF, texture: { sampleType: 'float' } },
+    { binding: 11, visibility: VF, sampler: { type: 'filtering' } }] });
   const layout = device.createPipelineLayout({ bindGroupLayouts: [g0L, g1L, g2L] });
 
   // ----- pipelines -----
@@ -154,6 +157,7 @@ export async function createDioramaRenderer(gpu, canvas, spec) {
   const shadowDepth = { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less', depthBias: 2, depthBiasSlopeScale: 2.5 };
   const making = {
     shGround: rp({ vs: 'vsGround', vb: VB_GROUND, depth: shadowDepth }),
+    shBare: spec.cascades && rp({ vs: 'vsBare', depth: { ...shadowDepth, depthCompare: 'always', depthBias: 0, depthBiasSlopeScale: 0 } }),
     caustic: rp({ vs: 'vsCaustic', fs: 'fsCaustic', targets: [{ format: 'rgba16float', blend: { color: { srcFactor: 'one', dstFactor: 'one' }, alpha: { srcFactor: 'one', dstFactor: 'one' } } }] }),
     bg: rp({ vs: 'vsFull', fs: 'fsBG', targets: mrt, depth: depth(false, 'always'), ms: true }),
     ground: rp({ vs: 'vsGround', fs: 'fsGround', vb: VB_GROUND, targets: mrt, depth: depth(true), ms: true }),
@@ -177,18 +181,19 @@ export async function createDioramaRenderer(gpu, canvas, spec) {
     { binding: 0, resource: L.texture.createView({ dimension: '2d-array' }) },
     { binding: 1, resource: device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy: 8 }) },
     { binding: 2, resource: L.map ? L.map.createView() : dumFV }] }) : null;
+  const shared = new Map(), meshBuf = (data, usage) => { if (!shared.has(data)) shared.set(data, buf(data, usage)); return shared.get(data); };   // layers may draw one mesh between them
   const layersMade = (spec.layers || []).map(async (L) => {
     const lay = L.texture ? texLayout : layout;
     const pipe = (constants) => L.over ? rp({ constants, vs: L.vs, fs: L.fs, vb: L.buffers, targets: [{ ...hdr, blend: { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'zero', dstFactor: 'one' } } }], depth: depth(false), ms: true, cull: L.cull, layout: lay })
       : L.under ? rp({ constants, vs: L.vs, fs: L.fs, vb: L.buffers, targets: [{ ...hdr, blend: { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'zero', dstFactor: 'one' } } }, { ...mrt[1], writeMask: 0 }], depth: depth(false), ms: true, cull: L.cull, layout: lay })
       : L.water ? rp({ constants, vs: L.vs, fs: L.fs, vb: L.buffers, targets: [hdr], depth: depth(true), ms: true, cull: L.cull, layout: lay })
       : rp({ constants, vs: L.vs, fs: L.fs, vb: L.buffers, targets: mrt, depth: depth(true), ms: true, cull: L.cull, a2c: !L.solid, layout: lay });   // alpha to coverage: an alpha below 1 is see-through (MAT.CLEAR)
-    const [plain, twinPipe, shadowPipe] = await Promise.all([pipe(), L.twin && pipe(L.twin.constants), L.shadow && rp({ vs: L.vs, fs: L.shadowFs, targets: [], vb: L.buffers, depth: shadowDepth, layout: lay })]);
+    const [plain, twinPipe, shadowPipe] = await Promise.all([pipe(L.constants), L.twin && pipe(L.twin.constants), L.shadow && rp({ vs: L.vs, fs: L.shadowFs, targets: [], vb: L.buffers, depth: shadowDepth, layout: lay })]);
     return {
       ...L,
       pipe: plain, twinPipe, shadowPipe,
       g3: own(L),
-      vb: buf(L.vert, S.VERTEX), ib: buf(L.index, S.INDEX), n: L.index.length,
+      vb: meshBuf(L.vert, S.VERTEX), ib: meshBuf(L.index, S.INDEX), n: L.index.length,
     };
   });
   const scope = device.popErrorScope(), failed = (e) => { throw Object.assign(new Error('Pipeline creation failed: ' + e.message), { code: 'pipeline' }); };
@@ -223,13 +228,17 @@ export async function createDioramaRenderer(gpu, canvas, spec) {
   const gSun = device.createBindGroup({ layout: g1L, entries: [{ binding: 0, resource: { buffer: sunBuf } }] });
   const farBuf = spec.cascades && device.createBuffer({ size: 192, usage: S.UNIFORM | S.COPY_DST }), gFar = farBuf && device.createBindGroup({ layout: g1L, entries: [{ binding: 0, resource: { buffer: farBuf } }] });
   const volV = (spec.volume ?? device.createTexture({ size: [1, 1, 1], dimension: '3d', format: 'rgba8unorm', usage: T.TEXTURE_BINDING })).createView();
-  const g2 = (sh, ca, sc, di, bk) => device.createBindGroup({ layout: g2L, entries: [waterV, sh, ca, sc, di, bk].map((v, i) => ({ binding: i, resource: v })).concat([{ binding: 6, resource: linS }, { binding: 7, resource: cmpS }, { binding: 8, resource: foamV }, { binding: 9, resource: volV }]) });
+  const levels = noiseLevels(), noiseTex = device.createTexture({ size: [NOISE, NOISE], format: 'rg8unorm', mipLevelCount: levels.length, usage: T.TEXTURE_BINDING | T.COPY_DST }), noiseV = noiseTex.createView();
+  levels.forEach((data, mipLevel) => { const w = NOISE >> mipLevel; device.queue.writeTexture({ texture: noiseTex, mipLevel }, data, { bytesPerRow: 2 * w }, [w, w]); });
+  const noiseS = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat' });
+  const g2 = (sh, ca, sc, di, bk) => device.createBindGroup({ layout: g2L, entries: [waterV, sh, ca, sc, di, bk].map((v, i) => ({ binding: i, resource: v })).concat([{ binding: 6, resource: linS }, { binding: 7, resource: cmpS }, { binding: 8, resource: foamV }, { binding: 9, resource: volV }, { binding: 10, resource: noiseV }, { binding: 11, resource: noiseS }]) });
   const gPre = g2(dumDV, dumFV, dumFV, dumFV, dumRV), skyOwn = spec.sky && own(spec.sky);
   const post = spec.post ? await createPost(device, format, camBuf, spec.post) : null;
 
   // ----- size-dependent targets -----
   let Wd = 0, Ht = 0, colorMS, distMS, depthMS, sceneTex, distTex, finalTex, backTex, backDepth, skyTex;
   let colorV, distMSV, depthV, sceneV, distV, finalV, backV, backDepthV, skyV, gMain, gFront, gComp;
+  const drawn = [null, null]; let turn = 0, lit = null;
   function resize(w, h) {
     const max = device.limits.maxTextureDimension2D;
     w = Math.max(1, Math.min(max, w | 0)); h = Math.max(1, Math.min(max, h | 0));
@@ -255,6 +264,10 @@ export async function createDioramaRenderer(gpu, canvas, spec) {
   /** f: { U, cam, sun, water, foam? (Uint8Array N², 0..255), inst?, instFloats?, bubbles, nBubbles, post? (the look, with spec.post), ...whatever the layers' count() read } */
   function render(f) {
     const q = device.queue;
+    // with two sun maps they are drawn in turn, and the one left as it was is read by the matrix it was drawn with; both when the sun has jumped
+    const from = lit; lit = f.U.slice(UO.SUN, UO.SUN + 3);
+    const maps = !farBuf ? [0] : !from || from[0] * lit[0] + from[1] * lit[1] + from[2] * lit[2] < 0.9999 ? [0, 1] : [turn ^= 1];
+    if (farBuf) [UO.SUNVP, UO.SUNFAR].forEach((at, k) => { if (maps.includes(k)) drawn[k] = f.U.slice(at, at + 16); else f.U.set(drawn[k], at); });
     q.writeBuffer(uniBuf, 0, f.U); q.writeBuffer(camBuf, 0, f.cam); q.writeBuffer(sunBuf, 0, f.sun); if (farBuf) q.writeBuffer(farBuf, 0, f.sunFar);
     if (f.inst && f.instFloats) q.writeBuffer(instBuf, 0, f.inst, 0, f.instFloats);
     if (f.nBubbles) q.writeBuffer(bubBuf, 0, f.bubbles, 0, f.nBubbles * 4);
@@ -275,10 +288,12 @@ export async function createDioramaRenderer(gpu, canvas, spec) {
       p.setPipeline(wall); p.setVertexBuffer(0, geo.wallV); p.setIndexBuffer(geo.wallI, 'uint32'); p.drawIndexed(geo.wallN);
     };
     // 1. sun shadow map
-    let p = enc.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: shadowV, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } });
-    for (const [k, view] of (farBuf ? [gSun, gFar] : [gSun]).entries()) {
+    let p = enc.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: shadowV, depthClearValue: 1, depthLoadOp: maps.length === 1 && farBuf ? 'load' : 'clear', depthStoreOp: 'store' } });
+    for (const k of maps) {
+      const view = k ? gFar : gSun;
       p.setViewport(k * SH, 0, SH, SH, 0, 1); p.setScissorRect(k * SH, 0, SH, SH);
       groups(p, view, gPre);
+      if (farBuf) { p.setPipeline(P.shBare); p.draw(3); }
       p.setPipeline(P.shGround); drawGround(p);
       for (const L of layers) if (L.shadowPipe) drawLayer(p, L, L.shadowPipe, k ? UO.SUNFAR : UO.SUNVP);
     }

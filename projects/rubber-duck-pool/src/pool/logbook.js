@@ -1,6 +1,6 @@
 // Collection state only: world and FX event batches are consumed once by the page each frame.
 import { DESIGNS, COMMON, RARE, WAS, HATS, MAX_DUCKS } from './ducks.js';
-import { COLLECTIBLES, openShelf } from './collectibles.js';
+import { COLLECTIBLES, giftOf, openShelf } from './collectibles.js';
 const KEY = 'rubber-duck-pool.book.v2', LEGACY_KEY = 'rubber-duck-pool.book.v1', SAMPLE_SECONDS = .25, SAVE_SECONDS = 5;
 // 180s, 40 ducks, seeds 3/5/7: 2 of 41 complete return-to-return circuits beat 30s.
 export const FAST_LAP_SECONDS = 48;
@@ -102,6 +102,10 @@ export function createLogbook(store, { now: clock } = {}) {
     if (!Number.isInteger(index) || index < 0 || index >= DESIGNS.length || data.designs[index] !== null) return;
     change(['design', index, now]);
   }
+  function hat(index) {
+    const i = HAT_ENTRIES.findIndex(h => h.index === index);
+    if (i >= 0 && !data.hats[i]) change(['hat', i]);
+  }
   function recordLap(time, now) {
     if (!lapTime(time)) return;
     if (data.records.bestLap === null || time < data.records.bestLap) change(['bestLap', time]);
@@ -122,8 +126,7 @@ export function createLogbook(store, { now: clock } = {}) {
     for (const row of met.values()) row.here = false;
     for (const d of ducks) {
       design(d.colour, now);
-      const hat = HAT_ENTRIES.findIndex(h => h.index === d.hat);
-      if (hat >= 0 && !data.hats[hat]) change(['hat', hat]);
+      hat(d.hat);
       const s = d.stats;
       met.set(d.id, { id: d.id, name: d.name, colour: d.colour, hat: d.hat,
         laps: s?.laps ?? d.laps ?? 0, bestLap: s?.bestLap ?? null, slides: s?.slides ?? 0,
@@ -142,7 +145,7 @@ export function createLogbook(store, { now: clock } = {}) {
   }
   function event(e, now) {
     switch (e.type) {
-      case 'collected': for (const id of e.ids) if (Object.hasOwn(data.pages,id) && data.pages[id] === null) { const date = clock?.(); change(['page', id, now, validDate(date) ? date : null]); newlyEarned = true; } break;
+      case 'collected': for (const id of e.ids) if (giftOf(id)?.kind === 'hat') { hat(giftOf(id).of); newlyEarned = true; } else if (Object.hasOwn(data.pages,id) && data.pages[id] === null) { const date = clock?.(); change(['page', id, now, validDate(date) ? date : null]); newlyEarned = true; } break;
       // in the pool from its summon until Send it back (an item a gull is taking when the page closes is gone); saved at
       // once, and kept even where this tab's book already says so: another tab may have changed the pool since
       case 'summoned': case 'sendBack': if (Object.hasOwn(data.pages, e.id)) { change([e.type === 'summoned' ? 'summon' : 'sendBack', e.id]); newlyEarned = true; } break;

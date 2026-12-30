@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { MeshoptSimplifier } from 'three/addons/libs/meshopt_simplifier.module.js';
-import { seenRuns, PROP_FLOATS, lighten, decodeProps } from '../src/pool/props.js';
+import { seenRuns, PROP_FLOATS, OWN, lighten, decodeProps, loadProps } from '../src/pool/props.js';
 import { RESORT_SHAPES } from '../src/pool/resort-shapes.js';
 
 const I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
@@ -41,5 +41,22 @@ test('the lighter meshes: far fewer triangles, on the same vertices, and never f
     const ends = (ix) => { let lo = Infinity, hi = -Infinity; for (const q of ix) { assert.ok(q < m.vertices); const u = V[(m.vertex + q) * 10 + ax]; lo = Math.min(lo, u); hi = Math.max(hi, u); } return [lo, hi]; };
     const a = ends(l.near), b = ends(l[k]);
     assert.ok(Math.abs(a[0] - b[0]) < 0.0031 && Math.abs(a[1] - b[1]) < 0.0031, `${k}: ${a} became ${b}`);
+  }
+});
+
+test('each triangle is drawn once, by the shader of its own kind: near, far, and whatever is in view', async () => {
+  globalThis.document ??= { baseURI: new URL('../public/', import.meta.url).href };
+  const was = globalThis.fetch; globalThis.fetch = async (u) => new Response(readFileSync(new URL(u)));
+  let props; try { props = await loadProps(); } finally { globalThis.fetch = was; }
+  const { vert, index, runs } = props, inst = new Float32Array(runs.length * PROP_FLOATS);
+  runs.forEach((_, i) => inst.set([1, 0, 0, i % 3 ? 0 : 1e4, 0, 1, 0, 0, 0, 0, 1, -40], i * PROP_FLOATS));   // every third out of view
+  for (const tall of [1e6, 1]) {
+    const drawn = (own) => { const s = seenRuns(runs, inst, 0, VP, 0, I, 0, tall, own), out = []; for (let i = 0; i < s.length; i += 2) for (let k = s[i]; k < s[i] + s[i + 1]; k += 3) out.push(k); return out; };
+    const each = [...OWN, null].map((kind, own) => {
+      const tris = drawn(own); assert.ok(tris.length > 1000, `${kind}: ${tris.length} triangles`);
+      for (const k of tris) { const is = Math.floor(vert[index[k] * 11 + 9]); assert.ok(kind === null ? !OWN.includes(is) : is === kind, `a triangle of kind ${is} among those of ${kind ?? 'the others'}`); }
+      return tris;
+    });
+    assert.deepEqual(each.flat().sort((a, b) => a - b), drawn().sort((a, b) => a - b));
   }
 });

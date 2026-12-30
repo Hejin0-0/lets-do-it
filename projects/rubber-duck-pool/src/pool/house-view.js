@@ -7,7 +7,7 @@ import { HOUSE, TAN, VALVES, PUMP_BENCH as BENCH, BLEND, DIAL_MAX } from './hous
 import { inHouse, KINDS } from './house.js';
 import { P } from './layout.js';
 import { gaze } from './seat-choices.js';
-import { createInk } from './ink.js';
+import { EDGE, clearSpot, createInk } from './ink.js';
 
 const SR = 'position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap;';
 const CSS = `
@@ -70,8 +70,8 @@ export function createHouseView({ root, world, view, cam, fallback, before, afte
     ...Object.entries({ tan: ['tan', [0, 0.20, 0.06], 0.20, 0.17, 'above'], valves: ['valves', [0, 0.26, 0.10], 0.09, 0.18, 'below'], pump: ['pump', [0.04, 0.20, 0.06], 0.13, 0.12, 'below'], blend: ['blend', [-0.02, 0.31, 0.02], 0.11, 0.11, 'above'], shelf: ['room', [0.63, 0.70, 0.05], 0.09, 0.07, 'above'] })
       .map(([id, [station, p, w, h, where]]) => ({ [where]: true, id: `to-${id}`, at: at(station, p), w, h, name: NAMES[id], word: () => NAMES[id], show: atStation('room'), act: () => visit(id) })),
     ...['shades', 'sun', 'star'].map((k) => ({ id: k, at: at('tan', [TAN.stool[0] + TAN.spots[k][0], TAN.stoolTop + 0.01, TAN.stool[1] + TAN.spots[k][1]]), w: 0.034, h: 0.026, name: { shades: 'Sunglasses', sun: 'Sun sticker', star: 'Star sticker' }[k], word: () => '', show: atStation('tan', () => !H().tan.on && settled() && !made() && H().tan.wear !== k), act: () => H().wear(k), hint: true })),
-    { id: 'plain', at: at('tan', [TAN.stool[0], TAN.stoolTop - 0.06, TAN.stool[1]]), w: 0.05, h: 0.03, name: 'Take it off', word: () => (H().tan.wear ? 'Take it off' : 'Wear one'), side: 0, below: true, show: atStation('tan', () => !H().tan.on && settled() && !made()), act: () => H().tan.wear && H().wear(H().tan.wear) },
-    { id: 'dial', slider: true, at: at('tan', TAN.dial.at), w: 0.040, h: 0.036, name: 'Timer', word: () => (H().tan.on ? `${Math.ceil(H().tan.left)}` : 'Timer'), get side() { return aspect() < 0.9 ? 0 : 1; }, get below() { return aspect() < 0.9; }, show: atStation('tan', () => settled() && guest().spot === 'tan' && !made()) },
+    { id: 'plain', at: at('tan', [TAN.stool[0], TAN.stoolTop - 0.06, TAN.stool[1]]), w: 0.05, h: 0.03, name: 'Wear one', named: true, word: () => (H().tan.wear ? 'Take it off' : 'Wear one'), side: 0, below: true, show: atStation('tan', () => !H().tan.on && settled() && !made()), act: () => H().wear(H().tan.wear ?? 'sun') },
+    { id: 'dial', slider: true, at: at('tan', TAN.dial.at), w: 0.040, h: 0.036, name: 'Timer', word: () => (H().tan.on ? `${Math.ceil(H().tan.left)}` : 'Timer'), get side() { return aspect() < 0.9 ? 0 : 1; }, get below() { return aspect() < 0.9; }, show: atStation('tan', () => settled() && guest().spot === 'tan' && !made()), act: () => { H().set(H().tan.left + 5); startIn = 0.9; } },   // (a press on its word winds it on)
     { id: 'lid', at: at('tan', [0, TAN.cy + 0.06, 0.12]), w: 0.13, h: 0.06, name: 'Open the lid', word: () => 'Open', show: atStation('tan', () => H().tan.on), act: () => H().stop() },
     ...[['red', 'Bubbles'], ['mint', 'Slide'], ['lever', 'Whirlpool']].map(([k, word]) => ({ id: k, turns: k !== 'lever', at: at('valves', VALVES[k]), w: k === 'lever' ? 0.030 : 0.056, h: k === 'lever' ? 0.045 : 0.056, name: `${word} ${k === 'lever' ? 'lever' : 'valve'}`, word: () => word, below: true, show: atStation('valves'), act: () => H().turn(k, 1.45) })),
     { id: 'pedal', at: at('pump', BENCH.pedal), w: 0.060, h: 0.050, name: 'Pump', word: () => 'Pump', side: 1, below: true, show: atStation('pump', () => settled() && guest().spot === 'pump'), foot: true },
@@ -83,7 +83,7 @@ export function createHouseView({ root, world, view, cam, fallback, before, afte
     ...KINDS.map((k) => ({ id: k, at: at('blend', [BLEND.jars[k][0], BLEND.jars[k][1] + (k === 'fruit' ? 0.025 : 0.04), BLEND.jars[k][2]]), w: 0.033, h: k === 'fruit' ? 0.03 : 0.045, name: `Put in ${FOOD[k].toLowerCase()}`, word: () => (k !== 'star' || over?.id === k ? FOOD[k] : H().blend.items.length || KINDS.includes(over?.id) ? '' : 'Put some in'), below: true, hint: k !== 'star', show: atStation('blend', () => takes()), act: () => H().add(k) })),
     ...HOUSE.shelf.z.map((z, i) => ({ id: `bottle${i}`, at: at('room', [HOUSE.shelf.x, HOUSE.shelf.y + 0.035, z]), w: 0.052, h: 0.050, name: `Set bottle ${i + 1} adrift`, word: () => 'Set adrift', above: true, hint: true, show: atStation('shelf', () => H().shelf[i] && !(H().reply > 0)), act: () => H().launch(i) })),
     { id: 'duck', at: () => { const q = guest().pose; return block([q.p[0], q.p[1] + 0.09 * q.s[1], q.p[2]]); }, w: 0.055, h: 0.06, name: 'Into the pool', word: () => (made() ? 'Into the pool' : ''), above: true, hint: false, show: () => settled() && guest().spot !== 'jug' && !H().tan.on && guest().spot !== 'pump', act: () => (made() ? H().out() : H().poke()) },
-    { id: 'back', edge: true, name: 'Step back', word: () => (here('room') ? 'Outside' : 'Step back'), show: () => true, act: () => back() },
+    { id: 'back', edge: true, name: 'Step back', named: true, word: () => (here('room') ? 'Outside' : 'Step back'), show: () => true, act: () => back() },
   ];
   const takes = () => !H().blend.on && !H().blend.potion && H().blend.items.length < 3 && guest()?.spot !== 'jug';
   for (const s of things) {
@@ -95,7 +95,7 @@ export function createHouseView({ root, world, view, cam, fallback, before, afte
     if (s.foot) {   // as long as it is trodden on, it is down
       on(el, 'pointerdown', (e) => { el.setPointerCapture(e.pointerId); H().foot(true); }); for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) on(el, ev, () => H().foot(false));
       on(el, 'keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) H().foot(true); } }); on(el, 'keyup', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); H().foot(false); } });
-      on(el, 'click', (e) => { if (e.detail === 0 && e.pointerType === undefined) { H().foot(true); setTimeout(() => H().foot(false), 160); } });   // pressed by a screen reader
+      on(el, 'click', (e) => { if (e.detail === 0 && !e.pointerType) { H().foot(true); setTimeout(() => H().foot(false), 160); } });   // pressed by a screen reader
     } else if (s.slider) {
       on(el, 'input', () => { if (held) return; H().set(Number(el.value)); startIn = 0.9; });   // by the keyboard: it starts when the hand has rested
       on(el, 'pointerdown', (e) => { e.preventDefault(); el.focus({ preventScroll: true }); el.setPointerCapture(e.pointerId); held = { s }; toHand(e); });
@@ -109,10 +109,10 @@ export function createHouseView({ root, world, view, cam, fallback, before, afte
     } else on(el, 'click', (e) => { if (phase === 'in') (e.detail ? nearest(s, e) : s).act(); });
     panel.append(el);
   }
-  /** Which of the things under the pointer is meant: on a small screen their boxes, never under a thumb's width, may lap over one another. */
+  /** Which of the things under the pointer is meant: on a small screen their boxes, never under a thumb's width, may lap over one another; the nearest. */
   function nearest(s, { clientX: X, clientY: Y }) {
     const off = (q) => { const [a, b, c, d] = q.r; return Math.hypot((X - (a + c) / 2) / (c - a), (Y - (b + d) / 2) / (d - b)); };
-    return things.filter((q) => q === s || (!q.el.hidden && q.act && q.r && !q.edge && !q.turns && !s.edge && X >= q.r[0] && X <= q.r[2] && Y >= q.r[1] && Y <= q.r[3])).reduce((m, q) => (off(q) < off(m) ? q : m));
+    return things.filter((q) => q === s || (!q.el.hidden && q.act && q.r && !q.edge && !q.turns && !q.slider && !s.edge && X >= q.r[0] && X <= q.r[2] && Y >= q.r[1] && Y <= q.r[3])).reduce((m, q) => (off(q) < off(m) ? q : m));
   }
   const thing = Object.fromEntries(things.map((s) => [s.id, s]));
   /** The pointer's angle round a turning thing, in the plane of its face as the screen has it. */
@@ -183,16 +183,26 @@ export function createHouseView({ root, world, view, cam, fallback, before, afte
   let quiet = 0, calls = 3, call = 0; const touch = matchMedia('(hover: none)');
   for (const ev of ['pointerdown', 'wheel', 'keydown']) window.addEventListener(ev, () => { quiet = 0; }, { signal, capture: true, passive: true });
   on(go, 'click', () => enter(go));
-  // a word is as good to press as the thing it stands by (its slip is never lower than a finger)
-  const worded = ({ target, clientX: X, clientY: Y }) => (target === panel && phase === 'in' && things.find((s) => s.w && !s.el.hidden && X > s.w[0] && X < s.w[2] && Y > s.w[1] && Y < s.w[3])) || null;
+  // a word is as good to press as the thing it stands by, whatever lies under it (and where nothing does, its slip, never lower than a finger)
+  const worded = ({ target, clientX: X, clientY: Y }) => {
+    if (phase !== 'in') return null;
+    const within = (q) => q && X > q[0] && X < q[2] && Y > q[1] && Y < q[3], off = ({ slip: q }) => Math.hypot(X - (q[0] + q[2]) / 2, Y - (q[1] + q[3]) / 2), shown = things.filter((s) => !s.el.hidden);
+    return shown.find((s) => within(s.mark)) ?? (target === panel ? shown.filter((s) => within(s.slip)).reduce((m, s) => (m && off(m) <= off(s) ? m : s), null) : null);
+  };
   let onWord = null, trodden = false;
   on(panel, 'pointermove', (e) => { const s = e.pointerType === 'touch' ? null : worded(e); if (s !== onWord) { if (over === onWord) over = s; onWord = s; panel.style.cursor = s ? 'pointer' : ''; } });
-  on(panel, 'pointerdown', (e) => { if (worded(e)?.foot) { trodden = true; panel.setPointerCapture(e.pointerId); H().foot(true); } });
-  for (const ev of ['pointerup', 'pointercancel']) on(panel, ev, () => { if (trodden) H().foot(false); });
+  on(panel, 'pointerdown', (e) => {
+    const s = worded(e); trodden = !!s?.foot && e.target !== s.el; if (!s || e.target === s.el) return;
+    e.stopPropagation(); if (trodden) { panel.setPointerCapture(e.pointerId); H().foot(true); }
+  }, { capture: true });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) on(panel, ev, () => { if (trodden) H().foot(false); });
   on(panel, 'click', (e) => {
-    const s = worded(e), trod = trodden; trodden = false;
-    if (phase === 'watching') home(); else if (trod) return; else if (s) { if (s.act) s.act(); else s.el.focus(); } else if (e.target === panel && phase === 'in' && !here('room')) back();
-  });
+    const s = e.detail ? worded(e) : null;
+    if (phase === 'watching') home();
+    else if (trodden && e.detail) e.stopPropagation();
+    else if (s && e.target !== s.el) { e.stopPropagation(); s.act?.(); }
+    else if (e.target === panel && phase === 'in' && !here('room')) back();
+  }, { capture: true });
   on(panel, 'keydown', (e) => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (phase === 'watching') home(); else if (phase === 'in') back(); return; }
     if (phase === 'watching' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); home(); }
@@ -203,7 +213,7 @@ export function createHouseView({ root, world, view, cam, fallback, before, afte
   const api = {
     get phase() { return phase; }, get open() { return phase !== 'out'; }, get near() { return phase === 'in' && !here('room') ? 1 : 0; }, enter, visit, back, things: () => things.filter((s) => !s.el.hidden).map((s) => s.id),
     /** The words that show, and where the middle of each is. */
-    words: () => Object.fromEntries(things.filter((s) => s.w && !s.el.hidden).map((s) => [s.id, [(s.w[0] + s.w[2]) / 2, (s.w[1] + s.w[3]) / 2]])),
+    words: () => Object.fromEntries(things.filter((s) => s.slip && !s.el.hidden).map((s) => [s.id, [(s.slip[0] + s.slip[2]) / 2, (s.slip[1] + s.slip[3]) / 2]])),
     /** The player went off on the way here. */
     interrupt() { if (phase === 'coming') { phase = 'out'; H().open(false); } },
     /** At once, wherever one is (a new visit). */
@@ -254,28 +264,30 @@ export function createHouseView({ root, world, view, cam, fallback, before, afte
       }
       if ((phase === 'in' || phase === 'door') && !h.guest && h.door > 0.5 && (asked -= dt) <= 0) { asked = 0.7; h.invite(); }   // one comes along; and another when that one has gone
       if (startIn > 0 && (startIn -= dt) <= 0) h.dial(h.tan.left);
-      const marks = [], still_ = phase === 'in' && !flight, size = ink?.size() ?? 25, up = innerHeight / (2 * Math.tan(cam.fov / 2));
-      const eye = still ? block(still.eye) : null; let shown = 0; for (const s of things) s.w = null;
-      for (const s of things) {
+      const marks = [], still_ = phase === 'in' && !flight, size = ink?.size() ?? 25, up = innerHeight / (2 * Math.tan(cam.fov / 2)), tall = Math.max(22, size * 0.8);
+      const eye = still ? block(still.eye) : null, taken = []; for (const s of things) s.slip = s.mark = null;
+      const whole = (text, most) => Math.min(most, most * (innerWidth - 2 * EDGE) / ink.width(text, most));   // as large as the window has room for
+      if (still_ && here('shelf') && ink) {
+        const text = h.reply > 0 ? 'One is out at sea.' : h.shelf.length ? 'Set one adrift.' : 'The bottles you fill stand here.', s = whole(text, size), wide = ink.width(text, s) / 2, x = innerWidth / 2, y = innerHeight * 0.3;
+        taken.push([x - wide, y - s / 2, x + wide, y + s / 2]); marks.push({ text, x, y, size: s });
+      }
+      for (const s of [thing.back, ...things.filter((q) => q !== thing.back)]) {   // the way back keeps its place, the other words go round it
         const seen = still_ && !!s.show(); let c = seen && !s.edge ? toPx(s.at()) : null; if (c && (c[0] < 8 || c[1] < 8 || c[0] > innerWidth - 8 || c[1] > innerHeight - 8)) c = null;   // out of the picture
         const had = document.activeElement === s.el; s.el.hidden = !(seen && (c || s.edge));   // (hidden, it has lost the focus already)
         if (s.el.hidden) { if (had) panel.focus(); s.p = 0; continue; }
-        const px = c ? up / Math.hypot(...s.at().map((v, i) => v - eye[i])) : 0, w = s.edge ? Math.min(innerWidth * 0.46, 420) : Math.max(40, 2 * s.w * px), t = s.edge ? 60 : Math.max(40, 2 * s.h * px), x = c ? c[0] : innerWidth / 2, y = c ? c[1] : innerHeight - 30;
+        const px = c ? up / Math.hypot(...s.at().map((v, i) => v - eye[i])) : 0, w = s.edge ? (ink?.width(s.word(), size) ?? 160) + 20 : Math.max(40, 2 * s.w * px), t = s.edge ? 2 * tall : Math.max(40, 2 * s.h * px), x = c ? c[0] : innerWidth / 2, y = c ? c[1] : innerHeight - Math.max(34, size / 2 + EDGE);
         const r = [x - w / 2, y - t / 2, x + w / 2, y + t / 2].map(Math.round);
         s.r = r; if (String(r) !== s.was) { s.was = String(r); Object.assign(s.el.style, { transform: `translate(${r[0]}px, ${r[1]}px)`, width: `${r[2] - r[0]}px`, height: `${r[3] - r[1]}px` }); }
         if (s.slider && !held && s.el.value !== String(Math.round(h.tan.left * 2) / 2)) { s.el.value = String(Math.round(h.tan.left * 2) / 2); s.el.setAttribute('aria-valuetext', `${Math.ceil(h.tan.left)} seconds`); }
-        if (s.edge) { const name = s.word(); if (s.el.textContent !== name) s.el.textContent = name; }
+        if (s.named) { const name = s.word(); if (s.el.textContent !== name) s.el.textContent = name; }
         s.p = calm() ? 1 : Math.min(1, s.p + dt / WRITE);
         const lit = over === s || s.key; if (s.key) marks.push({ ring: [r[0] - 4, r[1] - 4, r[2] + 4, r[3] + 4] });
         const text = s.hint && !lit ? '' : s.word() || (lit ? s.name : ''); if (!text || !ink) continue;
-        const wide = ink.width(text, size) / 2, X = s.side ? x + s.side * (w / 2 + wide + 10) : x, Y = s.edge ? innerHeight - 34 : s.above ? r[1] - size * 0.55 : s.below ? r[3] + size * 0.62 : y;
-        const mx = clamp(X, wide + 12, innerWidth - wide - 12), tall = Math.max(22, size * 0.8), slip = (my) => [mx - wide - 10, my - tall, mx + wide + 10, my + tall];
-        let my = clamp(Y, size, innerHeight - 34);   // and none over another: the later one goes on, away from its thing
-        for (let k = 0; k < 4; k++) { const q = things.find((o) => o !== s && o.w && Math.abs(o.w[0] + o.w[2] - 2 * mx) < o.w[2] - o.w[0] + 2 * wide && Math.abs(o.w[1] + o.w[3] - 2 * my) < size * 2.1); if (!q) break; my = clamp((q.w[1] + q.w[3]) / 2 + (s.below ? 1 : -1) * size * 1.15, size, innerHeight - 34); }
-        s.w = slip(my); marks.push({ text, x: mx, y: my, size, p: s.p }); shown++;
+        const wide = ink.width(text, size) / 2, X = s.side ? x + s.side * (w / 2 + wide + 10) : x, Y = s.edge ? y : s.above ? r[1] - size * 0.55 : s.below ? r[3] + size * 0.62 : y;
+        const [mx, my] = clearSpot(X, Y, wide, size, taken, innerWidth, innerHeight);
+        taken.push(s.mark = [mx - wide, my - size / 2, mx + wide, my + size / 2]); s.slip = [mx - wide - 10, my - tall, mx + wide + 10, my + tall]; marks.push({ text, x: mx, y: my, size, p: s.p });
       }
-      if (still_ && here('shelf') && ink) marks.push({ text: h.reply > 0 ? 'One is out at sea.' : h.shelf.length ? 'Set one adrift.' : 'The bottles you fill stand here.', x: innerWidth / 2, y: innerHeight * 0.3, size });
-      if (line.left > 0 && ink) { line.left -= dt; line.p = calm() ? 1 : Math.min(1, line.p + dt / 0.7); marks.push({ text: line.text, x: innerWidth / 2, y: innerHeight * (aspect() < 0.9 ? 0.13 : 0.10), size: Math.min(size * 1.12, innerWidth * 0.052), p: line.left < 0.3 ? line.left / 0.3 : line.p }); }
+      if (line.left > 0 && ink) { line.left -= dt; line.p = calm() ? 1 : Math.min(1, line.p + dt / 0.7); const s = whole(line.text, Math.min(size * 1.12, innerWidth * 0.052)), [x, y] = clearSpot(innerWidth / 2, innerHeight * (aspect() < 0.9 ? 0.13 : 0.10), ink.width(line.text, s) / 2, s, taken, innerWidth, innerHeight); marks.push({ text: line.text, x, y, size: s, p: line.left < 0.3 ? line.left / 0.3 : line.p }); }
       ink?.show(marks);
     },
   };

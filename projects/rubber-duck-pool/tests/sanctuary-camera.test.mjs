@@ -27,7 +27,7 @@ class MockTarget {
   }
 }
 
-function makeFixture() {
+function makeFixture(more = {}) {
   const win = new MockTarget();
   const doc = new MockTarget();
   doc.hidden = false;
@@ -58,6 +58,7 @@ function makeFixture() {
       controls.target.copy(heroTarget);
     },
     onToggleMute: () => { muteToggles++; },
+    ...more,
   });
   return { win, doc, camera, controls, rig, stats: () => ({ resets, muteToggles }) };
 }
@@ -84,6 +85,16 @@ test('WASD walks relative to camera azimuth while preserving camera distance, an
 
   const sprintStep = z1 - controls.target.z;
   assert.ok(sprintStep > walkStep * 1.9, 'Shift sprints faster than walking');
+});
+
+test('beside a duck the walking keys go round it, nearer and farther, and never away from it', () => {
+  const { win, camera, controls, rig } = makeFixture({ isRiding: () => true }), aim = controls.target.clone(), was = new THREE.Spherical(), now = new THREE.Spherical();
+  for (const [code, moved] of [['KeyD', () => now.theta > was.theta + 0.05], ['KeyA', () => now.theta < was.theta - 0.05], ['KeyW', () => now.radius < was.radius * 0.95], ['KeyS', () => now.radius > was.radius * 1.03]]) {
+    was.setFromVector3(camera.position.clone().sub(aim));
+    win.fire('keydown', { code, key: code.slice(3).toLowerCase() }); for (let k = 0; k < 10; k++) rig.frame(1 / 60); win.fire('keyup', { code, key: code.slice(3).toLowerCase() });
+    now.setFromVector3(camera.position.clone().sub(aim));
+    assert.ok(moved(), code); assert.ok(controls.target.distanceTo(aim) < 1e-9, `${code} left the duck`);
+  }
 });
 
 test('arrow keys orbit/tilt, minus/plus zoom within limits, R resets, M mutes, and inputs/blur are respected', () => {

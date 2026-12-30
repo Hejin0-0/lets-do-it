@@ -38,7 +38,7 @@ export function buildScene() {
  * the boat. Returns how many ducks. */
 export function poseScene(buf, parts, W, L = daylight(W.day.hour), crew = false) {
   const F = W.floaters, o = [0, 0, 0];
-  const leant = (d, m) => (d.lean && d.colour !== STARLIGHT ? A.mul(m, A.rz(d.lean.up), A.rx(d.lean.roll)) : m);   // on a ride (world.js)
+  const leant = (d, m) => (d.lean && d.colour !== STARLIGHT ? A.mul(m, A.t(0, d.lean.about, 0), A.rz(d.lean.up), A.rx(d.lean.roll), A.t(0, -d.lean.about, 0)) : m);   // on a ride, or thrown (world.js)
   const small = (m, k) => (k === undefined || k === 1 ? m : A.mul(m, A.t(0, 0.03 * (1 - k), 0), A.s(k)));   // about where the water comes to on it
   const posed = W.ducks.map((d) => ({ d, m: d.pose ?? small(given(d, habit(d, leant(d, A.q(d.body.q, F.origin(d.body, o), 1)), W, L)), d.size) }));   // three designs have a habit (habits.js); in the pool house it stands as house.js has it
   const active = (crew && posed.length < MAX_DUCKS ? [...posed, { d: SKIPPER, m: skipperAt(W) }] : posed.slice()).sort((a, b) => a.d.colour - b.d.colour);

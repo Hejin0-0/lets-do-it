@@ -18,7 +18,7 @@ export const NOTE_KIND = {
   'toast.secretUnlocked': 'award', 'toast.allSecrets': 'award', 'toast.hearthUnlocked': 'award', 'requests.completed': 'award', 'harmony.unlocked': 'award',
   'toast.atelierJoined': 'arrival', 'toast.hearthJoined': 'arrival', 'arrival.arrived': 'arrival', 'pomodoro.completed': 'arrival',
   'drama.poolPal': 'bond',
-  'ecology.raceWinner': 'race', 'whisper.overtake': 'race', 'whisper.slideDrop': 'race',
+  'ecology.raceWinner': 'race', 'whisper.slideDrop': 'race',
   'spectacle.lanternToast': 'spectacle', 'spectacle.towerToast': 'spectacle', 'spectacle.towerDisband': 'spectacle', 'spectacle.geyserToast': 'spectacle',
   'mineral.infused': 'ecology', 'fishing.caughtSpecies': 'ecology', 'ecology.pearlFound': 'ecology', 'whisper.yuzu': 'ecology', 'photo.grade2': 'ecology', 'photo.grade3': 'ecology',
   'whisper.collision': 'pool', 'ecology.swirl': 'pool', 'ecology.skim': 'pool', 'quirk.grudgeWhisper': 'pool', 'quirk.hoverBurp': 'pool',

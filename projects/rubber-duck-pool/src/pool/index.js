@@ -11,7 +11,7 @@ import { UO } from '@lid/diorama/renderer.js';
 import { setPart } from '@lid/diorama/parts.js';
 import { P } from './layout.js';
 import { isleH } from './island.js';
-import { createWorld } from './world.js';
+import { COLLECTIBLE_VIEW_CONE, createWorld } from './world.js';
 import { buildScene, poseScene } from './scene.js';
 import { walled } from './scenery.js';
 import { createRenderer, PAL, POOL_WATER, fxBase, propBase, instFloats } from './renderer.js';
@@ -129,7 +129,7 @@ export async function mount(ctx) {
   // arrives the next frame
   const SIT_S = 2.2, seating = createSeating({ seats: P.SEATS, duration: SIT_S });
   seating.on((e) => { if (e.type === 'arrive') cue('sit'); else if (e.type === 'stand' && e.reason !== 'home') cue('stand'); });
-  const LEAN_S = 0.75, lean = { on: false, there: 0, up: null, eye: null, set(v) { lean.on = !!v && seating.phase === 'seated'; } };   // leaning in to the cooler's lid: whether, how far, the upright gaze it leaves, and where the eye was put last
+  const LEAN_S = 0.75, lean = { on: false, there: 0, up: null, eye: null, az: 0, set(v) { lean.on = !!v && seating.phase === 'seated'; } };   // leaning in to the cooler's lid: whether, how far, the upright gaze it leaves, where the eye was put last, and which way the player looked before
   // seated, a drag, the arrows and the wheel move the head and the eyes, never the seat: only Escape, "Stand up", R or walking off leaves it
   const head = createHead(), inSeat = () => seating.seat !== null, looks = () => seating.phase === 'seated' && !lean.on;
   const turnHead = (az, el) => { if (looks()) head.turn(az, el); return inSeat(); }, lookCloser = (k) => { if (looks()) head.zoom(k); return inSeat(); };
@@ -152,6 +152,7 @@ export async function mount(ctx) {
       seat: { start: (hit) => hit, tap(hit) { seating.sit(hit.seat); } },
       sign: { start: (hit) => hit, tap(hit) { travel(hit.place); } },   // an arm of the signpost
       house: { start: (hit) => hit, tap() { houseView.enter(); } },   // the pool house's door
+      gift: { start: (hit) => hit, tap(hit) { boat.send(hit.id); } },   // one of the two adrift when every page is found
     },
   });
   const cam = view.cam, SEES = cam.fov;
@@ -159,9 +160,15 @@ export async function mount(ctx) {
   // view goes back to where one stands before it walks: never from inside the chair's back or the glass of the tube.
   const reset = () => { setFollow(false); if (!seating.stand('reset')) view.resetView(); };
   const navigation=installNavigation({canvas,signal,view,block:world.block,...ZOOM,onMove:()=>{follow=false;if(seating.stand('walk'))navigation.clear();},onReset:reset,seated:inSeat,turn:turnHead,zoom:lookCloser});
+  /** What the sea chair shows of the sea in this window: which way it looks, how far to either side, and what stands before it (undefined in a window too narrow to show two gifts apart). */
+  const seaView = () => {
+    const aspect = canvas.clientWidth / canvas.clientHeight; if (!(aspect >= 0.4 && aspect < 10)) return;
+    const eye = seatEye(1, aspect), at = seatLook(1, aspect);
+    return { az: Math.atan2(at[0] - eye[0], at[2] - eye[2]), half: Math.min(COLLECTIBLE_VIEW_CONE, Math.atan(aspect * Math.tan(SEES / 2)) - 0.03), occluders: SEA_VIEW_OCCLUDERS };
+  };
   seating.on((e) => {
     if (e.type === 'sit') { title.free = true; title.go(calm()); world.lid.next = e.seat; world.coolers.lock(e.seat); navigation.clear(); setFollow(false); view.lookFrom(seatEye(e.seat, canvas.clientWidth / canvas.clientHeight), seatLook(e.seat, canvas.clientWidth / canvas.clientHeight), SIT_S, true); }
-    else if (e.type === 'arrive') world.collectibles.arm();   // the visit's item starts to come once the player first sits down, not when a seat is chosen and left on the way (arming again changes nothing)
+    else if (e.type === 'arrive') world.collectibles.arm(seaView());   // the visit's item starts to come once the player first sits down, not when a seat is chosen and left on the way (arming again changes nothing)
     else if (e.type === 'stand') { duckChoice.forget(); if (e.reason !== 'moved') view.resetView(1.5, 0.9); }   // Stand up, Escape, R: the standing overview
   });
   const book = createLogbook(store, { now: Date.now });   // the date a page is found, shown in the book
@@ -175,12 +182,13 @@ export async function mount(ctx) {
   const FELT = { squeak: 10, plop: 6, burst: 45 }; let finger = -Infinity;
   on(window, 'pointerdown', (e) => { if (e.pointerType === 'touch') finger = performance.now(); }, { capture: true });
   const feel = (events) => { const ms = performance.now() - finger < 400 && Math.max(0, ...events.map((e) => FELT[e.what ?? e.type] ?? 0)); if (ms && !calm() && navigator.userActivation?.hasBeenActive) navigator.vibrate?.(ms); };
-  on(window, 'pagehide', () => { world.boatHome(); book.observe(world, world.events); book.flush(); });
+  const keepHouse = (events) => { if (events.some((e) => e.type === 'house' && /^(bottled|adrift|reply|answered)$/.test(e.what))) kept.write(); };
+  on(window, 'pagehide', () => { world.boatHome(); keepHouse(world.events); book.observe(world, world.events); book.flush(); });
   // a phone may close a hidden page without a pagehide, and a hidden page may draw no frame: what the book saves at once (a
   // find, a summon, a Send it back) goes to it now; each is recorded once however often it is passed, so the next frame's
   // pass changes nothing
   const keptAtOnce = (e) => e.type === 'collected' || e.type === 'summoned' || e.type === 'sendBack';
-  on(document, 'visibilitychange', () => { if (document.hidden) { book.observe(world, world.events.filter(keptAtOnce)); book.flush(); } });
+  on(document, 'visibilitychange', () => { if (document.hidden) { keepHouse(world.events); book.observe(world, world.events.filter(keptAtOnce)); book.flush(); } });
   // the book's Summon into the pool: only what the book holds is summoned, and the world makes the item's one place in
   // the pool; no record of the book is read for anything else or changed
   const summon = { has: (id) => world.summons.has(id), request: (id) => (book.found(id) ? world.summon(id) : false),
@@ -204,12 +212,17 @@ export async function mount(ctx) {
   // it last brought home this visit, and the pages found; read when the menu draws
   // opened: that find filled a shelf and opened the next; away: the trip ended while the player was gone (newVisit)
   let brought = [], broughtPages = [], opened = false, away = false;
-  let chase = null;   // the boat just sent: seated, the gaze goes up from the lid, by the sea to what the boat fetches, and with the boat a little way back (left)
-  const chased = () => { const b = world.boat, c = world.collectibles.adrift.find((q) => q.id === b.target), d = world.ducks.find((q) => q.id === b.target); return b.state === 'home' ? b.p : c ? [c.at[0], P.SEA, c.at[1]] : d ? d.body.p : null; };
+  let chase = null;   // the boat just sent: seated, the gaze goes up from the lid, by the sea to what the boat fetches, and with the boat a little way back (left); then to the duck that a gift it brought went to (to)
+  const chased = () => { if (chase.to) return world.ducks.find((q) => q.id === chase.to)?.body.p; const b = world.boat, c = world.collectibles.adrift.find((q) => q.id === b.target), d = world.ducks.find((q) => q.id === b.target); return b.state === 'home' ? b.p : c ? [c.at[0], P.SEA, c.at[1]] : d ? d.body.p : null; };
+  /** Of what is adrift, the one nearer to where the player looks. */
+  const faced = () => {
+    const [ex, , ez] = P.SEATS[seating.seat ?? 1].eye, off = ({ at: [x, z] }) => 1 - Math.cos(Math.atan2(ex - x, ez - z) - lean.az);
+    return world.collectibles.adrift.sort((a, b) => off(a) - off(b))[0]?.id;
+  };
   const boat = {
     state: () => ({ adrift: world.collectibles.adrift.length + world.ducks.filter((d) => d.state === 'sea').length, out: world.boat.state !== 'moored',
       inSight: world.collectibles.adrift.length > 0, waiting: world.collectibles.list.some((c) => c.state === 'hidden' && c.t !== null), brought, opened, away, found: book.pages.filter((p) => p.found).length, total: book.pages.length, complete: book.complete }),
-    send: () => { const sent = world.sendBoat(); if (sent) { brought = []; broughtPages = []; opened = false; away = false; chase = { wait: 0.7, left: 3, duck: world.selected }; } return sent; },
+    send: (id = faced()) => { const sent = world.sendBoat(id); if (sent) { brought = []; broughtPages = []; opened = false; away = false; chase = { wait: 0.7, left: 3, duck: world.selected }; } return sent; },
   };
   // the duck to watch and the hour as the seat's menu offers them: the world's own selection and clock, so there is no
   // second copy of either; a choice moves no camera (the seat's eye stays)
@@ -243,7 +256,8 @@ export async function mount(ctx) {
     },
   };
   const seatMenu = createSeatMenu({ root, seats: P.SEATS, seating, toPx: view.toPx, fallback: canvas, boat, choices, bookView, goHome, sound: volume, lean, lid: world.lid, strike: () => strike(world.lid), point: (id) => { pointed = id; }, cue, chairs, calm, large, signal });
-  createPropKeys({ root, world, soundOn: () => Sound.on, signal });   // the radio, the hourglass and the coolers, for a keyboard (the pointer clicks them in the scene)
+  const propKeys = createPropKeys({ root, world, soundOn: () => Sound.on, signal,   // the radio, the hourglass, the coolers and the two gifts adrift, for a keyboard (the pointer clicks them in the scene)
+    send: (id) => (boat.send(id) ? (inSeat() ? '' : 'The boat is out.') : world.boat.state !== 'moored' ? 'The boat is out.' : world.collectibles.adrift.some((c) => c.id === id) ? 'The boat cannot get there just now.' : 'Nothing is adrift.') });   // (seated, the seat's menu says it is out)
   const houseView = createHouseView({ root, world, view, cam, fallback: canvas, open: () => title.leaves() && !home && !bookView.isOpen, before: () => { if (seating.seat !== null) seating.stand('moved'); navigation.clear(); setFollow(false); }, after: () => view.resetView(calm() ? 0 : 1.5), calm, large, free: () => title.leaves() && shift >= 1 && !home && !bookView.isOpen && seating.phase === 'standing', signal });
   // name tags: one span per duck, placed over its head each frame while they are shown
   const tagLayer = document.createElement('div'); tagLayer.className = 'dk-tags'; tagLayer.setAttribute('aria-hidden', 'true');
@@ -318,10 +332,11 @@ export async function mount(ctx) {
     let next = Math.floor(Math.random() * 2 ** 31);
     if (next === visitSeed) next = (next + 1) % 2 ** 31;
     // what the boat brought home while the screen darkened (Go home clears it) is said on the next visit too: pages only, never ducks
-    const shelves = book.pages.length, landed = startVisit(world, book, next), kept = home ? broughtPages : [], duringFade = kept.length > 0;
+    const shelves = book.pages.length, landed = startVisit(world, book, next), before = home ? broughtPages : [], duringFade = before.length > 0;
+    if (landed.length) kept.write();   // a gift may have gone to its shelf
     critters.settle(world.day.hour);
-    if (landed.length) { brought = [...kept, ...broughtHome([{ type: 'collected', ids: landed }], [])]; opened = (duringFade && opened) || book.pages.length > shelves; }
-    else { brought = kept; if (!duringFade) opened = false; }
+    if (landed.length) { brought = [...before, ...broughtHome([{ type: 'collected', ids: landed }], [])]; opened = (duringFade && opened) || book.pages.length > shelves; }
+    else { brought = before; if (!duringFade) opened = false; }
     broughtPages = [];
     away = landed.length > 0 || duringFade;
     visitSeed = next; visits++; view.resetView(); if (!ctx.arrived) title.show();
@@ -331,7 +346,7 @@ export async function mount(ctx) {
     releasePointers();
     bookView.close(); houseView.drop(); seating.stand('home'); seatMenu.frame(); navigation.clear(); setFollow(false);
     home = { elapsed: 0, startHour: world.day.hour, changed: false }; brought = []; broughtPages = []; opened = false; away = false;
-    world.setDayRun(false); veil.style.opacity = '0'; homeScene.hidden = false; line.textContent = 'See you tomorrow.'; homeScene.focus();
+    world.leaving = true; world.setDayRun(false); veil.style.opacity = '0'; homeScene.hidden = false; line.textContent = 'See you tomorrow.'; homeScene.focus();
     return 'going';
   }
   function advanceHome(dt) {
@@ -420,7 +435,8 @@ export async function mount(ctx) {
       s.w += ((low.includes(s.body) ? 1 : 0) - s.w) * Math.min(1, dt * 7);
       U.set(s.body ? [s.body.p[0], s.body.p[2], s.body.rad * 0.8, s.w] : [0, 0, 1, 0], UO.PAL + 4 * (PAL.PRESS + i));
     });
-    for (let i = 0; i < 2; i++) { const a = world.collectibles.adrift[i]; U.set(a ? [a.at[0], a.at[1], 0.13, 1] : [0, 0, 0, 0], UO.PAL + 4 * (PAL.AFLOAT + 1 + i)); }
+    const floating = world.collectibles.list.filter((c) => c.at);
+    for (let i = 0; i < 2; i++) { const a = floating[i]; U.set(a ? [a.at[0], a.at[1], a.kind === 'hat' ? 0.19 : 0.13, a.size] : [0, 0, 0, 0], UO.PAL + 4 * (PAL.AFLOAT + 1 + i)); }
   }
 
   let fps = 60;
@@ -447,12 +463,12 @@ export async function mount(ctx) {
       const from = seatEye(seating.seat, canvas.clientWidth / canvas.clientHeight), d = world.selected;
       if (chase) {
         if (chase.wait > 0 && (chase.wait -= dt) <= 0) lean.set(false);   // once the bell has been seen to ring
-        if (world.boat.state === 'home') chase.left -= dt;
-        if (chase.left <= 0 || world.boat.state === 'moored' || d !== chase.duck || (chase.wait <= 0 && lean.on)) chase = null;
+        if (chase.to || world.boat.state === 'home') chase.left -= dt;
+        if (chase.left <= 0 || (!chase.to && world.boat.state === 'moored') || d !== chase.duck || (chase.wait <= 0 && lean.on)) chase = null;
       }
       lean.up ??= { az: cam.az, el: cam.el, dist: cam.dist, target: cam.target.slice() };
       if (!(d && ((d.body.state === 'held' && d.state === 'float') || (d.state === 'tube' && d.body.p[1] < P.terrainH(d.body.p[0], d.body.p[2])))))
-        lean.up = gaze(lean.up, world.block.toWorld(from), world.block.toWorld((chase && chase.wait <= 0 && P.SEATS[seating.seat].id !== 'pool' && chased()) || (d ? d.body.p : seatLook(seating.seat, canvas.clientWidth / canvas.clientHeight))), calm() ? 1 : 1 - Math.exp(-dt * GAZE_RATE));
+        lean.up = gaze(lean.up, world.block.toWorld(from), world.block.toWorld((chase && chase.wait <= 0 && (chase.to || P.SEATS[seating.seat].id !== 'pool') && chased()) || (d ? d.body.p : seatLook(seating.seat, canvas.clientWidth / canvas.clientHeight))), calm() ? 1 : 1 - Math.exp(-dt * GAZE_RATE));
       lean.there = calm() ? +lean.on : Math.min(1, Math.max(0, lean.there + (lean.on ? dt : -dt) / LEAN_S));
       let to = lean.up; lean.eye = null;
       if (lean.there > 0) {
@@ -463,6 +479,7 @@ export async function mount(ctx) {
       if (lean.on) head.straight();
       head.frame(dt, chase ?? (d && d.body.state !== 'held' ? d : null), calm());
       Object.assign(cam, turned(to, head.az, head.el));
+      if (!lean.there) lean.az = cam.az;
     }
     if (!houseView.open) cam.fov = SEES / head.near;
     houseView.steer(dt); U.set(houseLight(world), UO.PAL + 4 * PAL.HOUSE);
@@ -471,8 +488,8 @@ export async function mount(ctx) {
       if (e.type === 'voice') fx.burst([e.x, e.y, e.z], e.colour);
       else if (e.type === 'splash' && (e.speed ?? 1) >= 0.5) fx.splash([e.x, world.water.surface(e.x, e.z), e.z], e.speed ?? 1);
       else if (e.type === 'puff') fx.puff(e);
-      else if (e.type === 'house' && /^(bottled|adrift|reply)$/.test(e.what)) kept.write();
     }
+    keepHouse(world.events);
     critters.step(dt, world.day.hour);
     for (const e of critters.events) if (e.type === 'fishSplash') fx.splash([e.x, P.SEA, e.z], 0.8);
     fx.show(dt, L.night);
@@ -489,9 +506,11 @@ export async function mount(ctx) {
     book.observe(world, happened);
     feel(happened);
     const home = broughtHome(happened, world.ducks);
+    const to = happened.find((e) => e.type === 'gifted')?.id;
+    if (to && seating.phase === 'seated' && !lean.on && !bookView.isOpen) chase = { wait: 0, left: 5, duck: world.selected, to };
     if (home) { cue('home'); brought = home; broughtPages = broughtHome(happened.filter((e) => e.type === 'collected'), []) || []; opened = book.pages.length > shelves; away = false; }
     stepLid(world.lid, calm() ? 1 : dt, { volume: volume.level() / 10, out: world.boat.state !== 'moored', fresh: false, lift: pointed === 'home', here: seating.phase === 'seated' });
-    placeTags(); seatMenu.frame(); houseView.frame(dt, happened); bookView.frame(dt);
+    placeTags(); seatMenu.frame(); propKeys.frame(); houseView.frame(dt, happened); bookView.frame(dt);
     Sound.frame(happened.concat(cues.splice(0)), { station: world.station, hour: world.day.hour, eye, at: world.block.toLocal(cam.target), run: { tan: world.house?.tan.on } });
     world.events.length = 0; fx.events.length = 0; critters.events.length = 0;
   }

@@ -39,8 +39,10 @@ const STATION_BEACONS = [
 
 // Anchored directly into the handcrafted Blender Coastal Hinoki Pier rod saddle (X=-3.80, Y=-22.42, Z=-1.40)
 const PIER_POS = b2t(-3.80, -22.42, -1.04);
-const BOBBER_REST_POS = b2t(-4.05, -26.50, -4.13);
+export const BOBBER_REST_POS = b2t(-4.15, -28.60, -4.13);
 const BOBBER_CAST_POS = b2t(-4.30, -30.40, -4.13);
+/** Where one looks from once the line is out: at the pier's end, the rod's tip and the float both in view, the float clear above the words. */
+export const FISHING_VIEW = { pos: b2t(-3.22, -21.7, -0.36), target: b2t(-4.02, -27, -2.2), fov: 56 };
 
 function coloredPart(geo, hex, pos = null, rot = null, scale = null) {
   const g = geo.index ? geo.toNonIndexed() : geo.clone();
@@ -202,7 +204,7 @@ export function createDramaVfx(scene, { shine = float(1) } = {}) {
   group.name = 'SanctuaryDramaVfx';
   scene.add(group);
 
-  // 1. Instanced Motes (Thermal steam + collision/overtake/guitar sparks + fireflies)
+  // 1. Instanced Motes (Thermal steam + collision/guitar sparks + fireflies)
   const MAX_MOTES = 128;
   const moteGeo = new THREE.IcosahedronGeometry(0.066, 2);
   const moteMat = new MeshBasicNodeMaterial({

@@ -88,7 +88,6 @@
   "whisper": {
     "yuzu": "柚子が落ち、アヒルが寄ってきます。",
     "collision": "アヒル同士がぶつかりました。",
-    "overtake": "滑り台で追い抜きがありました。",
     "slideDrop": "銅の滑り台を下ります。"
   },
   "trait": {
@@ -435,6 +434,12 @@
     "daisy": "デイジー",
     "tiger": "タイガー",
     "lavender": "ラベンダー"
+  },
+  "places": {
+    "label": "場所",
+    "pool": "ザ・プール",
+    "sanctuary": "ザ・サンクチュアリ",
+    "afterhours": "アフターアワーズ"
   },
   "guide": {
     "first": "アヒルを押すと一緒に漂います。",
