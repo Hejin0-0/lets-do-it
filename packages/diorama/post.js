@@ -5,7 +5,9 @@
 // read at the level the circle of confusion calls for: a miniature's shallow focus), then exposure, white balance,
 // contrast, saturation, a cool/warm split, a vignette, a filmic tone curve, grain and dither. The page sets the look
 // per frame (f.post, merged over LOOK); quality 'low' leaves out the occlusion, the depth of field and the grain and
-// runs its bloom from a quarter of the frame.
+// runs its bloom from a quarter of the frame. A page that gives the sun (look.sun) may also ask for contact shadows (a short
+// march toward it through the distance buffer, for what is too small for the sun's map), for shafts of light round it where
+// the sky shows between things, and for the air's haze over distance.
 
 /** The look with nothing set: neutral grading, a light bloom, everything in focus. dof: how strongly what is off the
  * focus distance blurs (the circle of confusion at twice the focus distance is half of it). */
@@ -13,6 +15,7 @@ export const LOOK = {
   exposure: 1, bloom: 0.08, threshold: 1, knee: 0.5, scatter: 0.7, bloomClamp: 40,
   contrast: 1, saturation: 1, vignette: 0, grain: 0, white: [1, 1, 1], ao: 0, aoRadius: 0.3, aoFar: 60,
   shadows: [1, 1, 1], highlights: [1, 1, 1], dof: 0, focus: 10,
+  sun: [0, 1, 0], contact: 0, shafts: 0, shaftTint: [1, 1, 1], haze: 0, hazeTint: [1, 1, 1], sharpen: 0, local: 0,
 };
 
 const WGSL = /* wgsl */ `
@@ -25,7 +28,10 @@ struct Look {
   hi: vec4f,   // the highlights' tint, a seed for the grain
   px: vec4f,   // the frame's size and its inverse
   ao: vec4f,   // occlusion's reach (world units), how far out it is drawn, 0, bloom's first size (a half or a quarter)
-  df: vec4f,   // depth of field: strength, focus distance
+  df: vec4f,   // depth of field: strength, focus distance; sharpening; local exposure's strength
+  sun: vec4f,  // the way to the sun, the contact shadows' strength
+  st: vec4f,   // the shafts' colour and strength
+  hz: vec4f,   // the haze's colour and how much of it a unit of distance holds
 }
 @group(0) @binding(0) var<uniform> V: View;
 @group(0) @binding(1) var<uniform> Q: Look;
@@ -34,7 +40,8 @@ struct Look {
 @group(0) @binding(4) var bloomTex: texture_2d<f32>;
 @group(0) @binding(5) var aoTex: texture_2d<f32>;
 @group(0) @binding(6) var lin: sampler;
-@group(0) @binding(7) var blurTex: texture_2d<f32>;   // the frame at a half, a quarter and an eighth, for the depth of field
+@group(0) @binding(7) var blurTex: texture_2d<f32>;   // the frame at a half, a quarter, an eighth ..., for the depth of field and the local exposure
+@group(0) @binding(8) var shaftTex: texture_2d<f32>;
 
 const LUMA: vec3f = vec3f(0.2126, 0.7152, 0.0722);
 fn hash(p: vec2f) -> f32 {
@@ -52,6 +59,42 @@ fn hash(p: vec2f) -> f32 {
 // the half-float distance could not give cleanly. A sample far in front of the ball (an edge before a distant wall)
 // says nothing and counts as half, so silhouettes keep no dark halo.
 fn distAt(px: vec2i) -> f32 { return textureLoad(dist, clamp(px, vec2i(0), vec2i(Q.px.xy) - 1), 0).r; }
+// a few steps toward the sun: something just in front of the ray, no thicker than a hand, shades this place. The ray must have
+// come clear of its own surface first: a face turned from the sun, or only grazed by it, would else shade itself in smudges.
+fn contact(p: vec3f, d: f32, fp: vec2f) -> f32 {
+  if (Q.sun.w <= 0.0) { return 1.0; }
+  let len = clamp(d * 0.028, 0.05, 0.30);
+  let start = 0.35 + 0.65 * fract(52.9829189 * fract(dot(fp, vec2f(0.06711056, 0.00583715))));
+  var hit = 0.0; var clear = false;
+  for (var i = 0; i < 8; i++) {
+    let t = len * (f32(i) + start) / 8.0;
+    let q = p + Q.sun.xyz * t;
+    let c = V.vp * vec4f(q, 1.0);
+    let uv = c.xy / c.w * vec2f(0.5, -0.5) + 0.5;
+    if (any(uv < vec2f(0.0)) || any(uv > vec2f(1.0))) { break; }
+    let behind = distance(q, V.eye.xyz) - distAt(vec2i(uv * Q.px.xy));
+    if (behind < -0.003 - d * 0.001) { clear = true; }
+    if (behind > 0.004 + d * 0.0012 && behind < 0.05 + len * 0.5) { if (!clear) { return 1.0; } hit = 1.0 - f32(i) / 10.0; break; }
+  }
+  return 1.0 - hit * Q.sun.w;
+}
+// shafts of light: how much open sky lies between here and the sun on the picture, a quarter its size
+@fragment fn fsShafts(@builtin(position) fp: vec4f) -> @location(0) vec4f {
+  let c = V.vp * vec4f(V.eye.xyz + Q.sun.xyz * 100.0, 1.0);
+  if (c.w <= 0.0) { return vec4f(0.0); }
+  let at = c.xy / c.w * vec2f(0.5, -0.5) + 0.5;
+  let uv = fp.xy * 4.0 * Q.px.zw;
+  let near = 1.0 - smoothstep(0.55, 1.25, length((at - 0.5) * vec2f(1.0, 0.9)) * 1.4);
+  if (near <= 0.0) { return vec4f(0.0); }
+  var s = 0.0; let jit = hash(fp.xy);
+  for (var i = 0; i < 24; i++) {
+    let q = mix(uv, at, (f32(i) + jit) / 24.0 * 0.92);
+    if (any(q < vec2f(0.0)) || any(q > vec2f(1.0))) { s += 0.5; continue; }
+    s += step(900.0, distAt(vec2i(q * Q.px.xy)));
+  }
+  let away = length((uv - at) * vec2f(Q.px.x * Q.px.w, 1.0));
+  return vec4f(vec3f(pow(s / 24.0, 1.6) * near * exp(-away * 2.4)), 1.0);
+}
 @fragment fn fsAO(@builtin(position) fp: vec4f) -> @location(0) vec4f {
   let px = vec2i(fp.xy) * 2;
   let d = distAt(px);
@@ -66,7 +109,8 @@ fn distAt(px: vec2i) -> f32 { return textureLoad(dist, clamp(px, vec2i(0), vec2i
   let c1 = V.vp * vec4f(p + V.up.xyz * Q.ao.x, 1.0);
   // pixels; at most 48 (half the frame's 1/18 at 900 high): wider spreads its samples past the texture cache
   let reach = min(length(c1.xy / c1.w - c0.xy / c0.w) * 0.5 * Q.px.y, 48.0);
-  if (reach < 1.5) { return vec4f(1.0); }
+  let shade = contact(p, d, fp.xy);
+  if (reach < 1.5) { return vec4f(1.0, shade, 0.0, 1.0); }
   let turn = fract(52.9829189 * fract(dot(fp.xy, vec2f(0.06711056, 0.00583715)))) * 6.2832;
   var sum = 0.0;
   var wsum = 0.0;
@@ -80,7 +124,7 @@ fn distAt(px: vec2i) -> f32 { return textureLoad(dist, clamp(px, vec2i(0), vec2i
     sum += fill * h; wsum += h;
   }
   let occ = clamp((sum / wsum - 0.5) * 2.0, 0.0, 1.0);
-  return vec4f(1.0 - occ * (1.0 - smoothstep(Q.ao.y * 0.6, Q.ao.y, d)));
+  return vec4f(1.0 - occ * (1.0 - smoothstep(Q.ao.y * 0.6, Q.ao.y, d)), shade, 0.0, 1.0);
 }
 
 // ----- bloom -----
@@ -136,16 +180,16 @@ fn down13(t: texture_2d<f32>, uv: vec2f) -> vec3f {
 
 // ----- the composite -----
 // occlusion up from half size: a 3×3 of its texels, each weighted by how near its distance is to this pixel's
-fn aoUp(px: vec2i) -> f32 {
+fn aoUp(px: vec2i) -> vec2f {
   let d = distAt(px);
   let h = px / 2;
-  var s = 0.0; var ws = 0.0;
+  var s = vec2f(0.0); var ws = 0.0;
   for (var y = -1; y <= 1; y++) {
     for (var x = -1; x <= 1; x++) {
       let q = h + vec2i(x, y);
       let dq = distAt(q * 2);
       let w = exp(-abs(dq - d) / (0.03 * d + 0.01)) * select(1.0, 2.0, x == 0 && y == 0);
-      s += textureLoad(aoTex, clamp(q, vec2i(0), vec2i(textureDimensions(aoTex)) - 1), 0).r * w; ws += w;
+      s += textureLoad(aoTex, clamp(q, vec2i(0), vec2i(textureDimensions(aoTex)) - 1), 0).rg * w; ws += w;
     }
   }
   return (s + 1e-3) / (ws + 1e-3);   // nothing near enough in distance (a lone edge pixel): unoccluded
@@ -163,7 +207,14 @@ fn aces(c: vec3f) -> vec3f {
   let px = vec2i(fp.xy);
   let uv = fp.xy * Q.px.zw;
   var c = textureLoad(src, px, 0).rgb;
-  if (Q.wb.w > 0.0) { c *= mix(1.0, aoUp(px), Q.wb.w); }
+  if (Q.df.z > 0.0) {   // sharpened a little, never past what its neighbours hold
+    let hiP = vec2i(Q.px.xy) - 1;
+    let a = textureLoad(src, clamp(px + vec2i(1, 0), vec2i(0), hiP), 0).rgb; let b = textureLoad(src, clamp(px - vec2i(1, 0), vec2i(0), hiP), 0).rgb;
+    let e = textureLoad(src, clamp(px + vec2i(0, 1), vec2i(0), hiP), 0).rgb; let f = textureLoad(src, clamp(px - vec2i(0, 1), vec2i(0), hiP), 0).rgb;
+    c = clamp(c + (c - (a + b + e + f) * 0.25) * Q.df.z, min(c, min(min(a, b), min(e, f))), max(c, max(max(a, b), max(e, f))));
+  }
+  if (Q.wb.w > 0.0) { let o = aoUp(px); c *= mix(1.0, o.x, Q.wb.w) * o.y; }
+  if (Q.hz.w > 0.0) { let d = distAt(px); if (d < 9000.0) { c = mix(c, Q.hz.rgb, 1.0 - exp(-max(d - 6.0, 0.0) * Q.hz.w)); } }
   // depth of field: the circle of confusion from how far off the focus distance this is, read from the halvings
   // (between their levels, trilinear), eased in from the sharp frame
   if (Q.df.x > 0.0) {
@@ -171,6 +222,8 @@ fn aces(c: vec3f) -> vec3f {
     let coc = clamp(Q.df.x * abs(d - Q.df.y) / max(d, 1e-3), 0.0, 1.0);
     c = mix(c, textureSampleLevel(blurTex, lin, uv, coc * 2.0).rgb, smoothstep(0.02, 0.3, coc));
   }
+  if (Q.st.w > 0.0) { c += Q.st.rgb * Q.st.w * textureSampleLevel(shaftTex, lin, uv, 0.0).r; }
+  if (Q.df.w > 0.0) { let around = dot(textureSampleLevel(blurTex, lin, uv, 5.0).rgb, LUMA) * Q.a.x; c *= clamp(pow(0.30 / max(around, 1e-3), Q.df.w), 0.82, 1.35); }   // the eye opens a little where a whole part of the picture is dark
   c = c * Q.a.x + textureSampleLevel(bloomTex, lin, uv, 0.0).rgb * Q.a.y;
   c *= Q.wb.rgb;
   // contrast in stops about mid grey, then saturation
@@ -191,6 +244,11 @@ fn aces(c: vec3f) -> vec3f {
 }
 `;
 
+/** One render pipeline, made while the page goes on (a device in a test may only make them at once). */
+export const makePipeline = async (device, o) => (device.createRenderPipelineAsync ? device.createRenderPipelineAsync(o) : device.createRenderPipeline(o));
+/** { name: promise } -> a promise of { name: what it gave } */
+export const named = async (o) => Object.fromEntries(await Promise.all(Object.entries(o).map(async ([k, v]) => [k, await v])));
+
 /** device, format (the canvas's), cam (the renderer's view uniform buffer), o: { quality: 'high' | 'low' }. */
 export async function createPost(device, format, cam, o = {}) {
   device.pushErrorScope('validation');
@@ -200,27 +258,27 @@ export async function createPost(device, format, cam, o = {}) {
   const FS = GPUShaderStage.FRAGMENT, T = GPUTextureUsage, RB = T.RENDER_ATTACHMENT | T.TEXTURE_BINDING;
   const bgl = device.createBindGroupLayout({ entries: [
     { binding: 0, visibility: FS, buffer: { type: 'uniform' } }, { binding: 1, visibility: FS, buffer: { type: 'uniform' } },
-    ...[2, 3, 4, 5, 7].map((binding) => ({ binding, visibility: FS, texture: { sampleType: binding === 3 ? 'unfilterable-float' : 'float' } })),
+    ...[2, 3, 4, 5, 7, 8].map((binding) => ({ binding, visibility: FS, texture: { sampleType: binding === 3 ? 'unfilterable-float' : 'float' } })),
     { binding: 6, visibility: FS, sampler: { type: 'filtering' } }] });
   const layout = device.createPipelineLayout({ bindGroupLayouts: [bgl] });
-  const pipe = (fs, fmt, blend) => device.createRenderPipeline({ layout, vertex: { module: mod, entryPoint: 'vsFull' },
+  const pipe = (fs, fmt, blend) => makePipeline(device, { layout, vertex: { module: mod, entryPoint: 'vsFull' },
     fragment: { module: mod, entryPoint: fs, targets: [{ format: fmt, blend }] }, primitive: { topology: 'triangle-list' } });
   const HDR = 'rgba16float', lerpBlend = { color: { srcFactor: 'constant', dstFactor: 'one-minus-constant' }, alpha: { srcFactor: 'one', dstFactor: 'zero' } };
-  const P = { ao: pipe('fsAO', 'r8unorm'), pre: pipe('fsPrefilter', HDR), half: pipe('fsHalf', HDR), down: pipe('fsDown', HDR), up: pipe('fsUp', HDR, lerpBlend), post: pipe('fsPost', format) };
+  const P = await named({ ao: pipe('fsAO', 'rg8unorm'), shafts: pipe('fsShafts', 'r8unorm'), pre: pipe('fsPrefilter', HDR), half: pipe('fsHalf', HDR), down: pipe('fsDown', HDR), up: pipe('fsUp', HDR, lerpBlend), post: pipe('fsPost', format) }).catch((e) => { throw Object.assign(new Error('post pipelines: ' + e.message), { code: 'pipeline' }); });
   const perr = await device.popErrorScope();
   if (perr) throw Object.assign(new Error('post pipelines: ' + perr.message), { code: 'pipeline' });
 
-  const uni = device.createBuffer({ size: 128, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }), U = new Float32Array(32);
+  const uni = device.createBuffer({ size: 176, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }), U = new Float32Array(44);
   const lin = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
-  const one = device.createTexture({ size: [1, 1], format: 'r8unorm', usage: T.TEXTURE_BINDING | T.COPY_DST });
+  const one = device.createTexture({ size: [1, 1], format: 'rg8unorm', usage: T.TEXTURE_BINDING | T.COPY_DST });
   const oneV = one.createView();
-  device.queue.writeTexture({ texture: one }, new Uint8Array([255]), {}, [1, 1]);
+  device.queue.writeTexture({ texture: one }, new Uint8Array([255, 255]), {}, [1, 1]);
   let quality = o.quality === 'low' ? 'low' : 'high', W = 0, H = 0, src = null, dist = null, srcV = null, distV = null, groups = null, bloomScale = 0.5;
-  let mips = [], blur = [], aoTex = null, aoV = null;
-  const group = (s, b = oneV, a = oneV, bl = oneV) => device.createBindGroup({ layout: bgl, entries: [
+  let mips = [], blur = [], aoTex = null, aoV = null, shaftTex = null, shaftV = null;
+  const group = (s, b = oneV, a = oneV, bl = oneV, sf = oneV) => device.createBindGroup({ layout: bgl, entries: [
     { binding: 0, resource: { buffer: cam } }, { binding: 1, resource: { buffer: uni } },
     { binding: 2, resource: s }, { binding: 3, resource: distV }, { binding: 4, resource: b }, { binding: 5, resource: a },
-    { binding: 6, resource: lin }, { binding: 7, resource: bl }] });
+    { binding: 6, resource: lin }, { binding: 7, resource: bl }, { binding: 8, resource: sf }] });
   // a texture of n halvings from w×h, and a view of each level
   const chain = (w, h, n) => {
     const tex = device.createTexture({ size: [w, h], format: HDR, usage: RB, mipLevelCount: Math.min(n, Math.floor(Math.log2(Math.min(w, h))) + 1) });
@@ -228,18 +286,20 @@ export async function createPost(device, format, cam, o = {}) {
   };
 
   function build() {
-    for (const t of [mips.tex, blur.tex, aoTex]) t && t.destroy();
+    for (const t of [mips.tex, blur.tex, aoTex, shaftTex]) t && t.destroy();
     const low = quality === 'low', hw = Math.max(1, W >> 1), hh = Math.max(1, H >> 1);
     bloomScale = low ? 0.25 : 0.5;   // bloom from half size, or a quarter
     mips = chain(Math.max(1, W >> (low ? 2 : 1)), Math.max(1, H >> (low ? 2 : 1)), low ? 5 : 6);
-    blur = low ? [] : chain(hw, hh, 3);
-    aoTex = low ? null : device.createTexture({ size: [hw, hh], format: 'r8unorm', usage: RB });
+    blur = low ? [] : chain(hw, hh, 6);
+    aoTex = low ? null : device.createTexture({ size: [hw, hh], format: 'rg8unorm', usage: RB });
     aoV = aoTex ? aoTex.createView() : null;
+    shaftTex = low ? null : device.createTexture({ size: [Math.max(1, W >> 2), Math.max(1, H >> 2)], format: 'r8unorm', usage: RB });
+    shaftV = shaftTex ? shaftTex.createView() : null;
     groups = {
       src: group(srcV),
       bloom: mips.map((m) => group(m)),   // reads level k: the source of a halving into k + 1, or of the way up into k - 1
       blur: blur.map((m) => group(m)),
-      post: group(srcV, mips[0], aoV || oneV, blur.tex ? blur.tex.createView() : undefined),
+      post: group(srcV, mips[0], aoV || oneV, blur.tex ? blur.tex.createView() : undefined, shaftV || oneV),
     };
   }
   /** The frame's size and its colour and distance targets (the renderer's, made again on each resize). */
@@ -252,10 +312,11 @@ export async function createPost(device, format, cam, o = {}) {
 
   let frame = 0;
   function encode(enc, view, look = {}) {
-    const L = { ...LOOK, ...look }, high = quality === 'high', ao = high ? L.ao : 0, dof = high ? L.dof : 0;
+    const L = { ...LOOK, ...look }, high = quality === 'high', ao = high ? L.ao : 0, dof = high ? L.dof : 0, shafts = high && L.shafts > 0.01 ? L.shafts : 0;
     U.set([L.exposure, L.bloom, L.threshold, L.knee, L.contrast, L.saturation, L.vignette, high ? L.grain : 0,
       ...L.white, ao, ...L.shadows, L.bloomClamp, ...L.highlights, (frame++ % 64) + 1,
-      W, H, 1 / W, 1 / H, L.aoRadius, L.aoFar, 0, bloomScale, dof, L.focus, 0, 0]);
+      W, H, 1 / W, 1 / H, L.aoRadius, L.aoFar, 0, bloomScale, dof, L.focus, high ? L.sharpen : 0, high && dof > 0 ? L.local : 0,
+      ...L.sun, ao > 0 ? L.contact : 0, ...L.shaftTint, shafts, ...L.hazeTint, L.haze]);
     device.queue.writeBuffer(uni, 0, U);
     const pass = (target, pipeline, g, clear = true, scatter) => {
       const p = enc.beginRenderPass({ colorAttachments: [{ view: target, loadOp: clear ? 'clear' : 'load', clearValue: { r: 0, g: 0, b: 0, a: 1 }, storeOp: 'store' }] });
@@ -264,6 +325,7 @@ export async function createPost(device, format, cam, o = {}) {
       p.draw(3); p.end();
     };
     if (aoV && ao > 0) pass(aoV, P.ao, groups.src);
+    if (shafts) pass(shaftV, P.shafts, groups.src);
     if (blur.length && dof > 0) {
       pass(blur[0], P.half, groups.src);
       for (let k = 0; k + 1 < blur.length; k++) pass(blur[k + 1], P.down, groups.blur[k]);

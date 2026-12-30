@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { createSound, musicFor, SFX, RECORDINGS, shouldResumeAudio, createAudioGate } from '../src/pool/sound.js';
+import { createSound, headOf, HEARD, RECORDINGS, shouldResumeAudio, createAudioGate } from '../src/pool/sound.js';
+import { DESIGNS, VOICES } from '../src/pool/ducks.js';
+/** The recording a design speaks with, and a design that speaks with recording k. */
+const voiceOf = (colour) => RECORDINGS[`duck${VOICES.indexOf(DESIGNS[colour].voice)}`], speaks = (k) => DESIGNS.findIndex((d) => d.voice === VOICES[k]);
 import { P } from '../src/pool/layout.js';
 
 // A stand-in AudioContext records starts and connections; decoded buffers carry their URL.
@@ -75,11 +78,38 @@ async function on() {
 
 test('every recording is a file in assets/04_audio', () => {
   for (const [k, url] of Object.entries(RECORDINGS)) assert.ok(existsSync(new URL(url)), `${k}: ${url}`);
-  assert.equal(Object.keys(RECORDINGS).filter((k) => k.startsWith('duck')).length, 12, 'a voice for each of the twelve designs');
+  assert.equal(Object.keys(RECORDINGS).filter((k) => k.startsWith('duck')).length, 12, 'the twelve voices');
 });
 
-test('the made sounds are all silent: the recordings carry the scene', () => {
-  for (const [k, v] of Object.entries(SFX)) assert.equal(v, false, `${k} is silent`);
+test("a recording is played from where its sound begins, not from the silence before it", () => {
+  const tape = (quiet) => { const x = new Float32Array(8000); x.fill(0.001, 0, quiet).fill(0.5, quiet); return { length: 8000, sampleRate: 8000, numberOfChannels: 2, getChannelData: (c) => (c ? x : new Float32Array(8000)) }; };
+  assert.ok(Math.abs(headOf(tape(5400)) - 0.667) < 0.002); assert.equal(headOf(tape(0)), 0);
+  assert.equal(headOf({ ...tape(0), getChannelData: () => new Float32Array(8000) }), 0);
+});
+
+test('every small thing that happens is heard, softer than a voice, and never at the cost of the water and the voices', async (t) => {
+  t.mock.method(Math, 'random', () => 0.5); // or the far gull may cry in the very moment the gull is called
+  const { ctx, started, made, sound } = await on();
+  for (const [type, h] of Object.entries(HEARD)) {
+    ctx.currentTime += 10; const k = started.length, g = made.length, [, what] = type.split(':');
+    sound.frame([type === 'soap' ? { type: 'puff', kind: 'soap', at: [0, 1, 0] } : what ? { type: 'house', what } : { type: type === 'takeoff' ? 'whee' : type, x: 0, z: 0, speed: 1 }]);
+    const said = played(started, k).filter((u) => !u.includes('/gull') || type === 'sendBack');
+    assert.equal(said.length, 1, `${type} is heard once`); assert.ok(h.of.some((n) => RECORDINGS[n] === said[0]), `${type} plays ${said[0]}`);
+    for (const s of made.slice(g)) if (typeof s.onended === 'function') s.onended();
+  }
+  const n = started.length; ctx.currentTime += 10;
+  sound.frame(Object.keys(HEARD).filter((t) => !t.includes(':') && t !== 'soap').map((type) => ({ type, x: 0, z: 0, speed: 2 })).concat({ type: 'gurgle', x: 0, z: 0 }, { type: 'voice', id: 1, colour: 1, x: 0, z: 0 }));
+  const all = played(started, n); assert.ok(all.includes(RECORDINGS.pump) && all.includes(voiceOf(1)), 'the pump and the voice are heard among them all'); assert.ok(all.length <= 7, `${all.length} at once`);
+  sound.close();
+});
+
+test('birds are heard by day, crickets by night, the lamps while they are on, running water near it', async () => {
+  const { ctx, made, sound } = await on(), of = (k) => made.filter((s) => s.buffer?.url === RECORDINGS[k]), heard = (k) => of(k).some((s) => reachesAt(s, ctx.destination, ctx.currentTime));
+  const at = (hour, run) => { sound.frame([], { hour, run }); ctx.currentTime += 60; return ['birds', 'crickets', 'hum', 'ticks'].filter((k) => { let v = 1; for (let n = of(k)[0]; n && n !== ctx.destination; n = n.links[0]) if (n.kind === 'Gain') v *= n.gain.at(ctx.currentTime); return v > 1e-5; }); };
+  assert.deepEqual(at(12), ['birds']); assert.deepEqual(at(23), ['crickets']); assert.deepEqual(at(12, { tan: true }), ['birds', 'hum', 'ticks']); assert.deepEqual(at(12, { tan: false }), ['birds']);
+  assert.ok(heard('brook') && heard('spout'));
+  for (const s of made.filter((n) => n.kind === 'BufferSource' && n.loop === true)) assert.ok(s.loopStart < s.loopEnd && s.loopEnd <= s.buffer.duration);
+  sound.close();
 });
 
 test("once loaded, the pool's lapping and the sea's two recordings of waves loop", async () => {
@@ -108,7 +138,7 @@ test("the first tap, while that duck's voice is still downloading, is said once 
   const sound = createSound(() => f.ctx, (url, c) => (url === slow ? late.then(() => f.load(url, c)) : f.load(url, c)));
   sound.set(true); for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); sound.frame([]);
   const n = f.started.length;
-  sound.frame([{ type: 'voice', id: 7, colour: Number(k.slice(4)), x: 0, y: 1.2, z: 0 }]); assert.deepEqual(played(f.started, n), []);
+  sound.frame([{ type: 'voice', id: 7, colour: speaks(Number(k.slice(4))), x: 0, y: 1.2, z: 0 }]); assert.deepEqual(played(f.started, n), []);
   arrive(); await sound.ready; f.ctx.currentTime += 0.2; sound.frame([]);
   assert.deepEqual(played(f.started, n), [slow]);
   sound.close();
@@ -120,7 +150,7 @@ test("a tap whose voice comes in long after it, with no frame between, is not sa
   const sound = createSound(() => f.ctx, (url, c) => (url === slow ? late.then(() => f.load(url, c)) : f.load(url, c)));
   sound.set(true); for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); sound.frame([]);
   const n = f.started.length;
-  sound.frame([{ type: 'voice', id: 7, colour: Number(k.slice(4)), x: 0, y: 1.2, z: 0 }]);
+  sound.frame([{ type: 'voice', id: 7, colour: speaks(Number(k.slice(4))), x: 0, y: 1.2, z: 0 }]);
   arrive(); await sound.ready; f.ctx.currentTime += 5; sound.frame([]);
   assert.deepEqual(played(f.started, n), [], 'five seconds on, the tap is long over');
   sound.close();
@@ -129,8 +159,8 @@ test("a tap whose voice comes in long after it, with no frame between, is not sa
 test('the slide, the pump, the tube and a splash each play their recording; quiet things stay quiet', async () => {
   const { ctx, started, sound } = await on();
   const n = started.length;
-  for (const type of ['arrive', 'knock', 'land', 'turn', 'radio', 'escaped', 'hop', 'leap', 'swanScoop', 'takeoff', 'fishJump', 'fishSplash']) sound.frame([{ type, id: 1, x: 0, z: 0, speed: 2 }]);
-  sound.frame([{ type: 'whee', x: 0, z: 0 }]);   // a flying duck's take-off: not the slide
+  sound.frame([{ type: 'escaped', id: 1, x: 0, z: 0 }]);
+  for (const type of ['knock', 'land']) sound.frame([{ type, x: 0, z: 0, speed: 0.1 }]);
   sound.frame([{ type: 'splash', x: 0, z: 0, speed: 0.2 }]);   // a float settling
   assert.deepEqual(played(started, n), [], 'nothing heard');
   const heard = (e) => { ctx.currentTime += 1; const k = started.length; sound.frame([e]); return played(started, k); };
@@ -148,8 +178,8 @@ test("a tap, a pick-up and a hop are the duck's own design's voice; a pick-up on
     ctx.currentTime += 1; const k = started.length, g = made.length;
     sound.frame([{ type, id: colour + 20, colour, x: 0, y: 1.2, z: 0 }]);
     if (type === 'squeak') { assert.deepEqual(played(started, k), [], 'a pick-up waits: it may yet be a tap'); ctx.currentTime += 0.31; sound.frame([]); }
-    assert.deepEqual(played(started, k), [RECORDINGS[`duck${colour}`]], `${type} of design ${colour}`);
-    const s = made.slice(g).find((n) => n.buffer?.url === RECORDINGS[`duck${colour}`]);
+    assert.deepEqual(played(started, k), [voiceOf(colour)], `${type} of design ${colour}`);
+    const s = made.slice(g).find((n) => n.buffer?.url === voiceOf(colour));
     assert.ok(s?.started && reaches(s, ctx.destination), `${type} of design ${colour} reaches the speakers`);
   }
   sound.close();
@@ -160,7 +190,7 @@ test('a click on a duck (picked up as it is pressed, tapped as it is let go) say
   const k = started.length, duck = { id: 4, colour: 5, x: 0, y: 1.2, z: 0 };
   sound.frame([{ type: 'squeak', ...duck }]); ctx.currentTime += 0.15;
   sound.frame([{ type: 'voice', ...duck }]); ctx.currentTime += 1; sound.frame([]);
-  assert.deepEqual(played(started, k), [RECORDINGS.duck5]);
+  assert.deepEqual(played(started, k), [voiceOf(5)]);
   sound.close();
 });
 
@@ -169,7 +199,7 @@ test('a pick-up waiting to be said when the sound goes off is not said when it c
   const k = started.length;
   sound.frame([{ type: 'squeak', id: 4, colour: 5, x: 0, y: 1.2, z: 0 }]); ctx.currentTime += 0.1;
   sound.set(false); ctx.currentTime += 30; sound.set(true); sound.frame([]);
-  assert.deepEqual(played(started, k), []);
+  assert.ok(!played(started, k).includes(voiceOf(5)));   // (a far gull may call in the meantime)
   sound.close();
 });
 
@@ -180,14 +210,14 @@ test("a closed engine's late recordings never land in the next one", async () =>
   sound.set(true); for (const go of slow.splice(0)) go(); await sound.ready;
   for (const go of first) go(); await new Promise((r) => setTimeout(r, 0));
   const k = b.started.length; sound.frame([{ type: 'voice', colour: 1, x: 0, z: 0 }]);
-  assert.deepEqual(b.started.slice(k).filter((u) => u.startsWith('file:')), [`${RECORDINGS.duck1}#new`], 'the new engine plays its own recording');
+  assert.deepEqual(b.started.slice(k).filter((u) => u.startsWith('file:')), [`${voiceOf(1)}#new`], 'the new engine plays its own recording');
   sound.close();
 });
 
 test('a recording that fails to load is left out, and the rest still play', async () => {
   const f = fakeContext(), sound = createSound(() => f.ctx, (url, ctx) => (url === RECORDINGS.sea ? Promise.reject(new Error('404')) : f.load(url, ctx)));
   sound.set(true); await sound.ready; sound.frame([{ type: 'voice', colour: 2, x: 0, z: 0 }]);
-  assert.ok(!f.started.includes(RECORDINGS.sea) && f.started.includes(RECORDINGS.lapping) && f.started.includes(RECORDINGS.duck2));
+  assert.ok(!f.started.includes(RECORDINGS.sea) && f.started.includes(RECORDINGS.lapping) && f.started.includes(voiceOf(2)));
   sound.close();
 });
 
@@ -219,16 +249,12 @@ test('the radio plays its station, the music stays off, and muting silences mast
   sound.close();
 });
 
-test('the music follows the hour: the day, the dusk, the night', () => {
-  assert.equal(musicFor(11), 'day'); assert.equal(musicFor(18), 'dusk'); assert.equal(musicFor(23), 'night'); assert.equal(musicFor(2), 'night'); assert.equal(musicFor(8), 'day');
-});
-
 test('without an audio context it stays silent and does not fail', async () => {
   const sound = createSound(() => null);
   sound.set(true); await sound.ready; sound.frame([{ type: 'splash', x: 0, z: 0, speed: 2 }]); sound.close();
 });
 
-const active = (made, dest) => made.filter((n) => n.kind === 'BufferSource' && !BEDS.has(n.buffer?.url) && n.started && reaches(n, dest));
+const active = (made, dest) => made.filter((n) => n.kind === 'BufferSource' && n.loop !== true && n.started && reaches(n, dest));
 
 function assertCutFadedAndStopped(s, levelBefore, t0) {
   const g = s.links[0];
@@ -253,8 +279,8 @@ test('with six background recordings playing, a tap voice starts', async () => {
   const bg0Level = bg[0].links[0].gain.value, t0 = ctx.currentTime;
   const n = started.length;
   sound.frame([{ type: 'voice', id: 7, colour: 3, x: 0, y: 1.2, z: 0 }]);
-  assert.deepEqual(played(started, n), [RECORDINGS.duck3]);
-  const tap = made.findLast((s) => s.buffer?.url === RECORDINGS.duck3);
+  assert.deepEqual(played(started, n), [voiceOf(3)]);
+  const tap = made.findLast((s) => s.buffer?.url === voiceOf(3));
   assert.ok(tap?.started && reaches(tap, ctx.destination), 'the tap voice reaches the speakers');
   assertCutFadedAndStopped(bg[0], bg0Level, t0);
   assert.ok(!reaches(bg[0], ctx.destination) && bg.slice(1).every((s) => reaches(s, ctx.destination)), 'oldest background sound fades out');
@@ -275,12 +301,12 @@ test('ten taps in a row never exceed the 6-voice cap and the last tap is heard',
       const evLevel = evicted?.links[0].gain.value, t0 = ctx.currentTime;
       sound.frame([{ type: 'voice', id: i, colour: i, x: 0, y: 1.2, z: 0 }]);
       if (evicted) assertCutFadedAndStopped(evicted, evLevel, t0);
-      liveTaps.push(made.findLast((s) => s.buffer?.url === RECORDINGS[`duck${i}`]));
+      liveTaps.push(made.findLast((s) => s.buffer?.url === voiceOf(i)));
       assert.ok(active(made, ctx.destination).length <= 6, `after tap ${i}, active <= 6`);
     }
-    assert.deepEqual(played(started, last), [RECORDINGS.duck9]);
+    assert.deepEqual(played(started, last), [voiceOf(9)]);
     const playing = active(made, ctx.destination).map((s) => s.buffer.url);
-    assert.deepEqual(playing.slice(-3), [RECORDINGS.duck7, RECORDINGS.duck8, RECORDINGS.duck9], 'newest tap voices win');
+    assert.deepEqual(playing.slice(-3), [voiceOf(7), voiceOf(8), voiceOf(9)], 'newest tap voices win');
     assert.equal(playing.length, bg ? 6 : 3, 'bounded tap voices');
     sound.close();
   }
@@ -633,7 +659,7 @@ async function mountPoolIndex() {
   let hook = null;
   const { mount, extra } = await import(`../src/pool/index.js?t=${Date.now()}-${Math.random()}`);
   await mount({
-    canvas, signal: controller.signal, gpu: { device: {} },
+    canvas, signal: controller.signal, gpu: { device: {} }, arrived: true,
     stage: { el: { extra: { querySelector: () => root } }, reduced: { matches: false } },
     frames() {}, hook(h) { hook = h; },
   });
@@ -894,55 +920,15 @@ test('pressing M on the canvas announces sound off and on in a status region whi
   } finally { m.cleanup(); }
 });
 
-test('room reverb and noise buffer wait for first use: default flags build neither, birds build one convolver, Surf Hour builds white noise', async () => {
+test('the radio alone needs noise, and makes it on the first beat that asks for it', async () => {
   const { ctx, made, buffers, sound } = await on();
-  const wasBirds = SFX.birds, wasMusic = SFX.music;
-  try {
-    assert.equal(made.filter((n) => n.kind === 'Convolver').length, 0, 'no convolver is built with default flags off');
-    assert.equal(buffers.filter((b) => b.duration === 6).length, 0, 'no 6-second noise buffer is built with default flags off');
-
-    SFX.birds = true;
-    const beforeBird = made.length;
-    sound.frame([], { hour: 12 });
-    const convolvers = made.filter((n) => n.kind === 'Convolver');
-    assert.equal(convolvers.length, 1, 'a bird call creates one convolver');
-    const birdOscs = made.slice(beforeBird).filter((n) => n.kind === 'Oscillator' && n.started);
-    assert.ok(birdOscs.length >= 2 && birdOscs.every((o) => reaches(o, convolvers[0])), 'bird call oscillators connect through the convolver');
-    assert.ok(reaches(convolvers[0], ctx.destination), 'the convolver reaches destination');
-    ctx.currentTime += 11;
-    sound.frame([], { hour: 12 });
-    assert.equal(made.filter((n) => n.kind === 'Convolver').length, 1, 'later bird calls reuse the same convolver');
-    assert.equal(buffers.filter((b) => b.duration === 6).length, 0, 'bird calls still build no 6-second noise buffer');
-
-    SFX.birds = wasBirds;
-    const beforeRadio = made.length;
-    sound.frame([], { station: 3 });
-    ctx.currentTime += 0.15;
-    sound.frame([], { station: 3 });
-    const noiseBufs = buffers.filter((b) => b.duration === 6);
-    assert.equal(noiseBufs.length, 1, 'Surf Hour creates the 6-second noise buffer on its first hat');
-    const hat = made.slice(beforeRadio).find((n) => n.kind === 'BufferSource' && n.buffer === noiseBufs[0]);
-    assert.ok(hat?.started && reachesAt(hat, ctx.destination, hat.startTime + 0.005), 'Surf Hour plays its hat through the noise buffer');
-  } finally {
-    SFX.birds = wasBirds;
-    SFX.music = wasMusic;
-    sound.close();
-  }
-
-  const m = await on();
-  try {
-    SFX.music = true;
-    const beforeMusic = m.made.length;
-    m.sound.frame([], { hour: 12 });
-    const convolvers = m.made.filter((n) => n.kind === 'Convolver');
-    assert.equal(convolvers.length, 1, 'music turned on after start creates one convolver');
-    const musicNodes = m.made.slice(beforeMusic).filter((n) => (n.kind === 'Oscillator' || n.kind === 'BufferSource') && n.started);
-    assert.ok(musicNodes.length > 0 && musicNodes.every((n) => reaches(n, convolvers[0])), 'music reaches the room convolver on its first note');
-    assert.ok(reaches(convolvers[0], m.ctx.destination));
-  } finally {
-    SFX.music = wasMusic;
-    m.sound.close();
-  }
+  assert.equal(buffers.length, 0, 'nothing is made before the radio plays');
+  const from = made.length;
+  sound.frame([], { station: 3 }); ctx.currentTime += 0.15; sound.frame([], { station: 3 });
+  assert.equal(buffers.length, 1);
+  const hat = made.slice(from).find((n) => n.kind === 'BufferSource' && n.buffer === buffers[0]);
+  assert.ok(hat?.started && reachesAt(hat, ctx.destination, hat.startTime + 0.005), 'Surf Hour plays its hat');
+  sound.close();
 });
 
 test('a suspended or interrupted live context schedules nothing while frozen, clears waiting pick-ups on resume, and restarts radio and ambience', async () => {
@@ -1037,10 +1023,9 @@ test('the first tap\'s voice is said once a new context starts, while a pick-up 
 });
 
 test('before a new context first runs, nothing is scheduled at its frozen time; once it runs, the waking tap is said and nothing else', async () => {
-  const f = fakeContext(), fireworks = SFX.fireworks;
+  const f = fakeContext();
   f.ctx.state = 'suspended'; f.ctx.currentTime = 0;
-  SFX.fireworks = true;
-  try {
+  {
     const sound = createSound(() => f.ctx, f.load);
     sound.set(true); await sound.ready;
     const n = f.started.length;
@@ -1053,7 +1038,7 @@ test('before a new context first runs, nothing is scheduled at its frozen time; 
     const said = f.started.slice(n);
     assert.ok(said.length === 1 && voices(said).length === 1, `once it runs, the waking tap's voice alone: ${said.length} sources`);
     sound.close();
-  } finally { SFX.fireworks = fireworks; }
+  }
 });
 
 test('a first tap whose frame is drawn before its click is still said once the sound runs', async () => {

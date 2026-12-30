@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createLogbook, FAST_LAP_SECONDS} from '../src/pool/logbook.js';
 import {COLLECTIBLES} from '../src/pool/collectibles.js';
 import {bookPage} from '../src/pool/book-view.js';
-import {DESIGNS,HATS,PROPELLER} from '../src/pool/ducks.js';
+import {DESIGNS,HATS,PROPELLER,WAS} from '../src/pool/ducks.js';
 import {budget} from './budget.mjs';
 const KEY='rubber-duck-pool.book.v2',OLD_KEY='rubber-duck-pool.book.v1';
 const duck=(id,hat=0)=>({id,name:`Duck ${id}`,colour:(id-1)%12,hat,stats:{slides:0,laps:0,bestLap:null,flights:0,rescued:0,seaTrips:0}});
@@ -52,7 +52,7 @@ test('catalogues use real labels and seven wearable hat indices',()=>{
  const b=createLogbook(null),w=world([duck(1)]);b.observe(w,[]);
  assert.deepEqual(b.designs.map(d=>d.label),DESIGNS.map(d=>d.label));assert.equal(b.designs[0].first,0);assert.equal(b.designs[1].first,null);
  assert.deepEqual(b.hats.map(h=>h.index),[1,2,3,4,5,6,7]);assert.deepEqual(b.hats.map(h=>h.label),HATS.slice(1,PROPELLER).map(h=>h.label));assert.ok(b.hats.every(h=>!h.worn));
- w.ducks=Array.from({length:12},(_,i)=>duck(i+1,i%7+1));w.time=1;b.observe(w,[]);
+ w.ducks=DESIGNS.map((_,i)=>duck(i+1,i%7+1));w.time=1;b.observe(w,[]);
  assert.ok(earned(b,'all-designs'));assert.ok(earned(b,'all-hats'));b.designs[0].seen=false;assert.equal(b.designs[0].seen,true);
 });
 test('stats award stamps at their boundaries and retain records',()=>{
@@ -398,9 +398,9 @@ test('a valid older stored book migrates as the base while keeping this tab\'s l
 });
 
 test('two tabs: a collection stamp earned by merging another tab\'s designs lands in the same observe and saves',()=>{
- const s=store(),a=createLogbook(s),b=createLogbook(s),w=world(Array.from({length:11},(_,i)=>duck(i+1)));
+ const s=store(),a=createLogbook(s),b=createLogbook(s),w=world(Array.from({length:10},(_,i)=>duck(i+1)));
  a.observe(w,[]);assert.equal(earned(a,'all-designs'),false);
- w.ducks=[duck(12)];w.time=1;b.observe(w,[]);
+ w.ducks=[duck(11)];w.time=1;b.observe(w,[]);
  w.ducks=[duck(1,1)];w.time=5;a.observe(w,[]);
  const stamp=a.stamps.find(x=>x.id==='all-designs');
  assert.equal(stamp.earned,true);assert.equal(stamp.at,5);
@@ -432,14 +432,15 @@ test('a book saved under the old key loads and keeps everything, and the first s
   s.setItem=(k,v)=>{if(k===OLD_KEY)touchedOld++;write.call(s,k,v);};
   s.removeItem=k=>{if(k===OLD_KEY)touchedOld++;del.call(s,k);};
   const b=createLogbook(s);
-  assert.equal(s.getItem(KEY),null);assert.equal(b.found(x),true);assert.equal(b.designs.length,24);
-  assert.deepEqual(b.designs.slice(0,12).map(d=>d.first),seed.designs);assert.ok(b.designs.slice(12).every(d=>!d.seen));
+  assert.equal(s.getItem(KEY),null);assert.equal(b.found(x),true);assert.equal(b.designs.length,DESIGNS.length);
+  // each of the old designs is in the book as the one that took its place, first seen when the earliest of them was
+  assert.deepEqual(b.designs.map(d=>d.first),DESIGNS.map((_,to)=>{const at=seed.designs.filter((t,i)=>WAS[i]===to&&t!==null);return at.length?Math.min(...at):null;}));
   assert.deepEqual(b.hats.map(h=>h.worn),seed.hats);assert.deepEqual(b.records,seed.records);
   assert.deepEqual(b.inPool,seed.version===3?[x]:[]);assert.equal(b.stamps.find(t=>t.id==='fireworks').at,15);
   const w=world([{...duck(1),colour:12}]);b.observe(w,[{type:'collected',ids:[y]}]);
   assert.equal(s.writes,1);assert.equal(touchedOld,0);assert.equal(s.getItem(OLD_KEY),raw);
   const saved=JSON.parse(s.getItem(KEY)),reloaded=createLogbook(s);
-  assert.equal(saved.version,3);assert.equal(saved.designs.length,24);assert.equal(saved.stamps.length,13);
+  assert.equal(saved.version,3);assert.equal(saved.designs.length,DESIGNS.length);assert.equal(saved.stamps.length,13);
   assert.ok(reloaded.found(x)&&reloaded.found(y)&&reloaded.designs[12].seen);
   assert.deepEqual(reloaded.records,seed.records);assert.deepEqual(reloaded.inPool,seed.version===3?[x]:[]);
  }
@@ -467,6 +468,6 @@ test('when both keys hold a book, the new key wins',()=>{
   designs:Array.from({length:24},(_,i)=>i===design?1:null),hats:Array(7).fill(false),stamps:Array(13).fill(null),records:{bestLap:lap,mostLaps:0,racesWon:0}});
  s.setItem(OLD_KEY,book(0,x,20));s.setItem(KEY,book(13,y,10));
  const b=createLogbook(s);
- assert.equal(b.designs[13].seen,true);assert.equal(b.designs[0].seen,false);
+ assert.equal(b.designs[WAS[13]].seen,true);assert.equal(b.designs[WAS[0]].seen,false);
  assert.equal(b.found(y),true);assert.equal(b.found(x),false);assert.equal(b.records.bestLap,10);
 });

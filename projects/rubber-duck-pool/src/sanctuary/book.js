@@ -7,7 +7,7 @@
 // and sanctuary gameplay state (`sanctuary-loop.js`).
 
 import * as THREE from 'three';
-import { DESIGNS } from '../pool/ducks.js';
+import { DESIGNS } from './designs.js';
 import { COLLECTIBLES, KIND_LABELS } from '../pool/collectibles.js';
 import { createLogbook } from '../pool/logbook.js';
 import { SPECIAL_HEARTH_DUCKS } from './sanctuary-loop.js';
@@ -20,10 +20,10 @@ const POSTIT_SIZE = 512;
 const FLIP_DURATION_SEC = 0.56;
 
 export const BOOK_TAB_DEFS = [
-  { id: 'ducks',        label: '러버덕', sub: 'DUCKS',  i18nKey: 'book.tabs.catalog' },
-  { id: 'atelier',      label: '내작품', sub: 'WORK',   i18nKey: 'book.tabs.atelier' },
-  { id: 'collectibles', label: '표류물', sub: 'SEA',    i18nKey: 'book.tabs.sea' },
-  { id: 'stamps',       label: '스탬프', sub: 'SEALS',  i18nKey: 'book.tabs.secrets' },
+  { id: 'ducks',        sub: 'DUCKS',  i18nKey: 'book.tabs.catalog' },
+  { id: 'atelier',      sub: 'WORK',   i18nKey: 'book.tabs.atelier' },
+  { id: 'collectibles', sub: 'SEA',    i18nKey: 'book.tabs.sea' },
+  { id: 'stamps',       sub: 'SEALS',  i18nKey: 'book.tabs.secrets' },
 ];
 
 const UNEXPECTED_DUCK_SPECS = DESIGNS.slice(12).map((d, idx) => ({
@@ -135,7 +135,6 @@ const SANCTUARY_DUCK_SPECS = [
   {
     folio: 'FOLIO I · ANAS CLASSICUS',
     stamp: 'CONFIDENTIAL',
-    postit: ['개체 특징:', '수온 38°C 이상에서만 활성', '동판 슬라이드 집중 출몰', '서식지: Upper Conservatory'],
     entries: [
       { designIdx: 0, code: 'No. 01', label: '오리 No. 01 클래식', name: 'No. 01 클래식', hex: '#f2c138',
         trait: '수온 38°C 이상에서만 활성 · 기준 표본(0.38m)', habitat: 'Upper Conservatory 에메랄드 온천탕' },
@@ -150,7 +149,6 @@ const SANCTUARY_DUCK_SPECS = [
   {
     folio: 'FOLIO II · HYDRO-CIRCULATIO',
     stamp: 'FIELD LOG',
-    postit: ['순환 계측 메모:', '구리 슬라이드 -> 소용돌이', '유리 사이펀 기포 상승', '1주회 약 56초 유지'],
     entries: [
       { designIdx: 4, code: 'No. 05', label: '오리 No. 05 라이트닝', name: 'No. 05 라이트닝', hex: '#39b8ff',
         trait: '동측 취수로 고속 통과 · 사이펀 흡입구 선호', habitat: 'East Intake Channel · 유리 사이펀' },
@@ -165,7 +163,6 @@ const SANCTUARY_DUCK_SPECS = [
   {
     folio: 'FOLIO III · REX THERMARUM',
     stamp: 'RESTRICTED',
-    postit: ['희귀 개체 소견:', '크라운 덕은 도코노마', '히노끼 유자탕 중앙 좌정', '성소 수호 개체로 지정'],
     entries: [
       { designIdx: 8,  code: 'No. 09', label: '오리 No. 09 타이거', name: 'No. 09 타이거', hex: '#e57e2a',
         trait: '구리 슬라이드 급커브 역동 질주 개체', habitat: 'Copper Spiral Slide · 하부 수조' },
@@ -233,10 +230,10 @@ export function buildBookSpreads({ logbook, loop, secrets = null, graph = null, 
     const spec = SANCTUARY_DUCK_SPECS[i];
     const reqHeader = `${translate(lang, 'requests.title')} (${dramaSt ? dramaSt.completedRequests.length : 0}/${dramaSt ? dramaSt.totalRequests : 6})`;
     const postitLines = i === 0 && activeReqs.length
-      ? [reqHeader, ...activeReqs.map((r) => `${r.title} (+${r.rewardShells}🐚)`)]
+      ? [reqHeader, ...activeReqs.map((r) => `${r.title}, ${r.rewardShells}`)]
       : secretHint
         ? [cue.secretHeading, secretHint, `${unlockedSecretIds.size} / ${SANCTUARY_SECRETS.length} ${translate(lang, 'book.stamps.unlocked')}`]
-        : spec.postit;
+        : [translate(lang, 'secret.allFound')];
     spreads.push({
       tab: 'ducks',
       subIdx: i,
@@ -277,8 +274,8 @@ export function buildBookSpreads({ logbook, loop, secrets = null, graph = null, 
       postit: [
         translate(lang, 'book.tabs.atelier'),
         `${translate(lang, 'duck.custom')}: ${stats.customCreated}`,
-        `♥ ${stats.ducksPetted} · ⛵ ${stats.ridesTaken}`,
-        `🔥 ${stats.perfectRoasts}`,
+        `Petted ${stats.ducksPetted}, ridden ${stats.ridesTaken}`,
+        `Roasted ${stats.perfectRoasts}`,
       ],
     });
   }
@@ -296,8 +293,8 @@ export function buildBookSpreads({ logbook, loop, secrets = null, graph = null, 
       found: Boolean(foundMap.get(item.id)?.found),
     }));
     const bestLine = graphSt?.bestCatch
-      ? `★ PB: ${graphSt.bestCatch.cm}cm · ${graphSt.speciesCount}/${graphSt.totalSpecies}`
-      : `★ CATCHES: 0 / ${graphSt?.totalSpecies || 12}`;
+      ? `Best ${graphSt.bestCatch.cm} cm, ${graphSt.speciesCount} of ${graphSt.totalSpecies} kinds`
+      : `0 of ${graphSt?.totalSpecies || 12} kinds caught`;
     spreads.push({
       tab: 'collectibles',
       subIdx: shelfNum - 1,
@@ -336,7 +333,7 @@ export function buildBookSpreads({ logbook, loop, secrets = null, graph = null, 
     harmonyCount,
     postit: [
       translate(lang, 'book.tabs.secrets'),
-      `♥ PALS: ${palCount} · ♪ ${harmonyCount}/3`,
+      `Pairs ${palCount}, songs ${harmonyCount} of 3`,
       `G-D-Em-C · Em-C-G-D`,
     ],
   });
@@ -483,12 +480,12 @@ function drawFieldPaperBase(ctx, side, pageNum, spreadIndex) {
   ctx.fillStyle = botEdge;
   ctx.fillRect(0, PAGE_H - 82, PAGE_W, 82);
 
-  // Crisp Dark Running Header (`HYDRO-ONSEN COMPENDIUM` + directional arrow)
+  // the running header, and which way the leaf turns
   ctx.fillStyle = 'rgba(22, 20, 16, 0.90)';
-  ctx.font = '700 24px Georgia, "Times New Roman", serif';
+  ctx.font = 'italic 27px Georgia, "Times New Roman", serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('HYDRO-ONSEN COMPENDIUM', PAGE_W * 0.5, 86);
+  ctx.fillText('Notes from the baths', PAGE_W * 0.5, 86);
 
   ctx.font = '700 30px Georgia, serif';
   if (side === 'left') {
@@ -698,7 +695,7 @@ function drawCircularArchiveSeal(ctx, x, y) {
   ctx.restore();
 }
 
-function drawBlueSuanboSeal(ctx, x, y, angleDeg = 9) {
+function drawBlueSuanboSeal(ctx, lang, x, y, angleDeg = 9) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate((angleDeg * Math.PI) / 180);
@@ -728,7 +725,7 @@ function drawBlueSuanboSeal(ctx, x, y, angleDeg = 9) {
   ctx.font = '900 18px "Apple SD Gothic Neo", "Noto Sans KR", serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('수안보', 0, 14);
+  ctx.fillText(translate(lang, 'quirk.seal'), 0, 14, 84);
   ctx.font = '700 11px "Courier New", monospace';
   ctx.fillText('38.4°C', 0, 32);
   ctx.restore();
@@ -778,15 +775,15 @@ function drawCrimsonWaxSeal(ctx, x, y) {
   ctx.restore();
 }
 
-function drawCustomPageStamps(ctx, stamps = []) {
+function drawCustomPageStamps(ctx, lang, stamps = []) {
   for (let i = 0; i < stamps.length; i++) {
     const st = stamps[i];
     const sx = st.u * PAGE_W;
     const sy = st.v * PAGE_H;
     if (st.kind === 'suanbo') {
-      drawBlueSuanboSeal(ctx, sx, sy, st.angleDeg || 8);
+      drawBlueSuanboSeal(ctx, lang, sx, sy, st.angleDeg || 8);
     } else if (st.kind === 'temp384') {
-      drawCrimsonRubberStamp(ctx, '38.4°C 극비', sx, sy, st.angleDeg || -11);
+      drawCrimsonRubberStamp(ctx, translate(lang, 'quirk.stampSecret'), sx, sy, st.angleDeg || -11);
     } else {
       drawCrimsonRubberStamp(ctx, 'CONFIDENTIAL', sx, sy, st.angleDeg || -14);
     }
@@ -1043,7 +1040,7 @@ export function createDiegeticBook3D({
   let cachedBook = buildBookSpreads({ logbook: logbook || readSharedLogbook(), loop, secrets, graph, drama, lang: currentLang });
   let rightActionRects = []; // clickable UV regions on right page (e.g. "함께 타기")
   let leftActionRects = [];  // clickable UV regions on left page (unlocked unexpected ducks!)
-  let flipState = null; // { dir: 1|-1, targetIdx, t, elapsed, previewFrozen }
+  let flipState = null; // { dir: 1|-1, targetIdx, t, elapsed }
 
   function drawMarineSpecimenPlate(ctx, items, shelfNum) {
     // Crisp botanical/nautical archival pen-and-ink specimen grid for caught sea collectibles
@@ -1257,15 +1254,15 @@ export function createDiegeticBook3D({
       ctx.font = '700 30px "Apple SD Gothic Neo", serif';
       ctx.textAlign = 'center';
       ctx.fillText(
-        active ? `ATELIER #${String(active.seq).padStart(2, '0')} · ${active.name}` : 'ATELIER · 수채화 러버덕 습작',
+        active ? `ATELIER #${String(active.seq).padStart(2, '0')} · ${active.name}` : translate(currentLang, 'book.atelier.studies'),
         PAGE_W * 0.5, 962,
       );
       ctx.font = '500 22px "Apple SD Gothic Neo", serif';
       ctx.fillStyle = 'rgba(42, 36, 28, 0.78)';
       ctx.fillText(
         active
-          ? '수채화 이젤에서 직접 채색해 성소 순환 수로에 합류시킨 표본'
-          : '수채화 이젤에서 그림을 그린 뒤 「풀에 띄우기」로 등록하세요',
+          ? translate(currentLang, 'book.atelier.painted')
+          : translate(currentLang, 'book.atelier.paintOne'),
         PAGE_W * 0.5, 1008,
       );
       ctx.restore();
@@ -1320,7 +1317,7 @@ export function createDiegeticBook3D({
         if (u.seen) {
           lActions.push({
             id: `design:${u.id}`,
-            label: `${u.name} 함께 타기`,
+            label: translate(currentLang, 'book.atelier.rideWith', { name: u.name }),
             u0: (x - 8) / PAGE_W,
             u1: (x + 360) / PAGE_W,
             v0: (y - 36) / PAGE_H,
@@ -1341,7 +1338,7 @@ export function createDiegeticBook3D({
       ctx.font = '600 21px "Apple SD Gothic Neo", serif';
       ctx.fillStyle = 'rgba(32, 28, 22, 0.88)';
       ctx.fillText(
-        `${spread.earnedCount}/${spread.stamps.length} · ♥ PALS ${spread.palCount || 0} · ♪ ${spread.harmonyCount || 0}/3 · Best ${bestLap}`,
+        `${spread.earnedCount} of ${spread.stamps.length} seals, ${spread.palCount || 0} pairs, ${spread.harmonyCount || 0} of 3 songs, best run ${bestLap}`,
         PAGE_W * 0.5, 1010,
       );
       ctx.restore();
@@ -1353,7 +1350,7 @@ export function createDiegeticBook3D({
     if (spread.tab === 'ducks' || spread.tab === 'collectibles') {
       drawCrimsonWaxSeal(ctx, PAGE_W - 148, PAGE_H - 160);
     }
-    if (quirks) drawCustomPageStamps(ctx, quirks.getPageStamps(idx, 'left'));
+    if (quirks) drawCustomPageStamps(ctx, currentLang, quirks.getPageStamps(idx, 'left'));
     if (recordActions) leftActionRects = lActions;
   }
 
@@ -1409,12 +1406,12 @@ export function createDiegeticBook3D({
             const bh = 28;
             ctx.fillStyle = '#161310';
             ctx.fillRect(bx, by, bw, bh);
-            ctx.fillStyle = 'rgba(244, 232, 200, 0.72)';
-            ctx.font = '700 16px "Courier New", monospace';
+            ctx.fillStyle = 'rgba(244, 232, 200, 0.80)';
+            ctx.font = 'italic 19px Georgia, "Apple SD Gothic Neo", serif';
             ctx.fillText(
-              currentLang === 'en' ? '████ [CLASSIFIED · CLICK TO SCRATCH INK] ████'
-                : currentLang === 'ja' ? '████ [黒塗り機密 · クリックで削る] ████'
-                : '████ [1968 기밀 먹줄 · 클릭해 긁어내기] ████',
+              currentLang === 'en' ? 'Inked over. Scratch it off.'
+                : currentLang === 'ja' ? '墨で消してある。削ってみる。'
+                : '먹으로 지운 줄. 긁어 보기.',
               bx + 12,
               y,
             );
@@ -1558,7 +1555,7 @@ export function createDiegeticBook3D({
       for (const sec of spread.secretEntries || []) {
         ctx.fillStyle = sec.unlocked ? '#7e1c18' : '#1f1d1a';
         ctx.font = '800 25px "Apple SD Gothic Neo", monospace';
-        const tag = sec.unlocked ? `[★ ${translate(currentLang, 'book.stamps.unlocked')}]` : `[?]`;
+        const tag = sec.unlocked ? `[${translate(currentLang, 'book.stamps.unlocked')}]` : `[?]`;
         ctx.fillText(`${tag}  ${sec.name} → ${sec.duckName}`, 92, y);
         y += 38;
         ctx.fillStyle = '#2a2620';
@@ -1591,9 +1588,9 @@ export function createDiegeticBook3D({
 
     // Layer 3 Stamped Decals: Tilted Crimson `CONFIDENTIAL`, Blue Circular `수안보 도장` & Circular Archive Seal!
     drawCrimsonRubberStamp(ctx, spread.stamp || 'CONFIDENTIAL', 330, PAGE_H - 224, -14);
-    drawBlueSuanboSeal(ctx, 578, PAGE_H - 216, 11);
+    drawBlueSuanboSeal(ctx, currentLang, 578, PAGE_H - 216, 11);
     drawCircularArchiveSeal(ctx, PAGE_W - 178, PAGE_H - 210);
-    if (quirks) drawCustomPageStamps(ctx, quirks.getPageStamps(idx, 'right'));
+    if (quirks) drawCustomPageStamps(ctx, currentLang, quirks.getPageStamps(idx, 'right'));
 
     if (idx < totalSpreads - 1) {
       drawHandwrittenCue(ctx, (CUE_LABELS[currentLang] || CUE_LABELS.ko).next, PAGE_W - 320, PAGE_H - 122, -7);
@@ -1654,7 +1651,7 @@ export function createDiegeticBook3D({
       ctx.strokeRect(4, 4, 120, 248);
 
       // Upright vertical stacked characters cleanly centered in the 1:2 portrait 3D tab
-      const rawLbl = def.i18nKey ? translate(currentLang, def.i18nKey) : def.label;
+      const rawLbl = translate(currentLang, def.i18nKey);
       ctx.fillStyle = active ? '#fcf4df' : '#1b130a';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -1749,13 +1746,13 @@ export function createDiegeticBook3D({
     flipLeaf.visible = true;
     const startT = dir > 0 ? 0 : 1;
     setFlipMeshMorph(startT);
-    flipState = { dir, targetIdx: clamped, elapsed: 0, t: startT, previewFrozen: false };
+    flipState = { dir, targetIdx: clamped, elapsed: 0, t: startT };
     if (onPlayFlipSound) onPlayFlipSound();
     return true;
   }
 
   function update(dt) {
-    if (!flipState || flipState.previewFrozen) return;
+    if (!flipState) return;
     flipState.elapsed += Math.min(dt, 0.05);
     const u = Math.min(1, flipState.elapsed / FLIP_DURATION_SEC);
     const eased = easeInOutCubic(u);
@@ -1799,10 +1796,10 @@ export function createDiegeticBook3D({
     const tabIdx = tabs.indexOf(obj);
     if (tabIdx >= 0) {
       const def = BOOK_TAB_DEFS[tabIdx];
-      return { kind: 'tab', tabId: def.id, label: `📑 ${def.label} 섹션으로 넘기기` };
+      return { kind: 'tab', tabId: def.id, label: translate(currentLang, 'book.turn.tab', { name: translate(currentLang, def.i18nKey) }) };
     }
     if (obj === postIt) {
-      return { kind: 'postit', label: '📝 현장 조사 메모 (우측 페이지 클릭: 다음 장)' };
+      return { kind: 'postit', label: translate(currentLang, 'book.turn.note') };
     }
     if (obj === rightPage) {
       if (stampMode && hit.uv) {
@@ -1814,13 +1811,13 @@ export function createDiegeticBook3D({
         const act = rightActionRects.find((r) => u >= r.u0 && u <= r.u1 && v >= r.v0 && v <= r.v1);
         if (act) {
           if (act.kind === 'redaction') return { kind: 'redaction', redactionId: act.id, label: act.label };
-          return { kind: 'follow', duckId: act.id, label: `🐥 ${act.label}` };
+          return { kind: 'follow', duckId: act.id, label: act.label };
         }
       }
       const nextNum = cachedBook.spreads[spreadIdx + 1]?.rightPageNum;
       return spreadIdx < cachedBook.spreads.length - 1
-        ? { kind: 'next', label: `다음 페이지로 넘기기 (p.${String(nextNum).padStart(2, '0')}) →` }
-        : { kind: 'end', label: '도감 마지막 장' };
+        ? { kind: 'next', label: translate(currentLang, 'book.turn.next', { page: String(nextNum).padStart(2, '0') }) }
+        : { kind: 'end', label: translate(currentLang, 'book.turn.last') };
     }
     if (obj === leftPage) {
       if (stampMode && hit.uv) {
@@ -1830,12 +1827,12 @@ export function createDiegeticBook3D({
         const u = hit.uv.x;
         const v = hit.uv.y;
         const act = leftActionRects.find((r) => u >= r.u0 && u <= r.u1 && v >= r.v0 && v <= r.v1);
-        if (act) return { kind: 'follow', duckId: act.id, label: `🐥 ${act.label}` };
+        if (act) return { kind: 'follow', duckId: act.id, label: act.label };
       }
       const prevNum = cachedBook.spreads[spreadIdx - 1]?.leftPageNum;
       return spreadIdx > 0
-        ? { kind: 'prev', label: `← 이전 페이지로 넘기기 (p.${String(prevNum).padStart(2, '0')})` }
-        : { kind: 'start', label: '도감 첫 장' };
+        ? { kind: 'prev', label: translate(currentLang, 'book.turn.prev', { page: String(prevNum).padStart(2, '0') }) }
+        : { kind: 'start', label: translate(currentLang, 'book.turn.first') };
     }
     return null;
   }
@@ -1979,15 +1976,6 @@ export function createDiegeticBook3D({
         return false;
       }
       return startFlipTo(target);
-    },
-    // Deterministic mid-flip inspection helper for live screenshot verification
-    freezeFlipPreview(t = 0.48) {
-      if (!flipState) startFlipTo(Math.min(cachedBook.spreads.length - 1, spreadIdx + 1));
-      if (flipState) {
-        flipState.previewFrozen = true;
-        flipState.t = t;
-        setFlipMeshMorph(t);
-      }
     },
     finishFlipImmediately() {
       if (!flipState) return;

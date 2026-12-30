@@ -1,97 +1,63 @@
-// Pool Jelly — the still scenery, after the user's plan. The architecture (buildArchitecture: the back wall and its
+// Pool Jelly — the still scenery, after the user's plan. The architecture (tools/resort/buildings.py: the back wall and its
 // covered colonnade of bulging columns under a straight lintel, a roof over the walk, the arches under it being props;
 // the left wall pierced with round windows) is drawn by the props layer, where the lamps light it by night. Part 0
-// (buildStill): the wavy planters with their rims, grass and yellow flowers, the
-// water slide on its legs, the round pool's kerb, the fountain the ducks come back out of, the ladder, towels; and the
+// (buildStill): what grows in the wavy planters; and the
 // hourglass, a part of its own. The things for people and the island's dressing are models made in Blender (props.js).
 import { A, MAT } from '@lid/diorama/parts.js';
 import { P } from './layout.js';
 
-const T = P.TER, WALL_TOP = T + 1.5, PLASTER = '#f1e2d0', TAU = Math.PI * 2, Z = P.SIZE;
+const T = P.TER;
 const k = (v) => v * P.K;   // a place on the plan (layout.js: K), drawn on the 2.6 block
 /** The colonnade along the back: its columns' x, their z, the lintel's underside (the props' arches stand between them). */
 export const COLONNADE = { xs: Array.from({ length: 9 }, (_, i) => k(-2.24 + 0.56 * i)), z: P.COLS + 0.12, lintel: P.PORCH + 1.35 };
 
-function towel(B, x, z, yaw, col, y0) {
-  B.at(A.mul(A.t(x, y0 + 0.002, z), A.ry(yaw), A.s(Z.towel, 1, Z.towel)), () => {
-    B.col(col).mat(MAT.CLOTH).slab(-0.1, 0, -0.05, 0.1, 0.004, 0.05);
-    B.col('#f6f4ee'); for (const xx of [-0.07, 0.07]) B.slab(xx - 0.008, 0.004, -0.05, xx + 0.008, 0.005, 0.05);
-  });
-}
-/** A wall in the yz plane at x (from z0 to z1, y0 to y1, thick th), with round windows [z, y, r] cut through it. */
-function wallWithHoles(B, x, z0, z1, y0, y1, th, holes) {
-  const step = 0.02;
-  for (let y = y0; y < y1 - 1e-6; y += step) {
-    const yc = y + step / 2;
-    let start = z0;
-    const cuts = holes.filter(([, hy, r]) => Math.abs(yc - hy) < r).map(([hz, hy, r]) => { const w = Math.sqrt(r * r - (yc - hy) ** 2); return [hz - w, hz + w]; }).sort((a, b) => a[0] - b[0]);
-    for (const [a, b] of cuts) { if (a > start) B.slab(x - th / 2, y, start, x + th / 2, y + step, a); start = Math.max(start, b); }
-    if (z1 > start) B.slab(x - th / 2, y, start, x + th / 2, y + step, z1);
-  }
-}
+export const HOLES = [];   // round windows through the left wall [z, y, r]: none, since the duck mural's sky has the whole of it (buildings.py cuts them)
 
-const HOLES = [[k(-1.65), T + 1.18, 0.36], [k(-0.9), T + 1.3, 0.17], [k(-0.3), T + 1.22, 0.29], [k(0.45), T + 1.1, 0.12], [k(1.1), T + 1.2, 0.34]];   // the left wall's round windows [z, y, r], high up: the duck mural runs under them (build_props.py MW)
-
-/** The courtyard's architecture: the back wall, the left one with its round windows and their rims, the colonnade
- * (bulging columns under a straight lintel, a roof over the walk). Built here, drawn by the props layer (props.js), so
- * that the lamps light it by night (MATTE plaster and PAINT become its plaster and plastic). */
-export function buildArchitecture(B) {
-  const WX = (P.WALL_L - P.HALF) / 2, WTH = P.HALF + P.WALL_L;   // the left wall's middle and thickness, from the block's edge to its inner face
-  B.col(PLASTER).mat(MAT.MATTE).slab(-P.HALF, P.PORCH, -P.HALF, P.HALF, WALL_TOP + 0.08, P.WALL_B);
-  B.col('#f2ece4').mat(MAT.PAINT).slab(-P.HALF, WALL_TOP + 0.08, -P.HALF - 0.04, P.HALF, WALL_TOP + 0.13, P.WALL_B + 0.04);
-  B.col(PLASTER).mat(MAT.MATTE);
-  wallWithHoles(B, WX, P.WALL_B, P.FRONT, T, WALL_TOP + 0.08, WTH, HOLES);
-  B.col('#f2ece4').mat(MAT.PAINT).slab(-P.HALF - 0.04, WALL_TOP + 0.08, P.WALL_B, P.WALL_L + 0.04, WALL_TOP + 0.13, P.FRONT);
-  for (const [z, y, r] of HOLES) {
-    const prof = []; for (let i = 0; i <= 10; i++) { const a = (i / 10) * TAU; prof.push([r + 0.02 * Math.cos(a), 0.02 * Math.sin(a)]); }
-    for (const s of [-1, 1]) B.col('#f6f2ea').mat(MAT.PAINT).at(A.mul(A.t(WX + s * WTH / 2, y, z), A.rz(Math.PI / 2)), () => B.lathe(prof, 24));
-  }
-  const colY = P.PORCH, colH = COLONNADE.lintel - colY, lintel = COLONNADE.lintel, cs = colH / 0.44, cr = 2.2;   // the shaft drawn 0.44 tall, made colH
-  const shaft = [[0.0, 0.0], [0.034, 0.0], [0.034, 0.03], [0.022, 0.04], [0.03, 0.1], [0.036, 0.16], [0.03, 0.24], [0.018, 0.32], [0.02, 0.37], [0.034, 0.4], [0.034, 0.44], [0, 0.44]].map(([r, y]) => [r * cr, y * cs]);
-  for (const x of COLONNADE.xs) {
-    B.col('#f2ece4').mat(MAT.PAINT).at(A.t(x, colY, COLONNADE.z), () => B.lathe(shaft, 14));
-    B.slab(x - 0.1, colY, P.COLS + 0.02, x + 0.1, colY + 0.07, P.COLS + 0.22);
-  }
-  B.col('#f2ece4').mat(MAT.PAINT).slab(P.WALL_L, lintel, P.COLS, P.HALF, lintel + 0.16, P.COLS + 0.24);
-  B.col('#d8bea8').mat(MAT.MATTE).slab(P.WALL_L, lintel + 0.16, P.WALL_B, P.HALF, lintel + 0.24, P.COLS + 0.3);   // the roof
+/** Whether the left wall, the back wall or the walk's roof stands between two places ([x, y, z]; the round windows count as wall). */
+export function walled(a, b) {
+  const cut = (k, v) => { const t = (v - a[k]) / (b[k] - a[k]); return t > 0 && t < 1 ? a.map((q, i) => q + (b[i] - q) * t) : null; };
+  const roof = COLONNADE.lintel + 0.4, left = cut(0, P.WALL_L), back = cut(2, P.WALL_B), top = cut(1, roof), inside = (x) => Math.abs(x) < P.HALF;
+  return !!(left && left[1] < T + 1.66 && left[2] < P.FRONT && left[2] > -P.HALF || back && back[1] < roof && inside(back[0]) || top && top[2] < COLONNADE.z + 0.19 && top[2] > -P.HALF && inside(top[0]));
 }
 
 export function buildStill(B, rand) {
   const R = rand;
-  // ----- the planters: low wavy rims, grass, yellow flowers, a palm each -----
+  // ----- the planters: small flowers in their grass (the curbs, the pools, the slide and the ladder: tools/resort/water.py) -----
   const [z0, z1] = P.PLANTER;
   for (const side of [-1, 1]) {
     const edge = (z) => P.planterEdge(side, z), out = side * k(2.5);
-    const pts = []; for (let i = 0; i <= 24; i++) { const z = z0 + ((z1 - z0) * i) / 24; pts.push([edge(z), T + 0.05, z]); }
-    B.col('#f2ece4').mat(MAT.PAINT).tube(pts, 0.06, 6);
-    B.tube([[edge(z0), T + 0.05, z0], [out, T + 0.05, z0]], 0.06, 6);
-    B.tube([[edge(z1), T + 0.05, z1], [out, T + 0.05, z1]], 0.06, 6);
     for (let n = 0; n < 90; n++) {
       const z = z0 + 0.05 + R() * (z1 - z0 - 0.1), x = side < 0 ? out + 0.02 + R() * (edge(z) - out - 0.06) : edge(z) + 0.04 + R() * (out - edge(z) - 0.04);
-      if (n % 3 === 0) B.col(['#f7e6a0', '#f4a6c0', '#fbf6ee'][n % 9 / 3 | 0]).mat(MAT.MATTE).at(A.t(x, T + 0.12, z), () => B.ball(0.022, 0.012, 0.022, 1));   // a small flower head
-      else B.col(['#5aaa48', '#4a9a3e'][n % 2]).mat(MAT.GRASS).at(A.mul(A.t(x, T + 0.08, z), A.ry(R() * 6), A.s(2.2)), () => { for (let q = 0; q < 4; q++) B.at(A.ry(q * 1.6), () => B.quad([-0.004, 0, 0], [0.004, 0, 0], [0.002, 0.05 + 0.03 * R(), 0.006], [-0.002, 0.05 + 0.03 * R(), 0.006])); });
+      if (n % 3) continue;
+      // a daisy: seven petals round a yellow button, leaning its own way on a thin stem
+      const y = T + 0.105 + 0.03 * R(), s = 0.85 + 0.4 * R();
+      B.mat(MAT.MATTE).at(A.mul(A.t(x, y, z), A.ry(R() * 6.3), A.rx(0.45 * R()), A.s(s)), () => {
+        B.col('#5f9a35').lathe([[0.0022, -0.09], [0.0018, -0.002]], 5);
+        B.col(['#fdfaf0', '#f7b9cf', '#fdfaf0'][n % 9 / 3 | 0]);
+        for (let i = 0; i < 7; i++) B.at(A.mul(A.ry(i * Math.PI * 2 / 7), A.t(0.0165, 0.001, 0), A.rz(0.18)), () => B.ball(0.0125, 0.0022, 0.0062, 1));
+        B.col('#f4b628').at(A.t(0, 0.003, 0), () => B.ball(0.0078, 0.0050, 0.0078, 1));
+      });
     }
   }
-  // (the fountain at the pool's head is the spa: props.js, build_props.py)
-  // The slide and return tube are route-fitted Blender models in sampling.bin.
-  // (the round pool's rim and drain are props: props.js, build_props.py)
-  // ----- by the pool: a ladder into the deep end (the radio and the swan are parts of their own: scene.js) -----
-  B.col('#c8d0d8').mat(MAT.METAL);
-  const lz = k(-0.6), L = Z.ladder, lx = P.MAIN[2];
-  for (const s of [-1, 1]) B.tube([[lx + 0.06 * L, T, lz + s * 0.04 * L], [lx + 0.06 * L, T + 0.1 * L, lz + s * 0.04 * L], [lx - 0.03 * L, T + 0.1 * L, lz + s * 0.04 * L], [lx - 0.03 * L, P.LU - 0.5, lz + s * 0.04 * L]], 0.004 * L, 6);
-  // ----- loungers, chairs, towels -----
-  for(const [x,z,yaw,col] of P.TOWELS)towel(B,x,z,yaw,col,P.terrainH(x,z));
-  // ----- the beach outside: palms, an umbrella, towels -----
+  // ----- what the wind has brought down: the bougainvillea's bracts below each of its mounds, thinning out over the paving, and a dry leaf here and there -----
+  const fallen = (x, z, len, wide, colour) => {
+    if (Math.abs(P.terrainH(x, z) - T) > 0.01) return;
+    const curl = 0.10 + 0.22 * R();
+    B.mat(MAT.MATTE).col(colour).at(A.mul(A.t(x, T + 0.0015, z), A.ry(R() * 6.3), A.rz(0.10 * (R() - 0.5))), () => {   // folded a little along its rib, its sides and its tip up off the ground
+      const rib = [[-len, 0.003, 0], [-0.3 * len, 0.0005, 0], [0.4 * len, 0.0005, 0], [len, 0.5 * curl * len, 0]], side = [0.12, 0.92, 0.80, 0.06];
+      for (let i = 0; i < 3; i++) for (const s of [1, -1]) {
+        const at = (j) => [rib[j][0], rib[j][1] + curl * wide * side[j], s * wide * side[j]];
+        if (s > 0) B.quad(rib[i], at(i), at(i + 1), rib[i + 1]); else B.quad(rib[i], rib[i + 1], at(i + 1), at(i));
+      }
+    });
+  };
+  const BRACT = ['#d8327e', '#c21f66', '#e65a98', '#b4467a'], DRY = ['#a9793a', '#8c5a2c', '#b9973f'], face = COLONNADE.z + 0.22;
+  for (const [mx, n] of [[-3.65, 24], [-2.95, 30], [-2.3, 18], [2.35, 18], [3.0, 30], [3.7, 24]]) for (let i = 0; i < n; i++) fallen(mx + (R() + R() - 1) * 0.55, face + 0.04 + 0.75 * R() * R(), 0.013 + 0.005 * R(), 0.010 + 0.003 * R(), BRACT[Math.floor(R() * 4)]);
+  for (let i = 0; i < 26; i++) fallen((R() * 2 - 1) * 4.6, face + 0.1 + R() * 0.7, 0.020 + 0.012 * R(), 0.007 + 0.003 * R(), DRY[Math.floor(R() * 3)]);
 }
 
-// ----- the hourglass on the stone at the front right (turned over now and then) and the radio by the pool: parts of their own -----
-/** The hourglass's frame and glass, standing on its base at the origin (0.5 tall, its neck at 0.25). */
-export function buildGlass(B) {
-  B.col('#8a6a48').mat(MAT.TIMBER).cyl(0.13, 0.03, 16); B.at(A.t(0, 0.47, 0), () => B.cyl(0.13, 0.03, 16));
-  for (let k = 0; k < 3; k++) { const a = (k / 3) * TAU; B.at(A.t(Math.cos(a) * 0.11, 0.03, Math.sin(a) * 0.11), () => B.cyl(0.012, 0.44, 8)); }
-  B.col('#dceef4').mat(MAT.CLEAR).lathe([[0.0, 0.03], [0.08, 0.035], [0.095, 0.1], [0.07, 0.19], [0.012, 0.25], [0.07, 0.31], [0.095, 0.4], [0.08, 0.465], [0.0, 0.47]], 18);
-}
+// ----- the hourglass's sand, a part of its own (its frame and glass are props.js's; 0.5 tall, its neck at 0.25) -----
 /** The sand left in the top bulb, from the neck (the origin) up; scaled down toward the neck as it runs out. */
-export function buildSandTop(B) { B.col('#e8c070').mat(MAT.MATTE).lathe([[0.0, 0.005], [0.012, 0.005], [0.062, 0.06], [0.074, 0.1], [0.0, 0.1]], 16); }
+export function buildSandTop(B) { B.col('#f0a62a').mat(MAT.MATTE).lathe([[0.0, 0.004], [0.010, 0.004], [0.017, 0.016], [0.037, 0.038], [0.055, 0.056], [0.070, 0.076], [0.083, 0.100], [0.076, 0.0995], [0.045, 0.093], [0.018, 0.083], [0.0, 0.078]], 28); }
 /** The heap in the bottom bulb, from its floor (the origin) up; scaled up from nothing as the sand comes down. */
-export function buildSandHeap(B) { B.col('#e8c070').mat(MAT.MATTE).lathe([[0.0, 0.0], [0.078, 0.005], [0.085, 0.055], [0.0, 0.125]], 16); }
+export function buildSandHeap(B) { B.col('#f0a62a').mat(MAT.MATTE).lathe([[0.0, 0.0], [0.074, 0.001], [0.083, 0.014], [0.088, 0.034], [0.081, 0.048], [0.062, 0.067], [0.040, 0.090], [0.020, 0.111], [0.008, 0.122], [0.0, 0.125]], 28); }

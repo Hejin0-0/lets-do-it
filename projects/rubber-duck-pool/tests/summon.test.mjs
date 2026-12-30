@@ -41,7 +41,12 @@ test('spawn spots are clear, bodies float in the big pool, and the hand picks an
   }
   assert.equal(new Set(W.summons.list.map(item=>item.at.join(','))).size, COLLECTIBLES.length);
   for (const [i,a] of W.summons.list.entries()) for (const b of W.summons.list.slice(i+1)) assert.ok(Math.hypot(a.at[0]-b.at[0],a.at[1]-b.at[1]) >= .29);
-  for (const [i,item] of COLLECTIBLES.entries()) { const alone=make(); alone.summon(item.id); assert.deepEqual(alone.summons.list[0].at,W.summons.list[i].at); }
+  // alone, each lies where nothing that floats stands between it and the pool chair
+  const [ex,,ez]=P.SEATS[0].eye;
+  for (const item of COLLECTIBLES) {
+    const alone=make(); alone.summon(item.id); const [x,z]=alone.summons.list[0].at, l=Math.hypot(x-ex,z-ez);
+    for (const b of alone.inflatables) { const t=((b.p[0]-ex)*(x-ex)+(b.p[2]-ez)*(z-ez))/l/l; assert.ok(t<=0||t>=1||Math.hypot(b.p[0]-ex-(x-ex)*t,b.p[2]-ez-(z-ez)*t)>.12,`${item.id} is hidden from the pool chair`); }
+  }
   for (let n = 0; n < 5*120; n++) { W.step(); for (const item of COLLECTIBLES) { const b=body(W,item.id); assert.ok(P.inMain(b.p[0],b.p[2])); assert.ok(b.p[1] > P.LU-.2 && b.p[1] < P.LU+.3); } }
   const b=body(W, first.id), hit=W.pick([b.p[0],b.p[1]+1,b.p[2]],[0,-1,0]);
   assert.equal(hit.body, b); W.hand.grab(hit.body); assert.equal(b.state,'held'); W.hand.throw(b,[0,1,0]); assert.equal(b.state,'free');
@@ -246,6 +251,7 @@ test('poseProps moves the swan, radio, boat and toys with what they follow and p
   assert.ok(Math.abs(b1[2] - b0[2] + 0.6) < 1e-5, 'boat tz moves with boat.p');
   assert.ok(Math.abs(b1[1] - P.SEA) <= BOAT_MAX_HEAVE, 'boat ty stays on the sea');
   W.boat.p = savedBoat;
+  W.step(120 * 3);   // it comes round to its course at a boat's pace
   poseProps(buf, 0, W);
   const seaStart = transAt(boatOut);
   let seaMinY = seaStart[1], seaMaxY = seaStart[1];
@@ -303,6 +309,8 @@ test('poseProps moves the swan, radio, boat and toys with what they follow and p
   assert.equal(buf[chairOut + 15], 0);
   for (let k = 0; k < 3; k++) assert.ok(Math.abs(buf[ballOut + 12 + k] - 1) < 1e-5);
   assert.equal(buf[ballOut + 15], 0);
+  // what is in a bottle is marked as sealed (under 0), so the sea's shader gathers no froth on it; an island is not
+  for (const [i, p] of PLACEMENTS.entries()) if (/^collectible-/.test(p.model)) assert.equal(buf[PROP_FLOATS * i + 15], /bottle/.test(p.model) ? -1 : 0, p.model);
 
   W.toys[0].deflate = 0.4;
   W.toys[1].deflate = 0.25;

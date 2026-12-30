@@ -6,11 +6,12 @@ import { A } from '@lid/diorama/parts.js';
 import { createBlock } from '@lid/diorama/block.js';
 import { createDioramaView, sunSetup } from '@lid/diorama/view.js';
 import { UO } from '@lid/diorama/renderer.js';
+import { OVERVIEW } from '../src/pool/title.js';
 import { P } from '../src/pool/layout.js';
+import { walled } from '../src/pool/scenery.js';
 import { POOL_KIT } from '../src/pool/map-kit.js';
 import { COLLECTIBLES } from '../src/pool/collectibles.js';
-import { MOORING, reachable } from '../src/pool/rescue.js';
-import { LOOKDEV_SHAPES } from '../src/pool/lookdev-shapes.js';
+import { RESORT_SHAPES } from '../src/pool/resort-shapes.js';
 
 // Register before any test dynamically imports props.js so index.js gets GPU/asset stubs while keeping real view.js.
 if (!globalThis.__poolSeatViewIndexHook) {
@@ -32,10 +33,10 @@ if (!globalThis.__poolSeatViewIndexHook) {
   register('data:text/javascript,' + encodeURIComponent(loader));
   globalThis.__poolSeatViewIndexHook = true;
 }
+const { MOORING, reachable } = await import('../src/pool/rescue.js');   // after the hook: it imports props.js
 
 // The page's framing inputs from index.js; the real view computes the lens shift and projects the lid.
-const cam0 = { az: .40, el: .65, target: [.8, 1.05, 1.1] };
-const fitPoints = [[-6, 1, -5.8], [8.8, 1, -5.8], [-7.5, .8, 8.8], [10, 1, 5.5], [0, 4, -5.4]];
+const { cam0, fitPoints } = OVERVIEW.wide;
 
 test("the pool chair's view is clear of the ladder", () => {
   const oldWindow = globalThis.window, oldObserver = globalThis.ResizeObserver;
@@ -51,7 +52,7 @@ test("the pool chair's view is clear of the ladder", () => {
         block: createBlock({ half: P.HALF, tiltMax: P.TILT_MAX, g: P.G }), water: { level: P.LU },
         sun: sunSetup(), cam0, fitPoints, tiltMax: P.TILT_MAX, far: 6000, obstacles: () => [] });
       view.start();
-      view.lookFrom(P.SEATS[0].eye, P.SEATS[0].look);
+      view.lookFrom(P.SEATS[0].eye, P.SEATS[0].look, 1.1, true);
       view.frame(1.1, new Float32Array(UO.SIZE), 0);
       // Enclose both ladder tubes and the adjacent pool coping down to the submerged base.
       const L = P.SIZE.ladder, x = P.MAIN[2], z = -.6 * P.K;
@@ -62,12 +63,10 @@ test("the pool chair's view is clear of the ladder", () => {
       assert.ok(corners.every(p => !p) || corners.every(p => p && p[0] < 0) || corners.every(p => p && p[0] > width),
         `${width}x${height}: ladder and adjacent coping ${JSON.stringify(corners)}`);
       // The separate pool entry steps are in the fitted basin, not part of the ladder.
-      for (const [z, h] of POOL_KIT.steps) {
+      for (const [r, h] of POOL_KIT.steps) {   // quarter-round, from the back right corner
         const steps = [];
-        for (const x of [POOL_KIT.stepX - POOL_KIT.stepWidth / 2, POOL_KIT.stepX + POOL_KIT.stepWidth / 2])
-          for (const y of [POOL_KIT.floor, POOL_KIT.floor + h])
-            for (const d of [z - POOL_KIT.stepDepth / 2, z + POOL_KIT.stepDepth / 2])
-              steps.push(view.toPx([P.POOL.at[0] + x * P.POOL.scale[0], P.POOL.at[1] + y * P.POOL.scale[1], P.POOL.at[2] - d * P.POOL.scale[2]]));
+        for (const y of [0, h * P.POOL.scale[1]]) for (const a of [0, .25, .5, .75, 1])
+          steps.push(view.toPx([P.MAIN[2] - r * Math.cos(a * Math.PI / 2), P.poolFloor + y, P.MAIN[1] + r * Math.sin(a * Math.PI / 2)]));
         assert.ok(steps.every(p => p && p[0] < .45 * width), `${width}x${height}: entry step ${JSON.stringify(steps)}`);
       }
       controller.abort();
@@ -95,7 +94,7 @@ test('each seat cooler lid stays inside the seated 16:9 view with a 10% margin',
         sun: sunSetup(), cam0, fitPoints, tiltMax: P.TILT_MAX, far: 6000, obstacles: () => [] });
       view.start();
       for (const seat of P.SEATS) {
-        view.lookFrom(seat.eye, seat.look);
+        view.lookFrom(seat.eye, seat.look, 1.1, true);
         view.frame(1.1, new Float32Array(UO.SIZE), 0);
         const point = view.toPx([seat.side[0], seat.y + .2, seat.side[1]]);
         if (!point || point[0] < .1 * width || point[0] > .9 * width || point[1] < .1 * height || point[1] > .9 * height)
@@ -121,7 +120,7 @@ test('a summoned item lands inside the pool chair frame and the standing overvie
       const controller=new AbortController();
       const view=createDioramaView({canvas,signal:controller.signal,renderer:{size:[width,height],resize(){}},
         block:createBlock({half:P.HALF,tiltMax:P.TILT_MAX,g:P.G}),water:{level:P.LU},sun:sunSetup(),cam0,fitPoints,tiltMax:P.TILT_MAX,far:6000,obstacles:()=>[]});
-      view.start(); if (seat!==null) view.lookFrom(P.SEATS[seat].eye,P.SEATS[seat].look); view.frame(1.1,new Float32Array(UO.SIZE),0);
+      view.start(); if (seat!==null) view.lookFrom(P.SEATS[seat].eye,P.SEATS[seat].look, 1.1, true); view.frame(1.1,new Float32Array(UO.SIZE),0);
       for (const item of COLLECTIBLES) {
         const W=createWorld({seed:3,ducks:0,arrivals:false}); W.summon(item.id); const [x,z]=W.summons.list[0].at;
         for (const sx of [-.15,.15]) for (const sz of [-.15,.15]) {
@@ -135,16 +134,16 @@ test('a summoned item lands inside the pool chair frame and the standing overvie
   } finally { globalThis.window=oldWindow; globalThis.ResizeObserver=oldObserver; }
 });
 
-// The test's own reading of the palms, not the sight check's discs: every frond triangle in lookdev.bin, placed as the
+// The test's own reading of the palms, not the sight check's discs: every frond triangle in resort.bin, placed as the
 // page draws it, and whether a line from the sea chair's eye to the item's sides and top (the largest item, on a crest)
 // passes through one. Each triangle is kept as a corner and two edges.
 async function frondCheck() {
   const { PLACEMENTS, decodeProps } = await import('../src/pool/props.js');
   const { COLLECTIBLE_SIGHT_HALF: half, COLLECTIBLE_SIGHT_TALL: tall } = await import('../src/pool/world.js');
-  const raw = readFileSync(new URL('../public/props/lookdev.bin', import.meta.url)), { V, I } = decodeProps(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength), LOOKDEV_SHAPES);
+  const raw = readFileSync(new URL('../public/props/resort.bin', import.meta.url)), { V, I } = decodeProps(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength), RESORT_SHAPES);
   const tris = [];
-  for (const p of PLACEMENTS.filter((q) => q.at && (q.model === 'palm' || q.model === 'palm2'))) {
-    const m = LOOKDEV_SHAPES.models[p.model], M = A.mul(A.t(...p.at), A.ry(p.yaw), A.s(p.scale));
+  for (const p of PLACEMENTS.filter((q) => q.at && /^palm[23]?$/.test(q.model))) {
+    const m = RESORT_SHAPES.models[p.model], M = A.mul(A.t(...p.at), A.ry(p.yaw), A.s(p.scale));
     for (let i = m.index; i < m.index + m.indices; i += 3) {
       const q = [0, 1, 2].map((k) => m.vertex + I[i + k]);
       if (!q.every((v) => V[v * 10 + 9] === 5)) continue;
@@ -165,9 +164,9 @@ async function frondCheck() {
     const t = (c0 * q0 + c1 * q1 + c2 * q2) / det;
     return t > 0 && t < 1;
   };
-  return ([x, z]) => {
+  return ([x, z], ys = [P.SEA, P.SEA + tall]) => {
     const dx = x - ex, dz = z - ez, l = Math.hypot(dx, dz);
-    for (const side of [-half, 0, half]) for (const y of [P.SEA, P.SEA + tall]) {
+    for (const side of [-half, 0, half]) for (const y of ys) {
       const d = [dx - dz / l * side, y - ey, dz + dx / l * side];
       if (tris.some((t) => crosses(d, t))) return true;
     }
@@ -191,7 +190,7 @@ test('visit items appear offshore, reachable, in the open and within the sea cha
       const controller=new AbortController();
       const view=createDioramaView({canvas,signal:controller.signal,renderer:{size:[width,height],resize(){}},
         block:createBlock({half:P.HALF,tiltMax:P.TILT_MAX,g:P.G}),water:{level:P.LU},sun:sunSetup(),cam0,fitPoints,tiltMax:P.TILT_MAX,far:6000,obstacles:()=>[]});
-      view.start(); view.lookFrom(P.SEATS[1].eye,P.SEATS[1].look); view.frame(1.1,new Float32Array(UO.SIZE),0);
+      view.start(); view.lookFrom(P.SEATS[1].eye,P.SEATS[1].look, 1.1, true); view.frame(1.1,new Float32Array(UO.SIZE),0);
       views.push({view,width,height,controller});
     }
     const seat=P.SEATS[1], direction=[seat.look[0]-seat.eye[0],seat.look[2]-seat.eye[2]], world=createWorld({seed:3,ducks:0,arrivals:false,occluders:SEA_VIEW_OCCLUDERS}), seen=new Set();
@@ -224,16 +223,14 @@ test('a visit whose random tries all miss the open water still finds it (visits 
   }
 });
 
-test('the drawn-frond check catches what a sight check of the posts alone (no crowns) lets through', async () => {
-  const { createWorld } = await import('../src/pool/world.js');
-  const { SEA_VIEW_OCCLUDERS } = await import('../src/pool/props.js');
-  const world=createWorld({seed:3,ducks:0,arrivals:false,occluders:SEA_VIEW_OCCLUDERS.filter((o)=>o.length===3)}), behindFrond=await frondCheck();
-  let behind=false;
-  for(let visit=0;visit<24 && !behind;visit++) {
-    world.reset({visit}); world.collectibles.arm(); for(let s=0;s<46 && !world.collectibles.adrift.length;s++) world.step(120);
-    behind=behindFrond(world.collectibles.adrift[0].at);
+test('the drawn-frond check sees a crown looked at through its fronds, and no crown hangs low enough to hide the sea', async () => {
+  const { PLACEMENTS, FRONDS } = await import('../src/pool/props.js');
+  const behindFrond=await frondCheck(), eye=P.SEATS[1].eye[1];
+  for (const p of PLACEMENTS.filter((q)=>FRONDS[q.model])) {
+    const low=p.at[1]+FRONDS[p.model].low*p.scale, beyond=[2*p.at[0]-P.SEATS[1].eye[0], 2*p.at[2]-P.SEATS[1].eye[2]];
+    assert.ok([.15,.3,.45,.6].some((h)=>behindFrond(beyond,[eye+2*(low+h-eye)])),`${p.model} at ${p.at}: seen straight through`);
+    if (Math.abs(p.at[0]-P.SEATS[1].eye[0])<p.at[2]-P.SEATS[1].eye[2]) assert.ok(low>eye-.05,`${p.model} at ${p.at}: its fronds hang to ${low.toFixed(2)}, under the eye`);
   }
-  assert.ok(behind,'posts alone kept 24 visits clear of the fronds: the frond check would not see the crowns go');
 });
 
 test('fitted 900x900 view with the page points and zoom keeps all fit points inside the frame', () => {
@@ -391,7 +388,7 @@ async function mountPool(t, abortAt) {
   };
   const { mount } = await import(`../src/pool/index.js?t=${Date.now()}-${Math.random()}`);
   const mounting = mount({
-    canvas, signal: controller.signal, gpu: { device: {} },
+    canvas, signal: controller.signal, gpu: { device: {} }, arrived: true,
     stage: { el: { extra: { querySelector: () => root } }, reduced: { matches: false } },
     frames() { frames++; }, hook(h) { hooks++; hook = h; },
   });
@@ -511,7 +508,7 @@ test('the radio, hourglass, and cooler ignore drags over 6 px and act on a quick
   assert.equal(hook.world.coolers.isOpen(0), true);
 });
 
-test('a drag that starts on a chair turns the camera, and one that starts on the radio during the seat flight stands at once', async (t) => {
+test('standing, a drag that starts on a chair turns the camera; on the way to a seat a drag changes nothing', async (t) => {
   const { hook, ptr, aimAt, advance } = await mountPool(t);
   const [x, y] = aimAt(hook.spots().seats[0].chair, 'seat'), az0 = hook.cam.az;
   ptr('pointerdown', { id: 1, x, y });
@@ -523,64 +520,36 @@ test('a drag that starts on a chair turns the camera, and one that starts on the
 
   const [rx, ry] = aimAt(hook.spots().radio, 'radio');
   hook.seating.sit(0);
-  assert.equal(hook.seating.phase, 'moving');
   ptr('pointerdown', { id: 2, x: rx, y: ry });
   advance(40);
   ptr('pointermove', { id: 2, x: rx + 40, y: ry });
   ptr('pointerup', { id: 2, x: rx + 40, y: ry });
-  assert.equal(hook.seating.phase, 'standing', 'the drag dropped the flight, as a drag on nothing does');
+  assert.equal(hook.seating.phase, 'moving', 'the drag left the way to the seat');
   assert.equal(hook.world.station, 0, 'and tuned nothing');
+  hook.render(140, 1 / 60);
+  assert.equal(hook.seating.phase, 'seated');
 });
 
-test('a right-drag during the seat flight stands at once, lets the same chair sit again, and never arms the collectible', async (t) => {
-  const { hook, ptr, aimAt, advance } = await mountPool(t);
-  let armed = 0;
-  const origArm = hook.world.collectibles.arm;
-  hook.world.collectibles.arm = (...args) => { armed++; return origArm(...args); };
-
-  const chair = hook.spots().seats[0].chair;
-  const [x, y] = aimAt(chair, 'seat');
-  ptr('pointerdown', { id: 1, pointerType: 'mouse', x, y });
-  advance(40);
-  ptr('pointerup', { id: 1, pointerType: 'mouse', x, y });
-  assert.equal(hook.seating.phase, 'moving');
-  assert.equal(hook.seating.seat, 0);
-
-  hook.render(1, 0.1);
-  ptr('pointerdown', { id: 2, pointerType: 'mouse', button: 2, x, y });
-  advance(40);
-  ptr('pointermove', { id: 2, pointerType: 'mouse', button: 2, x: x + 20, y: y + 10 });
-  ptr('pointerup', { id: 2, pointerType: 'mouse', button: 2, x: x + 20, y: y + 10 });
-
-  assert.equal(hook.seating.phase, 'standing');
-  assert.equal(hook.seating.seat, null);
-
-  hook.render(1, 1 / 60);
-  const again = hook.toPx(chair);
-  assert.ok(again, 'expected chair in view after right-drag');
-  ptr('pointerdown', { id: 3, pointerType: 'mouse', x: again[0], y: again[1] });
-  advance(40);
-  ptr('pointerup', { id: 3, pointerType: 'mouse', x: again[0], y: again[1] });
-  assert.equal(hook.seating.phase, 'moving');
-  assert.equal(hook.seating.seat, 0);
-
-  hook.render(1, 0.1);
-  ptr('pointerdown', { id: 4, pointerType: 'mouse', button: 2, x: again[0], y: again[1] });
-  advance(40);
-  ptr('pointermove', { id: 4, pointerType: 'mouse', button: 2, x: again[0] + 20, y: again[1] + 10 });
-  ptr('pointerup', { id: 4, pointerType: 'mouse', button: 2, x: again[0] + 20, y: again[1] + 10 });
-  assert.equal(hook.seating.phase, 'standing');
-
-  hook.render(12, 0.1);
-  assert.equal(hook.seating.phase, 'standing');
-  assert.equal(armed, 0);
-  assert.ok(hook.world.collectibles.list.every((c) => c.t === null));
+test('seated, a drag, the arrows and the wheel turn the head and look closer: the eye and the seat stay, and standing up forgets it', async (t) => {
+  const { hook, ptr, advance } = await mountPool(t);
+  hook.sit(1); hook.render(140, 1 / 60);
+  assert.equal(hook.seating.phase, 'seated');
+  const eye = () => { const c = hook.cam, ce = Math.cos(c.el); return [c.target[0] + c.dist * ce * Math.sin(c.az), c.target[1] + c.dist * Math.sin(c.el), c.target[2] + c.dist * ce * Math.cos(c.az)]; };
+  const at = eye(), az0 = hook.cam.az, fov0 = hook.cam.fov, there = (what) => { assert.equal(hook.seating.phase, 'seated', `${what} left the seat`); eye().forEach((v, k) => assert.ok(Math.abs(v - at[k]) < 1e-6, `${what} moved the eye`)); };
+  const drag = (dx) => { ptr('pointerdown', { id: 5, button: 2, x: 400, y: 60 }); advance(40); ptr('pointermove', { id: 5, button: 2, x: 400 + dx, y: 60 }); ptr('pointerup', { id: 5, button: 2, x: 400 + dx, y: 60 }); hook.render(60, 1 / 60); };
+  drag(200); there('a drag');
+  assert.ok(hook.cam.az > az0 + 0.1, 'dragged to the right, the head turns to the left, as the scene goes with the hand');
+  for (let k = 0; k < 12; k++) drag(400);
+  there('a long drag'); assert.ok(hook.cam.az - az0 < 1.101 && hook.cam.az - az0 > 1, `the neck ends: ${(hook.cam.az - az0).toFixed(2)}`);
+  hook.seating.stand('escape'); hook.render(140, 1 / 60); hook.sit(1); hook.render(140, 1 / 60);
+  assert.ok(Math.cos(hook.cam.az - az0) > 0.9999, 'sat down again, one looks straight ahead');
+  assert.equal(hook.cam.fov, fov0);
 });
 
 for (const reason of ['stand', 'moved']) test(`sitting again after ${reason} forgets a departed duck but still names a live duck`, async (t) => {
   const { hook, root } = await mountPool(t);
   hook.sit(0);
-  hook.render(80, 1 / 60);
+  hook.render(140, 1 / 60);
   assert.equal(hook.seating.phase, 'seated');
   const duck = hook.world.ducks[0], choice = root.querySelector('.seat-duck'), note = root.querySelector('.seat-note');
   assert.ok(duck);
@@ -592,7 +561,7 @@ for (const reason of ['stand', 'moved']) test(`sitting again after ${reason} for
   assert.equal(hook.seating.stand(reason), true);
   hook.render(1, 0);
   hook.sit(0);
-  hook.render(80, 1 / 60);
+  hook.render(140, 1 / 60);
   assert.equal(hook.seating.phase, 'seated');
   assert.equal(note.textContent, `Watching ${duck.name}.`);
 
@@ -604,7 +573,7 @@ for (const reason of ['stand', 'moved']) test(`sitting again after ${reason} for
   assert.equal(hook.seating.stand(reason), true);
   hook.render(1, 0);
   hook.sit(0);
-  hook.render(80, 1 / 60);
+  hook.render(140, 1 / 60);
   assert.equal(hook.seating.phase, 'seated');
   assert.equal(choice.value, '');
   assert.equal(note.textContent, '');
@@ -615,7 +584,7 @@ test('the first visit waits for its item only until it comes', async (t) => {
   const sea = P.SEATS.findIndex((s) => s.id === 'sea');
   hook.pause(false);
   hook.sit(sea);
-  for (let i = 0; i < 80 && hook.seating.phase !== 'seated'; i++) hook.render(1, 1 / 60);
+  for (let i = 0; i < 140 && hook.seating.phase !== 'seated'; i++) hook.render(1, 1 / 60);
   assert.equal(hook.seating.phase, 'seated');
   const boatText = root.querySelector('.seat-boat'), sendBtn = root.querySelector('.seat-send');
   assert.equal(boatText.textContent, 'Nothing is adrift yet. Keep watching the sea. Pages found: 0 of 6.');
@@ -639,7 +608,7 @@ test('when the boat moors, .seat-boat and an open book page update on that same 
   const sea = P.SEATS.findIndex((s) => s.id === 'sea');
   hook.pause(false);
   hook.sit(sea);
-  for (let i = 0; i < 80 && hook.seating.phase !== 'seated'; i++) hook.render(1, 1 / 60);
+  for (let i = 0; i < 140 && hook.seating.phase !== 'seated'; i++) hook.render(1, 1 / 60);
   assert.equal(hook.seating.phase, 'seated');
 
   for (let s = 0; s < 50 && !hook.world.collectibles.adrift.length; s++) hook.step(120);
@@ -682,7 +651,7 @@ test('when the boat moors, .seat-boat and an open book page update on that same 
 
   hook.reset();
   hook.sit(sea);
-  for (let i = 0; i < 80 && hook.seating.phase !== 'seated'; i++) hook.render(1, 1 / 60);
+  for (let i = 0; i < 140 && hook.seating.phase !== 'seated'; i++) hook.render(1, 1 / 60);
   assert.equal(hook.seating.phase, 'seated');
   assert.equal(boatText.textContent, 'Nothing is adrift. Pages found: 1 of 6.');
 });
@@ -695,7 +664,7 @@ test('a rescued duck that lands during the Go home fade is not told on the next 
   const sitSea = (hook) => {
     hook.pause(false);
     hook.sit(sea);
-    for (let i = 0; i < 80 && hook.seating.phase !== 'seated'; i++) hook.render(1, 1 / 60);
+    for (let i = 0; i < 140 && hook.seating.phase !== 'seated'; i++) hook.render(1, 1 / 60);
     assert.equal(hook.seating.phase, 'seated');
   };
   const strandDuck = (hook, at) => {
@@ -749,7 +718,7 @@ test('an item that lands during the Go home fade is still told on the next visit
     const { hook, root } = await mountPool(t);
     hook.pause(false);
     hook.sit(sea);
-    for (let i = 0; i < 80 && hook.seating.phase !== 'seated'; i++) hook.render(1, 1 / 60);
+    for (let i = 0; i < 140 && hook.seating.phase !== 'seated'; i++) hook.render(1, 1 / 60);
     assert.equal(hook.seating.phase, 'seated');
 
     for (let s = 0; s < 50 && !hook.world.collectibles.adrift.length; s++) hook.step(120);
@@ -782,7 +751,7 @@ test('an item that lands during the Go home fade is still told on the next visit
     assert.equal(hook.state().visits, 2);
 
     hook.sit(sea);
-    for (let i = 0; i < 80 && hook.seating.phase !== 'seated'; i++) hook.render(1, 1 / 60);
+    for (let i = 0; i < 140 && hook.seating.phase !== 'seated'; i++) hook.render(1, 1 / 60);
     assert.equal(hook.seating.phase, 'seated');
     const nextText = root.querySelector('.seat-boat').textContent;
     if (duck) assert.ok(!nextText.includes(duck.name), `unexpected duck name in next visit text: ${nextText}`);
@@ -838,7 +807,7 @@ test('seated gaze tracks a watched duck on rides (slide, above-ground tube) whil
 
   hook.pause(false);
   hook.sit(0);
-  for (let i = 0; i < 80 && hook.seating.phase !== 'seated'; i++) hook.render(1, 1 / 60);
+  for (let i = 0; i < 140 && hook.seating.phase !== 'seated'; i++) hook.render(1, 1 / 60);
   assert.equal(hook.seating.phase, 'seated');
 
   // Start duck 0 down the slide using the world's hand, then select it once sliding.
@@ -898,37 +867,33 @@ test('seated gaze tracks a watched duck on rides (slide, above-ground tube) whil
   assert.ok(viewAngle(d.body.p) < aboveAngle0, 'expected seated camera to turn toward above-ground tube position');
 });
 
-test('resizing the window while seated re-reads the panel size so its bottom stays inside the viewport', async (t) => {
+test('leaning in lays each control over its thing on the lid, at least 44 px across and inside the window, and again when the window changes', async (t) => {
   const { hook, root } = await mountPool(t);
-  hook.sit(0);
-  hook.render(80, 1 / 60);
+  const { LID_SPOTS, lidFrame } = await import('../src/pool/lid.js');
+  hook.sit(0); hook.render(140, 1 / 60);
   assert.equal(hook.seating.phase, 'seated');
-
-  const seatUi = root.children.find((c) => c.className === 'seat-ui');
-  assert.ok(seatUi, 'expected .seat-ui layer');
-  const panel = seatUi.querySelector('dialog');
-  assert.equal(panel.open, true);
-  assert.match(panel.style.transform, /^translate\(/);
-
-  globalThis.innerWidth = 260;
-  globalThis.innerHeight = 300;
-  panel.offsetWidth = 180;
-  panel.offsetHeight = 260;
-  window.dispatchEvent(new Event('resize'));
-  hook.render(1, 0);
-
-  const match = panel.style.transform.match(/^translate\(([-\d.]+)px,\s*([-\d.]+)px\)$/);
-  assert.ok(match, `unexpected transform: ${panel.style.transform}`);
-  const y = Number(match[2]);
-  assert.ok(y >= 8, `expected y >= 8, got ${y}`);
-  assert.ok(y + panel.offsetHeight <= globalThis.innerHeight - 8,
-    `panel bottom ${y + panel.offsetHeight} exceeds viewport margin ${globalThis.innerHeight - 8}`);
+  hook.lean.set(true); hook.render(140, 1 / 60);
+  assert.equal(hook.lean.there, 1); assert.equal(hook.seating.phase, 'seated', 'leaning in is not standing up');
+  const things = { '.seat-book': 'book', '.seat-hour': 'clock', '.seat-sound': 'radio', '.seat-home': 'key', '.seat-send': 'bell' };
+  const read = () => Object.fromEntries(Object.entries(things).map(([k, name]) => {
+    const { left, top, width, height } = Object.fromEntries(Object.entries(root.querySelector(k).style).map(([q, v]) => [q, parseFloat(v)]));
+    const box = LID_SPOTS[name].box.map((q) => hook.toPx(A.apply(lidFrame(0), q)));
+    assert.ok(width >= 44 && height >= 44, `${name}: ${width} by ${height}`);
+    assert.ok(left >= 0 && top >= 0 && left + width <= innerWidth && top + height <= innerHeight, `${name} at ${left}, ${top} is off the window`);
+    for (const p of box) assert.ok(p[0] >= left - 1 && p[0] <= left + width + 1 && p[1] >= top - 1 && p[1] <= top + height + 1, `${name}'s corner ${p} is outside its control`);
+    return [name, [left, top]];
+  }));
+  const before = read();
+  hook.sit(0); hook.lean.set(false); hook.render(140, 1 / 60);
+  assert.equal(hook.lean.there, 0); assert.equal(hook.seating.phase, 'seated');
+  hook.lean.set(true); hook.render(140, 1 / 60);
+  assert.deepEqual(read(), before, 'the same place each time');
 });
 
 test('hiding the document mid-drag clears dragging so the hour slider follows the clock again without a blur', async (t) => {
   const { hook, root } = await mountPool(t);
   hook.sit(0);
-  hook.render(80, 1 / 60);
+  hook.render(140, 1 / 60);
   assert.equal(hook.seating.phase, 'seated');
 
   const hour = root.querySelector('.seat-hour');
@@ -970,7 +935,7 @@ test('the Go home fade layer is a modal dialog labelled by its status line', asy
   assert.match(lineTag, /\baria-live="polite"/);
 
   hook.sit(0);
-  hook.render(80, 1 / 60);
+  hook.render(140, 1 / 60);
   assert.equal(hook.seating.phase, 'seated');
   root.querySelector('.seat-home').dispatchEvent(new Event('click'));
   assert.equal(hook.state().home?.phase, 'dusk');
@@ -1024,7 +989,7 @@ test('clicking a chair while holding a move, turn or zoom key clears navigation 
     hook.render(1, 1 / 60);
     assert.equal(hook.seating.phase, 'moving', `${ev.code}: autorepeat after sit leaves phase moving`);
 
-    hook.render(80, 1 / 60);
+    hook.render(140, 1 / 60);
     assert.equal(hook.seating.phase, 'seated');
     fireKey('keyup', ev);
     hook.seating.stand('button');
@@ -1046,4 +1011,12 @@ test('Go home clears held navigation keys so the camera stops turning during the
   assert.equal(hook.state().home?.phase, 'dusk');
   assert.equal(hook.cam.az, azAtHome, 'Go home clears held navigation keys before the fade');
   fireKey('keyup', { code: 'ArrowLeft', key: 'ArrowLeft' });
+});
+
+test('a chair is behind the walls from the back of the island and in the open from the beach', () => {
+  const chair = (s) => [s.at[0], s.y + 0.3, s.at[1]];
+  for (const s of P.SEATS) assert.equal(walled([0, 5, 12], chair(s)), false, `${s.id} from the beach`);
+  assert.equal(walled([0, 7, -15], chair(P.SEATS[0])), true, 'the pool chair from behind the colonnade');
+  assert.equal(walled([-9, 2, -3.3], chair(P.SEATS[0])), true, 'the pool chair from outside the mural wall');
+  assert.equal(walled([-9, 9, -3.3], chair(P.SEATS[0])), false, 'and from high over that wall');
 });

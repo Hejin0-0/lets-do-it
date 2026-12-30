@@ -16,12 +16,9 @@ const WARMUP = 50000;
 // Keep this test in its own file so prior worlds or lookups do not alter V8 JIT state.
 test('terrainH lookup batch across pool steps, floor, and terrace stays under allocation budget', (t) => {
   const pts = [];
-  const sx = P.POOL.at[0] + POOL_KIT.stepX * P.POOL.scale[0];
-  for (let s = 0; s < POOL_KIT.steps.length; s++) {
-    const sz = P.POOL.at[2] - POOL_KIT.steps[s][0] * P.POOL.scale[2];
-    for (let i = 0; i < 20; i++) {
-      pts.push([sx + ((i % 5) - 2) * 0.05, sz + (Math.floor(i / 5) - 1.5) * 0.02]);
-    }
+  for (const [r] of POOL_KIT.steps) for (let i = 0; i < 15; i++) {   // a point on each of the quarter-round steps' treads
+    const a = (i + 0.5) / 15 * Math.PI / 2;
+    pts.push([P.MAIN[2] - (r - 0.1) * Math.cos(a), P.MAIN[1] + (r - 0.1) * Math.sin(a)]);
   }
   for (let i = 0; i < 20; i++) {
     pts.push([P.POOL.at[0] + ((i % 5) - 2) * 0.3, P.POOL.at[2] + (Math.floor(i / 5) - 1.5) * 0.2]);

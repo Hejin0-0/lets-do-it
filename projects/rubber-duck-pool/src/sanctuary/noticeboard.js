@@ -3,14 +3,25 @@ import * as THREE from 'three/webgpu';
 const STORAGE_KEY = 'sanctuary_noticeboard_v1';
 
 export const POSTIT_STYLES = {
-  pool: { bg: '#fff3a8', edge: '#d8bf54', pin: '#c94336', badge: '#7c5c0c', icon: '⚡' },
-  bond: { bg: '#ffdce6', edge: '#dc99ad', pin: '#d44c7c', badge: '#7f1f43', icon: '♥' },
-  race: { bg: '#d4f6ec', edge: '#7dc5b3', pin: '#1f8a7c', badge: '#145a51', icon: '🏆' },
-  award: { bg: '#ffe7be', edge: '#d9a452', pin: '#c86a18', badge: '#763b06', icon: '⭐' },
-  arrival: { bg: '#e6e0ff', edge: '#a696dc', pin: '#5b44a8', badge: '#382570', icon: '✨' },
-  spectacle: { bg: '#ffe2cc', edge: '#db9b6c', pin: '#c94c24', badge: '#78260c', icon: '🏮' },
-  ecology: { bg: '#dcf4d4', edge: '#8ec47e', pin: '#2e7d3c', badge: '#1b5426', icon: '♨️' },
-  system: { bg: '#f6eed9', edge: '#c6b38b', pin: '#3b6a64', badge: '#3a2618', icon: '📌' },
+  pool: { bg: '#fff3a8', edge: '#d8bf54', pin: '#c94336', badge: '#7c5c0c', },
+  bond: { bg: '#ffdce6', edge: '#dc99ad', pin: '#d44c7c', badge: '#7f1f43', },
+  race: { bg: '#d4f6ec', edge: '#7dc5b3', pin: '#1f8a7c', badge: '#145a51', },
+  award: { bg: '#ffe7be', edge: '#d9a452', pin: '#c86a18', badge: '#763b06', },
+  arrival: { bg: '#e6e0ff', edge: '#a696dc', pin: '#5b44a8', badge: '#382570', },
+  spectacle: { bg: '#ffe2cc', edge: '#db9b6c', pin: '#c94c24', badge: '#78260c', },
+  ecology: { bg: '#dcf4d4', edge: '#8ec47e', pin: '#2e7d3c', badge: '#1b5426', },
+  system: { bg: '#f6eed9', edge: '#c6b38b', pin: '#3b6a64', badge: '#3a2618', },
+};
+
+/** What the board keeps, by the key of its text (i18n), and on which paper. */
+export const NOTE_KIND = {
+  'toast.secretUnlocked': 'award', 'toast.allSecrets': 'award', 'toast.hearthUnlocked': 'award', 'requests.completed': 'award', 'harmony.unlocked': 'award',
+  'toast.atelierJoined': 'arrival', 'toast.hearthJoined': 'arrival', 'arrival.arrived': 'arrival', 'pomodoro.completed': 'arrival',
+  'drama.poolPal': 'bond',
+  'ecology.raceWinner': 'race', 'whisper.slideDrop': 'race',
+  'spectacle.lanternToast': 'spectacle', 'spectacle.towerToast': 'spectacle', 'spectacle.towerDisband': 'spectacle', 'spectacle.geyserToast': 'spectacle',
+  'mineral.infused': 'ecology', 'fishing.caughtSpecies': 'ecology', 'ecology.pearlFound': 'ecology', 'whisper.yuzu': 'ecology', 'photo.grade2': 'ecology', 'photo.grade3': 'ecology',
+  'whisper.collision': 'pool', 'ecology.swirl': 'pool', 'ecology.skim': 'pool', 'quirk.grudgeWhisper': 'pool', 'quirk.hoverBurp': 'pool',
 };
 
 const BOARD_GRID = {
@@ -261,7 +272,7 @@ export function createDiegeticNoticeboard3D({
   getStrings = () => ({
     header: 'SUANBO GUESTBOOK BOARD',
     empty: 'No notes pinned yet.\nEvents will stick here as ducks play!',
-    doneStamp: 'DONE ✓',
+    doneStamp: 'done',
     newBadge: 'NEW',
     countFmt: (n) => `${n} notes`,
   }),
@@ -290,20 +301,16 @@ export function createDiegeticNoticeboard3D({
   let pulseTimer = 0;
 
   function drawCorkBackdrop() {
-    const grad = ctx.createLinearGradient(0, 0, 0, cv.height);
-    grad.addColorStop(0, '#c29768');
-    grad.addColorStop(0.5, '#b6895a');
-    grad.addColorStop(1, '#9f7247');
-    ctx.fillStyle = grad;
+    ctx.fillStyle = '#ab7d4f';
     ctx.fillRect(0, 0, cv.width, cv.height);
-
-    // Subtle hinoki / cork tactile flecks (deterministic hash pattern)
-    for (let i = 0; i < 650; i++) {
-      const sx = ((i * 197 + 41) % 1009) * (cv.width / 1009);
-      const sy = ((i * 353 + 89) % 757) * (cv.height / 757);
-      const sz = 2 + (i % 5);
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(72, 42, 18, 0.10)' : 'rgba(255, 232, 194, 0.10)';
-      ctx.fillRect(sx, sy, sz, sz * 0.7);
+    // pressed cork: chips of every size and shade, a few of them bark
+    const at = (i, k) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
+    for (let i = 0; i < 6500; i++) {
+      const x = at(i, 0) * cv.width, y = at(i, 1) * cv.height, bark = at(i, 2) < 0.06, r = 2 + at(i, 3) ** 3 * (bark ? 4 : 7), turn = at(i, 4) * 6.28;
+      ctx.fillStyle = bark ? `rgba(84, 50, 26, ${0.25 + at(i, 5) * 0.35})` : `hsla(${26 + at(i, 6) * 9}, ${36 + at(i, 7) * 14}%, ${43 + at(i, 8) * 17}%, 0.5)`;
+      ctx.beginPath();
+      for (let k = 0; k < 6; k++) { const w = turn + k * 1.047, d = r * (0.6 + at(i, 9 + k) * 0.5); ctx.lineTo(x + Math.cos(w) * d * 1.25, y + Math.sin(w) * d); }
+      ctx.fill();
     }
 
     // Inner recessed shadow bevel around wooden frame edge
@@ -334,20 +341,15 @@ export function createDiegeticNoticeboard3D({
     ctx.fillStyle = '#fdf3dc';
     ctx.font = '800 30px "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`📌 ${strings.header}`, 58, 56);
+    ctx.fillText(strings.header, 58, 56);
 
-    const pillText = state.unreadCount > 0
-      ? `${strings.newBadge} +${state.unreadCount}  ·  ${strings.countFmt(state.notes.length)}`
+    const count = state.unreadCount > 0
+      ? `${state.unreadCount} ${strings.newBadge}  ·  ${strings.countFmt(state.notes.length)}`
       : strings.countFmt(state.notes.length);
-    ctx.font = '700 20px "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
-    const pw = ctx.measureText(pillText).width + 32;
-    const px = cv.width - 54 - pw;
-    ctx.fillStyle = state.unreadCount > 0 ? '#c94336' : '#2d6e65';
-    ctx.beginPath();
-    ctx.roundRect(px, 37, pw, 36, 18);
-    ctx.fill();
-    ctx.fillStyle = '#fff9eb';
-    ctx.fillText(pillText, px + 16, 56);
+    ctx.font = '500 23px "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
+    ctx.fillStyle = state.unreadCount > 0 ? '#f0c46a' : 'rgba(253, 243, 220, 0.72)';
+    ctx.textAlign = 'right';
+    ctx.fillText(count, cv.width - 62, 56);
     ctx.restore();
   }
 

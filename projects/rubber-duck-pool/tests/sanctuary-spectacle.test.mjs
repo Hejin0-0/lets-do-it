@@ -38,11 +38,11 @@ test('sky lantern festival spawns 24 deterministic ascending lanterns and comple
   assert.equal(sim.isActive(), true);
 
   const y0 = sim.getLanterns().map((l) => l.y);
-  sim.step(3.0, 3.0);
+  sim.step(7.0, 7.0);   // let go one after another, over some four seconds
   const y1 = sim.getLanterns().map((l) => l.y);
   assert.ok(y1.every((y, i) => y > y0[i] + 0.8));
 
-  sim.step(40.0, 43.0);
+  sim.step(40.0, 47.0);
   assert.equal(sim.isActive(), false);
 });
 

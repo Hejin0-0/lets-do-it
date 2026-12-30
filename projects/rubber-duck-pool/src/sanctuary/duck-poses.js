@@ -1,5 +1,5 @@
 export const MONOGRAPH_CAMERA_SCRIPTS = Object.freeze([
-  { id: 'water_pov',  hour: 8.5,   fov: 42, pos: [4.6, -0.5, 0.32],   target: [1.8, 1.4, -0.05] },
+  { id: 'water_pov',  hour: 8.5,   fov: 42, pos: [4.6, -0.5, 0.32],   target: [1.0, 0.75, -0.03] },
   { id: 'isometric',  hour: 13.0,  fov: 28, pos: [-16.0, -34.0, 26.5], target: [0.0, -2.5, 0.4] },
   { id: 'study_pov',  hour: 17.75, fov: 50, pos: [-9.85, -4.45, 1.55], target: [1.5, -1.8, 0.35] },
   { id: 'nocturnal',  hour: 22.5,  fov: 45, pos: [6.8, -14.8, 2.2],    target: [0.8, 1.2, 0.9] },

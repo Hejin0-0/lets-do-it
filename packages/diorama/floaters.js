@@ -32,6 +32,10 @@ export function createFloaters(o) {
   const tG = [0, 0], tF = [0, 0], tN = [0, 0, 0], tP = [0, 0, 0], tU = [0, 0, 0], ZERO = [0, 0, 0], tC = [0, 0];
   /** The water's flow at (x, z), plus the specimen's steady current if it has one (a river, a lazy river). */
   const flowAt = (x, z, out) => { water.flow(x, z, out); if (o.current) { o.current(x, z, tC); out[0] += tC[0]; out[1] += tC[1]; } return out; };
+  /** In the water (Vt submerged) where the steady current runs: the current moves a body however slowly it goes, so the
+   * body does not sleep there and wakes when the current starts (asleep, nothing would move it on: a duck slowing where
+   * the current turns round sat there until a splash woke it). */
+  const adrift = (b, Vt) => Vt > 0 && !!o.current && (o.current(b.p[0], b.p[2], tC), tC[0] !== 0 || tC[1] !== 0);
 
   /** def: { spheres: [[x, y, z, r], ...] (model frame), rho, com? (model frame; default the spheres' centroid), p (com), q?, mu?, e?, ...yours }
    * A body with ghost set passes through the others (one carried along a scripted path, say). */
@@ -157,7 +161,9 @@ export function createFloaters(o) {
     if (b.sleep) {
       // the water rising to it, or (asleep afloat) the water dropping away from under it, as a lock's chamber empties
       const wake = Math.hypot(block.v[0], block.v[1]) > 0.025 || ((Vt > 0 || b.wetSleep) && Math.abs(waterAt(b.p[0], b.p[2]) - b.hSleep) > 0.012)
-        || (o.collide && o.collide(b.p[0], b.p[1], b.p[2], b.rad, tN, tU) > 0);   // a moving solid (a hull) coming at it
+        || (o.collide && o.collide(b.p[0], b.p[1], b.p[2], b.rad, tN, tU) > 0)   // a moving solid (a hull) coming at it
+        || adrift(b, Vt)
+        || Math.hypot(b.v[0], b.v[1], b.v[2]) > 0.01;   // something pushes it: asleep, the pushes would add up and fling it off when it woke
       if (!wake) return;
       b.sleep = false; b.still = 0;
     }
@@ -217,7 +223,7 @@ export function createFloaters(o) {
     }
     if (hit > 1.5 && Vt <= 0) { block.kick([0, 0], -clamp((hit * b.m) / 0.01 * 0.05, 0, 0.6)); F.events.push({ type: 'land', body: b, speed: hit }); }
     // sleep when calm
-    if (Math.hypot(b.v[0], b.v[1], b.v[2]) < 0.035 && Math.hypot(b.w[0], b.w[1], b.w[2]) < 0.2 && (b.ground < 0.05 || Vt > 0)) {
+    if (Math.hypot(b.v[0], b.v[1], b.v[2]) < 0.035 && Math.hypot(b.w[0], b.w[1], b.w[2]) < 0.2 && (b.ground < 0.05 || Vt > 0) && !adrift(b, Vt)) {
       if ((b.still += dt) > 0.7) { b.sleep = true; b.v = [0, 0, 0]; b.w = [0, 0, 0]; b.hSleep = waterAt(b.p[0], b.p[2]); b.wetSleep = Vt > 0; }
     } else b.still = 0;
   }

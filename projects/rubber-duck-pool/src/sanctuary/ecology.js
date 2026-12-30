@@ -2,7 +2,8 @@ export const BATH_MINERALS = Object.freeze([
   {
     id: 'yuzu',
     hex: '#f5be42',
-    rgbLinear: [0.38, 0.17, 0.012],
+    rgbLinear: [0.46, 0.38, 0.16],
+    dye: 0.34,   // how far it colours the water: a yuzu bath is all but clear
     durationSec: 45,
     swirlStrength: 0.9,
     attraction: 0.55,
@@ -12,6 +13,7 @@ export const BATH_MINERALS = Object.freeze([
     id: 'hinoki',
     hex: '#58c488',
     rgbLinear: [0.025, 0.24, 0.10],
+    dye: 0.6,
     durationSec: 45,
     swirlStrength: 0.45,
     attraction: 0.35,
@@ -21,6 +23,7 @@ export const BATH_MINERALS = Object.freeze([
     id: 'sakura',
     hex: '#f294b4',
     rgbLinear: [0.56, 0.085, 0.22],
+    dye: 0.6,
     durationSec: 45,
     swirlStrength: 0.65,
     attraction: 0.45,
@@ -30,6 +33,7 @@ export const BATH_MINERALS = Object.freeze([
     id: 'starlight',
     hex: '#6d82ff',
     rgbLinear: [0.055, 0.095, 0.42],
+    dye: 1,
     durationSec: 45,
     swirlStrength: 0.75,
     attraction: 0.50,

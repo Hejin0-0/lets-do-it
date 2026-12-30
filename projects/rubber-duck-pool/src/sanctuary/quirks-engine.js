@@ -3,13 +3,6 @@ const STORAGE_KEY = 'rubber-duck-sanctuary.quirks.v1';
 export const TARGET_RESONANCE_TEMP = 38.4;
 export const DEFAULT_WATER_TEMP = 37.6;
 
-export const REDACTION_IDS = Object.freeze([
-  'classic_mole',
-  'cherry_beret',
-  'daisy_pen',
-  'temp_384',
-]);
-
 const TILT_STEPS = [0, 7, 14, 21, 28];
 const TILT_NOTE_KEYS = [
   'quirk.tilt0',
@@ -62,8 +55,6 @@ export function createQuirksEngine({ store = null } = {}) {
   let stareRemainingSec = 0;
   let stareElapsedSec = 0;
   let hitStopSec = 0;
-  let subliminalSec = 0;
-  let subliminalTextKey = 'quirk.subliminal1';
   let valveClicks = 0;
 
   const tiltByDuck = new Map();
@@ -187,11 +178,6 @@ export function createQuirksEngine({ store = null } = {}) {
     hitStopSec = Math.max(hitStopSec, Math.min(0.12, Math.max(0.01, sec)));
   }
 
-  function triggerSubliminal(textKey = 'quirk.subliminal1', sec = 0.05) {
-    subliminalTextKey = textKey;
-    subliminalSec = Math.max(subliminalSec, Math.min(0.12, Math.max(0.03, sec)));
-  }
-
   function isRedacted(id) {
     return !state.unredacted.includes(id);
   }
@@ -227,7 +213,6 @@ export function createQuirksEngine({ store = null } = {}) {
   function step(dt) {
     const h = Math.max(0, Math.min(0.1, Number(dt) || 0));
     if (hitStopSec > 0) hitStopSec = Math.max(0, hitStopSec - h);
-    if (subliminalSec > 0) subliminalSec = Math.max(0, subliminalSec - h);
 
     let syncBlink = false;
     if (stareRemainingSec > 0) {
@@ -257,8 +242,6 @@ export function createQuirksEngine({ store = null } = {}) {
       hitStopped: hitStopSec > 0,
       stareActive: stareRemainingSec > 0,
       syncBlink,
-      subliminalActive: subliminalSec > 0,
-      subliminalTextKey,
     };
   }
 
@@ -270,7 +253,6 @@ export function createQuirksEngine({ store = null } = {}) {
       stareActive: stareRemainingSec > 0,
       stareRemainingSec: +stareRemainingSec.toFixed(2),
       hitStopped: hitStopSec > 0,
-      subliminalActive: subliminalSec > 0,
       unredactedCount: state.unredacted.length,
       unredacted: [...state.unredacted],
       totalPageStamps: state.pageStamps.length,
@@ -293,8 +275,6 @@ export function createQuirksEngine({ store = null } = {}) {
     getDuckMood,
     triggerHitStop,
     isHitStopped: () => hitStopSec > 0,
-    triggerSubliminal,
-    isSubliminalActive: () => subliminalSec > 0,
     isRedacted,
     scratchRedaction,
     addPageStamp,

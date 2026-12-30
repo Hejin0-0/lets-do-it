@@ -10,11 +10,12 @@ const G = 9.81;
 const R = 0.22;
 const MAX_SUBSTEP = 1 / 60 + 1e-9;
 const MAX_SUBSTEPS = 8;
-const BLEND_TAU = 0.35;
+const BLEND = 6;   // 1/s: how soon a duck gone from water to rail, or back, is on its new way: from where it is and at the speed it has
 const COUNTED_IMPULSE = 0.02;
 // Overlap removed per substep: two ducks dropped onto one spot (a launch onto a duck at the tube mouth) slide apart
 // over a few frames instead of jumping 0.2 m in one.
 const SEPARATION_RATE = 0.35;
+const SEPARATION_MOST = 1.8;   // m/s of it: a duck let go on another moves it aside, never throws it
 const RECENT_COLLISIONS = 16;
 
 // circulation.js keeps these private: UPPER_Z and GROTTO_Z, the still-water heights its rails start and end on.
@@ -22,25 +23,25 @@ const UPPER_WATER_Y = -0.145;
 const GROTTO_WATER_Y = -2.22;
 
 const stageU = (name) => CIRCUIT_STAGES.find((s) => s.name === name);
+const LIP_U = 0.35, LIP_END = 0.405, HOP_IN = 2.1;   // where the slide's copper lip begins on the circuit, how far down it a hand reaches, and how fast a duck goes up over the pool's edge onto it (m/s)
 const SLIDE_U0 = stageU('slide').u0;
 const SLIDE_U1 = stageU('slide').u1;
 const LIFT_U0 = stageU('intake_channel').u0;
-const SLIDE_GAP_U = 0.006;
-const SLIDE_CROWD_U = 0.003;
+const DUCK_LENGTH = 0.47, RAIL_SLOWING = 0.35;   // on a rail one behind never comes nearer than its own length, and slows down over this much before it
 
 const UPPER_BOX = { x0: -5.8, x1: 9.8, y0: -2.9, y1: 6.2 };
 const GROTTO = { cx: 0.20, cy: -13.20, r: 3.55 };
-const WEIR = { bx: -0.82, by: -2.55, r: 0.95 };
-const INTAKE = { bx: 2.95, by: -13.20, halfWidth: 1.15 };
+const WEIR = { bx: -0.82, by: -2.55, half: 0.55, edge: -2.40 };   // where the slide opens in the pool's south edge, half its width, and how near the edge a duck goes over
+const INTAKE = { bx: 3.2, by: -13.20, halfWidth: 0.5 };
 
-const UPPER_FLOATS = [
+export const UPPER_FLOATS = [
   { bx: 3.6, by: 2.2, r: 1.30 },   // flamingo
   { bx: 9.2, by: 4.1, r: 1.15 },   // palm island
   { bx: -1.8, by: 4.4, r: 0.75 },  // swim ring
   { bx: 1.6, by: -1.6, r: 0.75 },  // swim ring
   { bx: 7.6, by: -1.5, r: 0.55 },  // beach ball
 ];
-const GROTTO_FLOATS = [{ bx: 0.2, by: -13.2, r: 1.45 }];
+export const GROTTO_FLOATS = [{ bx: 0.2, by: -13.2, r: 1.45 }];
 
 // The current lane the circuit's upper_pool rail follows, from the return-tube mouth to the slide weir lip.
 const UPPER_LANE = [[7.40, 1.55], [7.05, 2.55], [5.65, 4.85], [1.30, 4.85], [-0.15, 2.25], [-0.32, -0.45], [-0.78, -2.45]];
@@ -128,6 +129,9 @@ function nearestOnLane(px, py, out) {
   return out;
 }
 
+const atMouth = (a) => Math.abs(a.bx - WEIR.bx) < WEIR.half;
+const byLip = (a) => Math.hypot(a.bx - WEIR.bx, a.by + 3.0) < 1.35;
+
 /**
  * Create the sanctuary's duck simulation.
  * mode 'circuit': ducks follow the current lane to the slide weir; 'roam': they wander the Upper Pool and only drift
@@ -142,7 +146,7 @@ export function createSanctuaryPhysics({ seed = 4201, mode = 'circuit' } = {}) {
   const events = [];
   const vortices = [];
   const lane = { qx: 0, qy: 0, tx: 0, ty: 0 };
-  const stats = { collisionCount: 0, overtakeCount: 0, slideEntries: 0, splashCount: 0, lapsCompleted: 0, skimCount: 0, recentCollisions: [] };
+  const stats = { collisionCount: 0, slideEntries: 0, splashCount: 0, lapsCompleted: 0, skimCount: 0, recentCollisions: [] };
 
   function placeFree(a, stage, bx, by, vbx, vby) {
     a.stage = stage; a.bx = bx; a.by = by; a.vbx = vbx; a.vby = vby; a.tStage = 0;
@@ -160,10 +164,10 @@ export function createSanctuaryPhysics({ seed = 4201, mode = 'circuit' } = {}) {
       id, designId, name, hex, hat, ...traits,
       restitution: RESTITUTION[traits.trait] ?? BASE_RESTITUTION,
       stage: 'upper_pool', u: 0, bx: 0, by: 0, vbx: 0, vby: 0, tStage: 0,
-      heading: 0, hopY: 0, hopV: 0, squish: 0, rollKick: 0, crownBy: null, held: false,
+      heading: 0, hopY: 0, hopV: 0, squish: 0, crownBy: null, held: false,
       skimBounces: 0, steerBx: 0, steerBy: 0,
       wander: rng() * TAU, phase: rng() * TAU, lapCount: 0,
-      blendPending: false, hasOut: false, off: [0, 0, 0, 0, 0, 0], lastX: 0, lastY: 0, lastZ: 0,
+      blendPending: false, hasOut: false, off: [0, 0, 0, 0, 0, 0], way: [0, 0, 0, 0, 0, 0], v: [0, 0, 0],
       out: {
         id, designId, name, hex, hat, x: 0, y: 0, z: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, roll: 0, scale: 1,
         stage: 'upper_pool', hopY: 0, squish: 0, trait: traits.trait, emitSteam: traits.trait === 'hearth', glowStrength: 0, lapCount: 0,
@@ -217,7 +221,7 @@ export function createSanctuaryPhysics({ seed = 4201, mode = 'circuit' } = {}) {
       const dx = a.bx - bx, dy = a.by - by;
       const d = Math.hypot(dx, dy);
       if (d >= radius) continue;
-      const nx = d > 1e-6 ? dx / d : 1, ny = d > 1e-6 ? dy / d : 0;
+      const nx = d > 1e-6 ? dx / d : 0, ny = d > 1e-6 ? dy / d : 0;   // the duck that made it bobs where it is
       const f = strength * (1 - d / radius);
       a.vbx += (nx * f) / a.mass;
       a.vby += (ny * f) / a.mass;
@@ -281,6 +285,7 @@ export function createSanctuaryPhysics({ seed = 4201, mode = 'circuit' } = {}) {
     const a = agents.find((d) => d.id === id);
     if (!a || a.stage === 'rail') return false;
     a.held = true;
+    a.sent = false;
     a.vbx = 0;
     a.vby = 0;
     a.hopY = 0.34;
@@ -302,8 +307,7 @@ export function createSanctuaryPhysics({ seed = 4201, mode = 'circuit' } = {}) {
     a.bx = bx;
     a.by = by;
     if (a.stage === 'upper_pool') {
-      const nearWeir = Math.hypot(a.bx - WEIR.bx, a.by - (-3.0)) < 1.35;
-      if (!nearWeir) constrain(a);
+      if (!byLip(a)) constrain(a);
     } else {
       constrain(a);
     }
@@ -317,14 +321,16 @@ export function createSanctuaryPhysics({ seed = 4201, mode = 'circuit' } = {}) {
     const a = agents.find((d) => d.id === id);
     if (!a || !a.held) return { ok: false, launchedSlide: false, x: 0, z: 0 };
     a.held = false;
-    if (a.stage === 'upper_pool' && Math.hypot(a.bx - WEIR.bx, a.by - (-3.0)) < 1.35) {
-      placeRail(a, SLIDE_U0 + 1e-6);
-      a.hopY = 0;
+    if (a.stage === 'upper_pool' && byLip(a)) {   // by the slide's lip or over the slide: down it goes from there, at once or when the way is clear
+      let u = LIP_U;
+      while (u < LIP_END && sampleSanctuaryCircuit(u, 0, 0).z < -a.by) u += 0.005;
+      const waits = !clearAt(u);
       a.hopV = 0;
       a.squish = 0.22;
-      a.blendPending = true;
-      stats.slideEntries++;
-      return { ok: true, launchedSlide: true, x: a.bx, z: -a.by };
+      a.sent = a.blendPending = true;
+      if (waits) constrain(a);
+      else sendDown(a, u);
+      return { ok: true, launchedSlide: true, waits, x: a.bx, z: -a.by };
     }
     constrain(a);
     const spd = Math.hypot(vx, vz);
@@ -390,7 +396,7 @@ export function createSanctuaryPhysics({ seed = 4201, mode = 'circuit' } = {}) {
       const ly = a.by - (UPPER_BOX.y0 + R), hy = UPPER_BOX.y1 - R - a.by;
       if (lx < wallZone) acc.x += 1.2 * (1 - lx / wallZone);
       if (hx < wallZone) acc.x -= 1.2 * (1 - hx / wallZone);
-      if (ly < wallZone) acc.y += 1.2 * (1 - ly / wallZone);
+      if (ly < wallZone && !atMouth(a)) acc.y += 1.2 * (1 - ly / wallZone);
       if (hy < wallZone) acc.y -= 1.2 * (1 - hy / wallZone);
       steerAround(a, UPPER_FLOATS, cx, cy, acc);
     } else {
@@ -445,28 +451,32 @@ export function createSanctuaryPhysics({ seed = 4201, mode = 'circuit' } = {}) {
     }
   }
 
+  /** On its way out of a pool or into one, at the slide's lip or its foot or in the channel's mouth: the others go round it, it goes on. */
+  const atEdge = (a) => a.stage === 'rail' && (a.u < SLIDE_U0 || (a.u > SLIDE_U1 - 0.012 && a.u < SLIDE_U1) || (a.u >= LIFT_U0 && a.u < LIFT_U0 + 0.02));
+
   function collide(h, t) {
+    for (const a of agents) if (atEdge(a)) { a.bx = a.out.x; a.by = -a.out.z; a.vbx = a.vby = 0; }
     for (let i = 0; i < agents.length; i++) {
       const a = agents[i];
-      if (a.stage === 'rail' || a.held) continue;
+      if (a.held || (a.stage === 'rail' && !atEdge(a))) continue;
       for (let j = i + 1; j < agents.length; j++) {
         const b = agents[j];
-        if (b.stage === 'rail' || b.held) continue;
+        if (b.held || (b.stage === 'rail' && !atEdge(b))) continue;
         let dx = b.bx - a.bx, dy = b.by - a.by;
         const d2 = dx * dx + dy * dy;
         if (d2 >= 4 * R * R) continue;
         const d = Math.sqrt(d2);
         if (d > 1e-9) { dx /= d; dy /= d; } else { dx = 1; dy = 0; }
-        const overlap = (2 * R - d) * SEPARATION_RATE;
-        const msum = a.mass + b.mass;
-        a.bx -= dx * overlap * (b.mass / msum); a.by -= dy * overlap * (b.mass / msum);
-        b.bx += dx * overlap * (a.mass / msum); b.by += dy * overlap * (a.mass / msum);
+        const overlap = Math.min((2 * R - d) * SEPARATION_RATE, SEPARATION_MOST * h);
+        const ma = atEdge(a) ? 1e6 : a.mass, mb = atEdge(b) ? 1e6 : b.mass, msum = ma + mb;
+        a.bx -= dx * overlap * (mb / msum); a.by -= dy * overlap * (mb / msum);
+        b.bx += dx * overlap * (ma / msum); b.by += dy * overlap * (ma / msum);
         const vn = (b.vbx - a.vbx) * dx + (b.vby - a.vby) * dy;
         if (vn >= 0) continue;
         const e = (a.restitution + b.restitution) * 0.5;
-        const J = (-(1 + e) * vn) / (1 / a.mass + 1 / b.mass);
-        a.vbx -= (J * dx) / a.mass; a.vby -= (J * dy) / a.mass;
-        b.vbx += (J * dx) / b.mass; b.vby += (J * dy) / b.mass;
+        const J = (-(1 + e) * vn) / (1 / ma + 1 / mb);
+        a.vbx -= (J * dx) / ma; a.vby -= (J * dy) / ma;
+        b.vbx += (J * dx) / mb; b.vby += (J * dy) / mb;
         if (J < COUNTED_IMPULSE) continue;
         for (const q of [a, b]) {
           q.squish = Math.max(q.squish, Math.min(0.3, J * 0.4));
@@ -515,15 +525,38 @@ export function createSanctuaryPhysics({ seed = 4201, mode = 'circuit' } = {}) {
     }
   }
 
-  function slideGateOpen() {
-    for (const b of agents) if (b.stage === 'rail' && b.u >= SLIDE_U0 && b.u < SLIDE_U0 + SLIDE_GAP_U) return false;
-    return true;
+  /** How much of its own pace a duck at u on a rail (the slide; the channel, the lift and the tube) keeps behind the one before
+   * it: 1 with the way clear, 0 a duck's length off. */
+  function railPace(u) {
+    const p = sampleSanctuaryCircuit(u, 0, 0), end = u < SLIDE_U1 ? SLIDE_U1 : 1;
+    let pace = 1;
+    for (const b of agents) {
+      if (b.stage !== 'rail' || b.u <= u || b.u >= end) continue;
+      const q = sampleSanctuaryCircuit(b.u, 0, 0);
+      pace = Math.min(pace, Math.max(0, (Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) - DUCK_LENGTH) / RAIL_SLOWING));
+    }
+    return pace;
+  }
+
+  /** Whether there is room for one more on the rails at u. */
+  const clearAt = (u) => {
+    const p = sampleSanctuaryCircuit(u, 0, 0);
+    return agents.every((b) => { if (b.stage !== 'rail') return true; const q = sampleSanctuaryCircuit(b.u, 0, 0); return Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) > DUCK_LENGTH + 0.4 * RAIL_SLOWING; });
+  };
+
+  /** Onto the slide, from wherever near its lip the duck is: up over the pool's edge in a hop, or down out of the hand. */
+  function sendDown(a, u = LIP_U) {
+    placeRail(a, u);
+    if (a.hopY <= 1e-3) a.hopV = HOP_IN;
+    a.sent = false;
+    a.blendPending = true;
+    stats.slideEntries++;
   }
 
   function railVelocity(u, speedScale) {
-    const du = 0.003;
-    const p = sampleSanctuaryCircuit(u, 0, 0);
-    const q = sampleSanctuaryCircuit(u - du, 0, 0);
+    const du = 0.003, to = u >= LIFT_U0 && u < LIFT_U0 + du ? LIFT_U0 + du : u;   // (never back over the channel's start: there the round pool turns)
+    const p = sampleSanctuaryCircuit(to, 0, 0);
+    const q = sampleSanctuaryCircuit(to - du, 0, 0);
     const dt = (du * CIRCUIT_LAP_SECONDS) / speedScale;
     return { x: p.x, y: p.y, z: p.z, vx: (p.x - q.x) / dt, vy: (p.y - q.y) / dt, vz: (p.z - q.z) / dt };
   }
@@ -531,12 +564,11 @@ export function createSanctuaryPhysics({ seed = 4201, mode = 'circuit' } = {}) {
   function transitions(t) {
     for (const a of agents) {
       if (a.held) continue;
-      if (a.stage === 'upper_pool' && Math.hypot(a.bx - WEIR.bx, a.by - WEIR.by) < WEIR.r && slideGateOpen()) {
-        placeRail(a, SLIDE_U0 + 1e-6);
-        a.blendPending = true;
-        stats.slideEntries++;
+      if (a.sent && !byLip(a)) { a.sent = false; events.push({ type: 'strayed', id: a.id, time: t }); }   // washed away while it waited
+      if (a.stage === 'upper_pool' && (a.sent || (a.by < WEIR.edge && atMouth(a))) && clearAt(LIP_U)) {
+        sendDown(a);
         events.push({ type: 'slide', id: a.id, x: a.bx, z: -a.by, time: t });
-      } else if (a.stage === 'grotto' && a.bx > INTAKE.bx && Math.abs(a.by - INTAKE.by) < INTAKE.halfWidth) {
+      } else if (a.stage === 'grotto' && a.bx > INTAKE.bx && Math.abs(a.by - INTAKE.by) < INTAKE.halfWidth && clearAt(LIFT_U0)) {
         placeRail(a, LIFT_U0);
         a.blendPending = true;
       }
@@ -548,7 +580,7 @@ export function createSanctuaryPhysics({ seed = 4201, mode = 'circuit' } = {}) {
       if (a.stage !== 'rail') continue;
       const before = a.u;
       const onSlide = before >= SLIDE_U0 && before < SLIDE_U1;
-      const mult = onSlide ? slideSpeedMult : 1.0;
+      const mult = (onSlide ? slideSpeedMult : 1.0) * railPace(a.u);
       a.u += (h * a.speedScale * mult) / CIRCUIT_LAP_SECONDS;
       if (before < SLIDE_U1 && a.u >= SLIDE_U1) {
         const v = railVelocity(SLIDE_U1 - 1e-6, a.speedScale);
@@ -571,26 +603,6 @@ export function createSanctuaryPhysics({ seed = 4201, mode = 'circuit' } = {}) {
         stats.splashCount++;
         radialWave(a.bx, a.by, 1.3, 0.9);
         events.push({ type: 'launch', id: a.id, x: v.x, z: v.z, strength: Math.hypot(v.vx, v.vz), time: t });
-      }
-    }
-    for (let i = 0; i < agents.length; i++) {
-      const a = agents[i];
-      if (a.stage !== 'rail' || a.u < SLIDE_U0 || a.u >= SLIDE_U1) continue;
-      for (let j = i + 1; j < agents.length; j++) {
-        const b = agents[j];
-        if (b.stage !== 'rail' || b.u < SLIDE_U0 || b.u >= SLIDE_U1) continue;
-        const gap = a.u - b.u;
-        if (Math.abs(gap) >= SLIDE_CROWD_U) continue;
-        const prevGap = gap - (h * (a.speedScale - b.speedScale)) / CIRCUIT_LAP_SECONDS;
-        a.rollKick = gap > 0 ? -0.22 : 0.22;
-        b.rollKick = -a.rollKick;
-        a.squish = Math.max(a.squish, 0.1);
-        b.squish = Math.max(b.squish, 0.1);
-        if (Math.sign(prevGap) !== Math.sign(gap) && prevGap !== 0) {
-          stats.overtakeCount++;
-          const [passer, passed] = gap > 0 ? [a, b] : [b, a];
-          events.push({ type: 'overtake', id: passer.id, passed: passed.id, time: t });
-        }
       }
     }
   }
@@ -635,7 +647,6 @@ export function createSanctuaryPhysics({ seed = 4201, mode = 'circuit' } = {}) {
         }
       }
       a.squish *= Math.exp(-h * 7);
-      a.rollKick *= Math.exp(-h * 3);
     }
   }
 
@@ -644,8 +655,8 @@ export function createSanctuaryPhysics({ seed = 4201, mode = 'circuit' } = {}) {
     let x, y, z, yaw, pitch, roll, stage;
     if (a.stage === 'rail') {
       const p = sampleSanctuaryCircuit(a.u, time, a.phase);
-      x = p.x; y = p.y; z = p.z; yaw = p.yaw; pitch = p.pitch; roll = p.roll + a.rollKick;
-      stage = stageOfU(wrapU(a.u));
+      x = p.x; y = p.y + a.hopY; z = p.z; yaw = p.yaw; pitch = p.pitch; roll = p.roll;
+      stage = a.u < SLIDE_U0 ? 'slide' : stageOfU(wrapU(a.u));   // (its lip is the slide too)
       a.heading = yaw;
     } else {
       const waterY = a.stage === 'upper_pool' ? UPPER_WATER_Y : GROTTO_WATER_Y;
@@ -663,22 +674,26 @@ export function createSanctuaryPhysics({ seed = 4201, mode = 'circuit' } = {}) {
       y = waterY + Math.sin(time * 2.2 + x * 0.6 + z * 0.5 + a.phase) * 0.026 * a.buoyancy + a.hopY + crownBob;
       yaw = a.heading;
       pitch = Math.cos(time * 2.1 + a.phase) * 0.045 - a.squish * 0.3;
-      roll = Math.sin(time * 1.8 + a.phase) * 0.055 + a.rollKick;
+      roll = Math.sin(time * 1.8 + a.phase) * 0.055;
       stage = a.stage;
     }
-    const off = a.off;
+    const { off, way } = a;
     if (a.blendPending && a.hasOut) {
+      const to = a.stage === 'rail' ? railVelocity(a.u, a.speedScale) : { vx: a.vbx, vy: 0, vz: -a.vby };
       off[0] = o.x - x; off[1] = o.y - y; off[2] = o.z - z;
       off[3] = wrapAngle(o.yaw - yaw); off[4] = o.pitch - pitch; off[5] = o.roll - roll;
+      way[0] = a.v[0] - to.vx; way[1] = a.v[1] - to.vy - a.hopV; way[2] = a.v[2] - to.vz; way[3] = way[4] = way[5] = 0;
     }
     a.blendPending = false;
-    const k = Math.exp(-dt / BLEND_TAU);
-    for (let i = 0; i < 6; i++) off[i] *= k;
+    const e = Math.exp(-BLEND * dt);
+    for (let i = 0; i < 6; i++) { const s = (way[i] + BLEND * off[i]) * dt; off[i] = (off[i] + s) * e; way[i] = (way[i] - BLEND * s) * e; }
     x += off[0]; y += off[1]; z += off[2]; yaw += off[3]; pitch += off[4]; roll += off[5];
 
+    const { v } = a;
+    if (a.hasOut && dt > 0) { v[0] = (x - o.x) / dt; v[1] = (y - o.y) / dt; v[2] = (z - o.z) / dt; }
     if (a.stage === 'rail') {
-      o.vx = a.hasOut && dt > 0 ? (x - o.x) / dt : 0;
-      o.vz = a.hasOut && dt > 0 ? (z - o.z) / dt : 0;
+      o.vx = v[0];
+      o.vz = v[2];
     } else {
       o.vx = a.vbx;
       o.vz = -a.vby;
@@ -695,7 +710,7 @@ export function createSanctuaryPhysics({ seed = 4201, mode = 'circuit' } = {}) {
   /**
    * Advance by dt seconds to `time` (the clock the bob and sway read). Returns this step's events, reused next step:
    * { type: 'collision', a, b, impulse, x, z } | { type: 'splash' | 'launch', id, x, z, strength } |
-   * { type: 'slide', id, x, z } | { type: 'overtake', id, passed }.
+   * { type: 'slide', id, x, z }.
    */
   function step(dt, time, { night = 0, slideSpeedMult = 1.0 } = {}) {
     events.length = 0;

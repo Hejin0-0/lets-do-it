@@ -76,7 +76,7 @@ Codex가 이 문서를 읽고 읽기 전용으로 fe75와 병합 결과를 대�
 
 ## 앞으로의 규칙 제안
 
-- **파일 소유:** 맵 배치와 샘플 모델(`map-kit.js`, `navigation.js`, `layout.js`의 경로·배치, `world.js`, `tools/build_sampling.py`, `models/sampling`)은 Codex. 빛과 셰이더(`renderer.js`의 하늘·조명·재질 블록, `daylight.js`, `packages/diorama/post.js`)와 `tools/props_*.py` 소품은 Claude.
+- **파일 소유:** 맵 배치와 샘플 모델(`map-kit.js`, `navigation.js`, `layout.js`의 경로·배치, `world.js`)은 Codex. 빛과 셰이더(`renderer.js`의 하늘·조명·재질 블록, `daylight.js`, `packages/diorama/post.js`)와 `tools/props_*.py` 소품은 Claude.
 - **브랜치:** 공유 브랜치는 `jelly-material-studies`. Claude는 거기서, Codex는 `codex/map`에서 일합니다. Codex가 올릴 때는 `git pull --rebase origin jelly-material-studies` 뒤 테스트를 돌리고 `git push origin HEAD:jelly-material-studies`(빨리감기만). Claude도 작업 전에 `git pull`. 추적되지 않는 복사본으로 일하지 않으면 다음 병합은 일반 git 병합이 됩니다.
 - **레이아웃을 바꾸면** `npm run assets:map`, **소품 모델을 바꾸면** `npm run assets:props`를 돌리고, 결과물(`*.bin`, `*-shapes.js`)을 함께 커밋합니다.
 - 큰 산출물(미리보기 PNG, `.blend`, `.unitypackage`)은 `asset-sampling/`처럼 git 밖에 둡니다.

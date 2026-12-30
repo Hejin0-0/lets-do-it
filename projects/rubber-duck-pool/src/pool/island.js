@@ -10,7 +10,7 @@ const { HALF, SEA, TER, clamp, ss, mix } = P;
 
 // the coast: a box with a radius at each corner (front right, back right, front left, back left), a sand spit and a
 // rocky point blended in, and a wiggle that grows away from the courtyard (so the shore never comes within a step of it)
-const BOX = { c: [1.125, 0.975], b: [7.075, 6.925], r: [2.0, 1.6, 2.4, 0.9] };
+const BOX = { c: [0.9, 0.675], b: [7.3, 7.225], r: [2.0, 1.6, 2.4, 0.9] };
 const SPIT = { a: [-4.2, 7.55], b: [-8.6, 8.9], r: 0.5 };
 const POINT = { a: [6.6, -5.6], b: [8.3, -6.6], r: 0.6 };
 /** How far outside the courtyard's square (x, z) is. */
@@ -34,8 +34,11 @@ export function isleSd(x, z) {
   d = smin(d, sdCap(x, z, POINT), 0.9);
   return d + wiggle(x, z) * ss(0.25, 1.2, outside(x, z));
 }
-/** How deep the sea floor lies under the sea's level, at sd out from the coast. */
-export const seaDepth = (sd) => 0.55 * (1 - Math.exp(-sd / 0.9)) + 0.04 * sd;
+/** How deep the sea floor lies under the sea's level, at sd out from the coast: a shelf, then away into the deep. */
+export const seaDepth = (sd) => 0.55 * (1 - Math.exp(-sd / 1.5)) + 0.04 * sd + 0.02 * Math.max(sd - 1.5, 0) ** 2;
+/** How much of their height the waves keep over the shallows: whole a step out (where a flyer lands), a little under half
+ * against the rocks, none on the beach, which they reach as a sheet of water (renderer.js swash). */
+export const shoreCalm = (x, z) => mix(mix(0.4, 0, ss(4.4, 5.6, z)), 1, ss(0, 1, isleSd(x, z)));
 
 /** How much a place is beach (the front) and spit, which run down to the sea slowly; the rest drops to it within a step. */
 function beachness(x, z) { return ss(4.4, 5.6, z) * (1 - ss(5.4, 7.0, x)); }
@@ -61,7 +64,8 @@ export function isleH(x, z) {
   const e = outside(x, z), edge = edgeH(x, z, e);
   const top = mix(edge, TER + 0.08 * ss(-4.4, -5.2, z) - 0.2 * ss(3.0, 5.0, z), ss(0, 0.6, e));
   const bch = beachness(x, z), spit = spitness(x, z), L = mix(mix(0.55, 2.4, bch), 1.0, spit);
-  const t = clamp(Math.max(-sd / L, 1 - e / 0.3), 0, 1), soft = Math.max(bch, spit);
+  const soft = Math.max(bch, spit), W = Math.min(1, 0.9 * (e - sd));   // sand leaves the courtyard level and only then runs down, so no crease shows at the seam
+  const t = clamp(Math.max(-sd / L, mix(1 - e / 0.3, 1 - ss(0, W, e), soft)), 0, 1);
   const p = mix(1 - (1 - t) ** 2.4, t, soft);   // banks drop steeply to the water and round off on top; sand runs straight down
   // the rocky banks broken into knuckles and ledges, most of all midway down
   const knobs = (1 - soft) * 4 * t * (1 - t) * ss(0, 0.4, e) * (P.vnoise(x * 2.6 + 11, z * 2.6) - 0.5 + 0.5 * (P.vnoise(x * 6.3, z * 6.3 + 7) - 0.5));
@@ -74,8 +78,9 @@ export function isleNormal(x, z) {
 /** What covers the ground beyond the courtyard: [sand, grass, rock] (each 0..1, summing to 1). */
 export function isleCover(x, z) {
   // (not on the seam: there the courtyard's steps stand as they are)
-  const n = isleNormal(x, z), h = isleH(x, z), steep = ss(0.86, 0.68, n[1]) * ss(0, 0.1, outside(x, z));
-  const turf = (1 - beachness(x, z)) * (1 - spitness(x, z)) * ss(SEA + 0.22, SEA + 0.4, h);
+  const n = isleNormal(x, z), h = isleH(x, z), steep = ss(0.86, 0.68, n[1]) * ss(0, 0.1, outside(x, z)) * (1 - ss(0.2, 0.6, beachness(x, z)));   // a dune's side is sand
+  const turf = (1 - beachness(x, z)) * (1 - spitness(x, z)) * ss(SEA + 0.22, SEA + 0.4, h)
+    * (1 - ss(P.FRONT + 0.35, P.FRONT + 0.8, z) * ss(0.65, 0.15, outside(x, z) + 0.25 * (P.vnoise(x * 4, z * 4) - 0.5)));   // the courtyard's beach runs a little way in under the palms
   const rock = Math.max(steep, (1 - beachness(x, z)) * (1 - spitness(x, z)) * ss(SEA + 0.24, SEA + 0.08, h));
   const grass = (1 - rock) * turf, sand = 1 - rock - grass;
   return [sand, grass, rock];
@@ -90,21 +95,25 @@ export function isleMesh() {
   const vert = [], index = [], id = new Int32Array((nx + 1) * (nz + 1)).fill(-1);
   const at = (i, j) => [X0 + i * D, Z0 + j * D].map((v) => Math.round(v * 1e4) / 1e4);   // exact on the block's edges
   const H = new Float32Array((nx + 1) * (nz + 1));
-  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const [x, z] = at(i, j); H[j * (nx + 1) + i] = isleH(x, z); }
+  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const [x, z] = at(i, j), u = (x - JETTY.x0) / 0.58, h = isleH(x, z);
+    H[j * (nx + 1) + i] = u > 0 && u < 1.4 && Math.abs(z - JETTY.z) < 0.46 ? Math.min(h, JETTY.y + 0.285 * (1 - u) - 0.06) : h;   // dug out under the jetty's steps
+  }
+  const heights = (i, j) => [H[j * (nx + 1) + i], H[j * (nx + 1) + i + 1], H[(j + 1) * (nx + 1) + i], H[(j + 1) * (nx + 1) + i + 1]];
+  const deep = (i, j) => i < 0 || j < 0 || i >= nx || j >= nz || Math.max(...heights(i, j)) < SEA - 0.32;   // under the sea, where the floor goes on in the backdrop (renderer.js seaFloor)
   const vtx = (i, j) => {
     const k = j * (nx + 1) + i;
     if (id[k] < 0) {
       const [x, z] = at(i, j), seam = Math.abs(Math.abs(x) - HALF) < 1e-6 || Math.abs(Math.abs(z) - HALF) < 1e-6;
       id[k] = vert.length / 9;
-      vert.push(x, H[k] + (seam ? 0.004 : 0), z, ...isleNormal(x, z), ...isleCover(x, z));   // a hair over the block's edge, so no crack shows its cut side
+      const rim = [[0, 0], [1, 0], [0, 1], [1, 1]].some(([a, b]) => deep(i - a, j - b)) ? 8 : 0;   // its last cells dive, or a low look through the sea would pass beneath them and see the block from below (fsIsle draws them as the floor that goes on past them)
+      vert.push(x, H[k] + (seam ? 0.004 : 0) - rim, z, ...isleNormal(x, z), ...isleCover(x, z));   // a hair over the block's edge, so no crack shows its cut side
     }
     return id[k];
   };
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const [x, z] = at(i, j), [x1, z1] = at(i + 1, j + 1);
     if (x >= -HALF - 1e-6 && x1 <= HALF + 1e-6 && z >= -HALF - 1e-6 && z1 <= HALF + 1e-6) continue;   // the courtyard's own ground
-    const hs = [H[j * (nx + 1) + i], H[j * (nx + 1) + i + 1], H[(j + 1) * (nx + 1) + i], H[(j + 1) * (nx + 1) + i + 1]];
-    if (Math.max(...hs) < SEA - 0.32) continue;   // deep under the sea
+    if (deep(i, j)) continue;
     const a = vtx(i, j), b = vtx(i + 1, j), c = vtx(i, j + 1), d = vtx(i + 1, j + 1);
     index.push(a, c, b, b, c, d);
   }
@@ -125,6 +134,33 @@ export function isleMesh() {
   skirt(run(j0, j1, (j) => [i1, j]), -1, 0); skirt(run(j0, j1, (j) => [i0, j]), 1, 0);
   skirt(run(i0, i1, (i) => [i, j1]), 0, -1); skirt(run(i0, i1, (i) => [i, j0]), 0, 1);
   return { vert: new Float32Array(vert), index: new Uint32Array(index) };
+}
+
+/** The turf's blades of grass, strewn over the land's own triangles (isleMesh) where they are green, a square unit's worth
+ * at a time: five vertices a blade, each its root (x, y, z), its side (-1..1) and how far up it is (0..1). bare(x, z): kept
+ * clear (paths, floors). On the banks, where the renderer paints grass in patches over the earth, a blade also says how level
+ * its ground is: 4 more on its side for each step (vsTurf). */
+export function isleBlades({ vert, index }, each, bare) {
+  const R = P.rng(29), out = [], at = (i, k) => vert[index[i] * 9 + k];
+  let due = 0;
+  for (let i = 0; i < index.length; i += 3) {
+    const green = (at(i, 7) + at(i + 1, 7) + at(i + 2, 7)) / 3, up = Math.min(at(i, 4), at(i + 1, 4), at(i + 2, 4));
+    const bank = (at(i, 8) + at(i + 1, 8) + at(i + 2, 8)) / 3 > 0.4 && Math.min(at(i, 1), at(i + 1, 1), at(i + 2, 1)) > SEA + 0.24;
+    if (!bank && green < 0.28 || up < 0.2) continue;
+    const [a, b] = [1, 2].map((q) => [0, 1, 2].map((k) => at(i + q, k) - at(i, k)));   // by the slope's own area, so the bank down to the rocks is as thick
+    due += Math.hypot(a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]) / 2 * each * (bank ? 1 : Math.min(1, (green - 0.28) / 0.25));
+    for (; due >= 1; due--) {
+      let u = R(), v = R(); if (u + v > 1) { u = 1 - u; v = 1 - v; }
+      const [x, y, z, , ny] = [0, 1, 2, 3, 4].map((k) => at(i, k) + u * (at(i + 1, k) - at(i, k)) + v * (at(i + 2, k) - at(i, k)));
+      if (!bare(x, z)) out.push(x, y, z, bank ? 4 + 4 * Math.round(ny * 32) : 0);
+    }
+  }
+  const n = out.length / 4, V = new Float32Array(n * 25), I = new Uint32Array(n * 9), C = [[-1, 0], [1, 0], [-0.62, 0.5], [0.62, 0.5], [0, 1]];
+  for (let b = 0; b < n; b++) {
+    C.forEach((c, q) => { const o = b * 4; V.set([out[o], out[o + 1], out[o + 2], c[0] + out[o + 3], c[1]], (b * 5 + q) * 5); });
+    I.set([0, 1, 3, 0, 3, 2, 2, 3, 4].map((q) => b * 5 + q), b * 9);
+  }
+  return { vert: V, index: I };
 }
 
 /** The jetty: out from the headland along z = JETTY.z, its deck at y, from the top of its steps at x0 to its end at x1. */
@@ -165,5 +201,6 @@ fn isleSd(p: vec2f) -> f32 {
   let w = 0.26 * sin(0.83 * p.x + 0.6 * p.y + 1.1) + 0.16 * sin(1.9 * p.x - 1.3 * p.y + 2.3) + 0.08 * sin(3.7 * p.x + 2.9 * p.y + 0.4);
   return d + w * smoothstep(0.25, 1.2, isleOutside(p));
 }
-fn seaDepth(sd: f32) -> f32 { return 0.55 * (1.0 - exp(-max(sd, 0.0) / 0.9)) + 0.04 * max(sd, 0.0); }
+fn seaDepth(sd: f32) -> f32 { let s = max(sd, 0.0); let far = max(s - 1.5, 0.0); return 0.55 * (1.0 - exp(-s / 1.5)) + 0.04 * s + 0.02 * far * far; }
+fn shoreCalm(p: vec2f, sd: f32) -> f32 { return mix(mix(0.4, 0.0, smoothstep(4.4, 5.6, p.y)), 1.0, smoothstep(0.0, 1.0, sd)); }
 `;

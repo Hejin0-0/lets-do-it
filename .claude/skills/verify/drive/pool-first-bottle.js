@@ -13,7 +13,7 @@
   await wait(500)
   if (pages()) fail('the book already holds a page: run this from an empty store')
   if (await run(60, () => W.collectibles.adrift.length > 0)) fail('something came adrift before the player sat down')
-  h.sit(1); await wait(1600)   // the sea chair
+  h.sit(1); await wait(2400)   // the sea chair
   if (!(await run(50, () => W.collectibles.adrift.length > 0))) fail('nothing came adrift within 50 s of sitting down')
   const took = W.collectibles.adrift.map((c) => c.id), id = took[0], item = () => W.collectibles.list.find((c) => c.id === id)
   if (took.length !== 1) fail(`more than one item came adrift: ${took}`)
@@ -21,9 +21,9 @@
   if (!px || px[0] < 0 || px[0] > innerWidth || px[1] < 0 || px[1] > innerHeight) fail(`the item is not where the sea chair sees it: ${px && px.map(Math.round)}`)
   const send = $('.seat-ui .seat-send'), status = $('.seat-ui .seat-boat')
   if (status.textContent.includes('sea chair')) fail(`the sea chair is told to look elsewhere: "${status.textContent}"`)
-  h.sit(0); await wait(1600)   // from the pool chair the item is out of sight: the menu says which chair sees it
+  h.sit(0); await wait(2400)   // from the pool chair the item is out of sight: the menu says which chair sees it
   if (!$('.seat-ui .seat-boat').textContent.startsWith('Something is adrift. The sea chair looks out on it.')) fail(`the pool chair is not told where to look: "${$('.seat-ui .seat-boat').textContent}"`)
-  h.sit(1); await wait(1600)
+  h.sit(1); await wait(2400)
   if (send.getAttribute('aria-disabled') !== 'false' || !/adrift/.test(status.textContent)) fail(`the menu does not offer the boat: "${status.textContent}"`)
   send.click(); await frame()
   if (W.boat.state === 'moored' || send.getAttribute('aria-disabled') !== 'true' || !/out/.test(status.textContent)) fail(`Send the boat did not send it: ${W.boat.state}, "${status.textContent}"`)

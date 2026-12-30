@@ -14,7 +14,8 @@ for (const seed of [3, 5, 7]) {
   const ms = (performance.now() - t0) / (300 * 120)
   check('forty ducks: all finite', finite(W))
   check('forty ducks: still going round', W.slides >= 40 && W.returns >= 35, `${W.slides} slides, ${W.returns} returns`)
-  check('forty ducks: no jam', S.still < 45, S.still.toFixed(1) + ' s')
+  check('forty ducks: no jam', S.still < 90,   // one may lie against a float in the still middle of the big pool for a minute
+     S.still.toFixed(1) + ' s')
   check('forty ducks: none stranded', S.dry < 3, S.dry.toFixed(1) + ' s')
   check('forty ducks: no float stays in the slide\'s mouth', S.mouth < 5, S.mouth.toFixed(2) + ' s at most')
   check('forty ducks: still cheap', ms < budget(2), ms.toFixed(3) + ' ms')

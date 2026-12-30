@@ -32,10 +32,10 @@ export function translate(lang, key, vars) {
 }
 
 /** A link can set the language for this visit. Only an explicit selection updates the saved preference. */
-export function createI18n(initialLang = 'ko', store = null, linkLang = null) {
+export function createI18n(initialLang = 'en', store = null, linkLang = null) {
   let saved = null;
   try { saved = store?.getItem(LANG_KEY) ?? null; } catch { /* storage blocked: keep initialLang */ }
-  let lang = [linkLang, saved, initialLang].find(code => SUPPORTED_LANGS.includes(code)) ?? 'ko';
+  let lang = [linkLang, saved, initialLang].find(code => SUPPORTED_LANGS.includes(code)) ?? 'en';
   const listeners = new Set();
 
   return {

@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createAmbientAudio } from '../src/sanctuary/ambient-audio.js';
-import { RECORDINGS } from '../src/pool/sound.js';
-import { DESIGNS } from '../src/pool/ducks.js';
+import { readFileSync } from 'node:fs';
+import { createAmbientAudio, CUES, RECORDINGS } from '../src/sanctuary/ambient-audio.js';
+import { VOICE_REC } from '../src/pool/sound.js';
+import { DESIGNS } from '../src/sanctuary/designs.js';
 
 // A stand-in AudioContext: it records what starts (a recording by its URL, anything else by its node kind), the
 // buffer sources it made, what was stopped, and how the nodes connect; a param keeps its scheduled values so its level
@@ -85,18 +86,38 @@ test('the sanctuary is heard through the first map\'s recordings: the pool\'s la
   } finally { audio.dispose(); }
 });
 
-test('a splash, a yuzu dropped in and a duck\'s beak jet are the pool\'s water recordings; the made cues stay silent', async () => {
-  const { audio, since } = await sanctuary();
+test('every cue the page asks for is one of its recordings, and the guitar and the radio are plucked strings', async () => {
+  const { audio, sources, since } = await sanctuary();
   try {
-    const cue = (kind, at) => { const got = since(); audio.playCue(kind, at); return got(); };
-    const splash = cue('splash', { x: 1, y: -0.1, z: 2 });
-    assert.equal(splash.length, 1);
-    assert.ok([RECORDINGS.splash, RECORDINGS.splash2].includes(splash[0]), 'a splash is one of the pool\'s splashes');
-    assert.deepEqual(cue('yuzu', { x: 2.6, y: -0.1, z: -1.6 }), [RECORDINGS.splash2]);
-    assert.deepEqual(cue('waterjet', null), [RECORDINGS.tube]);
-    for (const kind of ['chime', 'windchime', 'stamp', 'terminal', 'valve', 'catch', 'bite', 'arrival', 'scratch', 'burp', 'stare', 'page', 'shishi']) {
-      assert.deepEqual(cue(kind), [], `${kind} is silent`);
+    const asked = new Set([...readFileSync(new URL('../src/sanctuary/index.js', import.meta.url), 'utf8').matchAll(/playCue\(([^;]*?)[,)]/g)].flatMap((m) => [...m[1].matchAll(/'(\w+)'/g)].map((q) => q[1])));
+    assert.ok(asked.size > 12, `the page asks for ${asked.size} kinds`);
+    assert.deepEqual([...asked].filter((k) => !CUES[k]), [], 'a cue without a recording');
+    for (const kind of Object.keys(CUES)) {
+      const got = since();
+      assert.equal(audio.playCue(kind, { x: 1, y: 0, z: 2 }), true, kind);
+      assert.ok(got().length === 1 && CUES[kind].names.some((n) => RECORDINGS[n] === got()[0]), `${kind} plays its recording`);
     }
+    const strum = since(), n = sources.length;
+    audio.strumGuitarChord([146.8, 293.7, 587.4]);
+    assert.deepEqual(strum(), [RECORDINGS.string0, RECORDINGS.string1, RECORDINGS.string1]);
+    assert.deepEqual(sources.slice(n).map((s) => +s.playbackRate.value.toFixed(3)), [1, 1, 2], 'each bent to its pitch');
+    const radio = since();
+    audio.toggleRadio();
+    assert.ok(radio().length >= 4 && radio().every((u) => /string\d/.test(u)), 'the radio plays a chord');
+  } finally { audio.dispose(); }
+});
+
+test('the rain is heard while it rains, birds by day and crickets by night', async () => {
+  const { audio, ctx, sources } = await sanctuary();
+  try {
+    const eye = { x: 0, y: 4, z: 0 }, fwd = { x: 0, y: 0, z: -1 }, now = (k) => heard(sourceOf(sources, RECORDINGS[k]), ctx.destination, ctx.currentTime + 20);
+    audio.listen(eye, fwd, { night: 0, rain: 0 });
+    assert.ok(now('birds') > 0.001 && now('crickets') < 1e-4 && now('rain') < 1e-4, `day: ${now('birds')} ${now('crickets')} ${now('rain')}`);
+    ctx.currentTime += 60;
+    audio.listen(eye, fwd, { night: 1, rain: 1 });
+    assert.ok(now('birds') < 1e-4 && now('crickets') > 1e-4 && now('rain') > 0.001, `a wet night: ${now('birds')} ${now('crickets')} ${now('rain')}`);
+    audio.setChannel('rain', 0);
+    assert.ok(now('rain') < 1e-4, 'the mixer turns the rain down');
   } finally { audio.dispose(); }
 });
 
@@ -132,7 +153,7 @@ test('a duck says its own design\'s recorded voice, and nothing while the sound 
   const { audio, ctx, sources, since } = await sanctuary();
   try {
     const say = (...a) => { const got = since(); audio.duckVoice(...a); return got(); };
-    DESIGNS.slice(0, 12).forEach((d, i) => assert.deepEqual(say(d.id, 'x', { x: 0, y: 0, z: 0 }, 'voice'), [RECORDINGS[`duck${i}`]], d.id));
+    DESIGNS.slice(0, 12).forEach((d) => assert.deepEqual(say(d.id, 'x', { x: 0, y: 0, z: 0 }, 'voice'), [RECORDINGS[VOICE_REC[d.voice]]], d.id));
     const painted = say(null, 'custom-7', { x: 0, y: 0, z: 0 }, 'voice');
     assert.equal(painted.length, 1);
     assert.match(painted[0], /ducks\/duck-\d\d\.mp3$/, 'a painted duck still says one of the recorded voices');

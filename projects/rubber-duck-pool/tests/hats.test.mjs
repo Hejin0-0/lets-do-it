@@ -1,8 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { A } from '@lid/diorama/parts.js';
-import * as ducksMod from '../src/pool/ducks.js';
-import { HATS, PROPELLER } from '../src/pool/ducks.js';
+import { readFileSync } from 'node:fs';
+import { HATS, PROPELLER, DESIGNS, wearable, arrivalHat } from '../src/pool/ducks.js';
+import { HAT_RANGES, BLADES, hatMesh, headTransform, bladeTransform } from '../src/pool/hats.js';
+import { DUCK_SHAPE } from '../src/pool/duck-shape.js';
+import { decodeProps } from '../src/pool/props.js';
+import { RESORT_SHAPES } from '../src/pool/resort-shapes.js';
+import { P } from '../src/pool/layout.js';
 import { createWorld } from '../src/pool/world.js';
 import * as sceneMod from '../src/pool/scene.js';
 import { buildScene, poseScene } from '../src/pool/scene.js';
@@ -11,50 +16,39 @@ import { duckBase, fxBase, propBase } from '../src/pool/renderer.js';
 import { habit } from '../src/pool/habits.js';
 import { daylight } from '../src/pool/daylight.js';
 
-test('HAT_MESH builds each wearable once and its index ranges partition the mesh without 40x per-slot baking', () => {
-  const { mesh } = buildScene();
-  // Still scenery (0) + marker, glass, sandTop, sandHeap, stream (5) = 6 parts; the 360 per-slot hat parts are gone
-  assert.equal(mesh.nParts, 6);
-  assert.equal(mesh.index.length / 3, 7842);
+const pack = readFileSync(new URL('../public/props/resort.bin', import.meta.url)), { V, I } = decodeProps(pack.buffer.slice(pack.byteOffset, pack.byteOffset + pack.length), RESORT_SHAPES);
+const mesh = hatMesh(Object.fromEntries(Object.entries(RESORT_SHAPES.models).map(([k, m]) => [k, { ...m, V, I }]))), R = 0.0525;   // tools/resort/hats.py: the head they are made about
+const points = ({ firstIndex, indexCount }) => Array.from({ length: indexCount }, (_, k) => mesh.vert.subarray(10 * mesh.index[firstIndex + k], 10 * mesh.index[firstIndex + k] + 3));
 
-  const { HAT_MESH, buildHatMesh } = ducksMod;
-  assert.ok(HAT_MESH && typeof buildHatMesh === 'function', 'ducks.js must export HAT_MESH and buildHatMesh');
-  const built = buildHatMesh();
-  assert.equal(HAT_MESH.vert.length, built.vert.length);
-  assert.equal(HAT_MESH.index.length, built.index.length);
-  assert.equal(HAT_MESH.hats.length, HATS.length);
+test('the hats and the blades share one mesh, each in a stretch of its index of its own, in the order of HATS', () => {
+  assert.equal(HAT_RANGES.length, HATS.length); assert.deepEqual(HAT_RANGES[0], { id: 'none', firstIndex: 0, indexCount: 0 });
+  let at = 0;
+  for (const r of [...HAT_RANGES.slice(1), BLADES]) { assert.equal(r.firstIndex, at, r.id); assert.ok(r.indexCount > 0 && r.indexCount % 3 === 0, r.id); at += r.indexCount; }
+  assert.equal(at, mesh.index.length); assert.ok(at / 3 < 40000, `${at / 3} triangles`);
+  assert.deepEqual(HAT_RANGES.map((r) => r.id), HATS.map((h) => h.id));
+});
 
-  // 'none' has an empty range
-  assert.deepEqual(HAT_MESH.hats[0], { id: 'none', firstIndex: 0, indexCount: 0 });
-
-  // The 8 wearable hats (1..8) and the propeller blades partition HAT_MESH.index contiguously, once each
-  let cursor = 0;
-  for (let i = 1; i < HATS.length; i++) {
-    const r = HAT_MESH.hats[i];
-    assert.equal(r.id, HATS[i].id);
-    assert.equal(r.firstIndex, cursor, `hat ${r.id} firstIndex must follow previous range`);
-    assert.ok(r.indexCount > 0 && r.indexCount % 3 === 0, `hat ${r.id} must have a non-empty triangle index range`);
-    for (let j = r.firstIndex; j < r.firstIndex + r.indexCount; j++) {
-      const vi = HAT_MESH.index[j];
-      assert.equal(HAT_MESH.vert[11 * vi + 10], i, `hat ${r.id} index ${j} must reference part ${i}`);
-    }
-    cursor += r.indexCount;
+test('each hat keeps to the head it is made about: it touches it, and what stands on top stands clear of the eyes and the bill', () => {
+  for (const r of HAT_RANGES.slice(1)) {
+    const ps = points(r), near = Math.min(...ps.map(([x, y, z]) => Math.abs(Math.hypot(x, y, z) - R)));
+    assert.ok(near < 0.003, `${r.id}: ${(near * 1000).toFixed(1)} mm off the head`);
+    if (['tophat', 'crown', 'pirate', 'propeller'].includes(r.id)) assert.ok(ps.every(([x, y, z]) => !(x > 0.03 && y < 0.018 && Math.abs(z) < 0.045)), `${r.id} over the eyes`);
   }
+  const top = Math.max(...points(HAT_RANGES[PROPELLER]).map(([x, y]) => -Math.sin(0.2) * x + Math.cos(0.2) * y));
+  const hub = bladeTransform(A.id(), 0.7); assert.ok(Math.abs(Math.hypot(hub[3], hub[7]) - 0.0705) < 1e-9 && Math.abs(top - 0.0705) < 0.002, 'the blades turn at the top of the stem');
+});
 
-  const b = HAT_MESH.blades;
-  assert.equal(b.firstIndex, cursor);
-  assert.ok(b.indexCount > 0 && b.indexCount % 3 === 0);
-  for (let j = b.firstIndex; j < b.firstIndex + b.indexCount; j++) {
-    const vi = HAT_MESH.index[j];
-    assert.equal(HAT_MESH.vert[11 * vi + 10], HATS.length, `blades index ${j} must reference blades part`);
+test('a duck that comes along has a hat on one time in three: one it can wear, and no other duck has on', () => {
+  const R0 = P.rng(5), n = 6000; let some = 0;
+  for (let k = 0; k < n; k++) {
+    const colour = k % DESIGNS.length, worn = new Set([1, 4, PROPELLER]), h = arrivalHat(R0, colour, worn);
+    if (h) { some++; assert.ok(!worn.has(h)); assert.equal(wearable(colour, h), h); }
   }
-  cursor += b.indexCount;
-  assert.equal(cursor, HAT_MESH.index.length, 'hat ranges plus blades range must cover the entire hat index buffer once');
-  assert.equal(HAT_MESH.index.length / 3, 2012);
+  assert.ok(Math.abs(some / n - 1 / 3) < 0.03, `${some} of ${n}`);
+  assert.equal(arrivalHat(() => 0, 0, new Set(HATS.map((_, i) => i))), 0, 'none left to wear');
 });
 
 test('poseScene writes hat instances ordered by hat with head transforms, spun blade transforms for propellers, and nothing for bare ducks', () => {
-  const { HEAD_FIX, HAT_MESH, headTransform, bladeTransform } = ducksMod;
   const { drawHats } = sceneMod;
   const { HAT_FLOATS = 12, instFloats } = rendererMod;
   const W = createWorld({ seed: 11, ducks: 8, arrivals: false });
@@ -99,8 +93,8 @@ test('poseScene writes hat instances ordered by hat with head transforms, spun b
   for (let i = 0; i < expectedOrder.length; i++) {
     const d = expectedOrder[i];
     const m = bodyM(d);
-    const expectedH = A.mul(m, HEAD_FIX);
-    assert.deepEqual(expectedH, headTransform(m));
+    const [x, y, r] = DUCK_SHAPE.designs[DESIGNS[d.colour].id].head, expectedH = A.mul(m, A.t(x, y, 0), A.s(r / 0.0525));
+    assert.deepEqual(expectedH, headTransform(m, d.colour));
     const at = parts.hatBase + HAT_FLOATS * i;
     for (let k = 0; k < 12; k++) {
       assert.ok(Math.abs(buf[at + k] - expectedH[k]) < 1e-6, `instance ${i} float ${k} must equal duck ${d.id} head transform`);
@@ -109,7 +103,7 @@ test('poseScene writes hat instances ordered by hat with head transforms, spun b
 
   // Instance 6 holds the spun blade transform for duck 3 (hat === PROPELLER, spin === 1.35)
   const propDuck = W.ducks[3];
-  const propHead = headTransform(bodyM(propDuck));
+  const propHead = headTransform(bodyM(propDuck), propDuck.colour);
   const expectedBlades = bladeTransform(propHead, 1.35);
   const bladeAt = parts.hatBase + HAT_FLOATS * 6;
   let differsFromUnspun = false;
@@ -127,12 +121,12 @@ test('poseScene writes hat instances ordered by hat with head transforms, spun b
 
   // Verify hatRuns: 5 hat runs (1, 2, 3x2, 7, 8) + 1 blades run
   assert.deepEqual(parts.hatRuns, [
-    { hat: 1, id: 'party', firstInstance: 0, count: 1, firstIndex: HAT_MESH.hats[1].firstIndex, indexCount: HAT_MESH.hats[1].indexCount },
-    { hat: 2, id: 'tophat', firstInstance: 1, count: 1, firstIndex: HAT_MESH.hats[2].firstIndex, indexCount: HAT_MESH.hats[2].indexCount },
-    { hat: 3, id: 'crown', firstInstance: 2, count: 2, firstIndex: HAT_MESH.hats[3].firstIndex, indexCount: HAT_MESH.hats[3].indexCount },
-    { hat: 7, id: 'pirate', firstInstance: 4, count: 1, firstIndex: HAT_MESH.hats[7].firstIndex, indexCount: HAT_MESH.hats[7].indexCount },
-    { hat: PROPELLER, id: 'propeller', firstInstance: 5, count: 1, firstIndex: HAT_MESH.hats[PROPELLER].firstIndex, indexCount: HAT_MESH.hats[PROPELLER].indexCount },
-    { hat: PROPELLER, id: 'blades', blades: true, firstInstance: 6, count: 1, firstIndex: HAT_MESH.blades.firstIndex, indexCount: HAT_MESH.blades.indexCount },
+    { hat: 1, id: 'party', firstInstance: 0, count: 1, firstIndex: HAT_RANGES[1].firstIndex, indexCount: HAT_RANGES[1].indexCount },
+    { hat: 2, id: 'tophat', firstInstance: 1, count: 1, firstIndex: HAT_RANGES[2].firstIndex, indexCount: HAT_RANGES[2].indexCount },
+    { hat: 3, id: 'crown', firstInstance: 2, count: 2, firstIndex: HAT_RANGES[3].firstIndex, indexCount: HAT_RANGES[3].indexCount },
+    { hat: 7, id: 'pirate', firstInstance: 4, count: 1, firstIndex: HAT_RANGES[7].firstIndex, indexCount: HAT_RANGES[7].indexCount },
+    { hat: PROPELLER, id: 'propeller', firstInstance: 5, count: 1, firstIndex: HAT_RANGES[PROPELLER].firstIndex, indexCount: HAT_RANGES[PROPELLER].indexCount },
+    { hat: PROPELLER, id: 'blades', blades: true, firstInstance: 6, count: 1, firstIndex: BLADES.firstIndex, indexCount: BLADES.indexCount },
   ]);
 
   // Verify drawHats issues one drawIndexed per hat kind present plus one for the blades
@@ -144,12 +138,12 @@ test('poseScene writes hat instances ordered by hat with head transforms, spun b
   };
   drawHats(pass, { hatRuns: parts.hatRuns });
   assert.deepEqual(draws, [
-    { indexCount: HAT_MESH.hats[1].indexCount, instanceCount: 1, firstIndex: HAT_MESH.hats[1].firstIndex, baseVertex: 0, firstInstance: 0 },
-    { indexCount: HAT_MESH.hats[2].indexCount, instanceCount: 1, firstIndex: HAT_MESH.hats[2].firstIndex, baseVertex: 0, firstInstance: 1 },
-    { indexCount: HAT_MESH.hats[3].indexCount, instanceCount: 2, firstIndex: HAT_MESH.hats[3].firstIndex, baseVertex: 0, firstInstance: 2 },
-    { indexCount: HAT_MESH.hats[7].indexCount, instanceCount: 1, firstIndex: HAT_MESH.hats[7].firstIndex, baseVertex: 0, firstInstance: 4 },
-    { indexCount: HAT_MESH.hats[PROPELLER].indexCount, instanceCount: 1, firstIndex: HAT_MESH.hats[PROPELLER].firstIndex, baseVertex: 0, firstInstance: 5 },
-    { indexCount: HAT_MESH.blades.indexCount, instanceCount: 1, firstIndex: HAT_MESH.blades.firstIndex, baseVertex: 0, firstInstance: 6 },
+    { indexCount: HAT_RANGES[1].indexCount, instanceCount: 1, firstIndex: HAT_RANGES[1].firstIndex, baseVertex: 0, firstInstance: 0 },
+    { indexCount: HAT_RANGES[2].indexCount, instanceCount: 1, firstIndex: HAT_RANGES[2].firstIndex, baseVertex: 0, firstInstance: 1 },
+    { indexCount: HAT_RANGES[3].indexCount, instanceCount: 2, firstIndex: HAT_RANGES[3].firstIndex, baseVertex: 0, firstInstance: 2 },
+    { indexCount: HAT_RANGES[7].indexCount, instanceCount: 1, firstIndex: HAT_RANGES[7].firstIndex, baseVertex: 0, firstInstance: 4 },
+    { indexCount: HAT_RANGES[PROPELLER].indexCount, instanceCount: 1, firstIndex: HAT_RANGES[PROPELLER].firstIndex, baseVertex: 0, firstInstance: 5 },
+    { indexCount: BLADES.indexCount, instanceCount: 1, firstIndex: BLADES.firstIndex, baseVertex: 0, firstInstance: 6 },
   ]);
 });
 

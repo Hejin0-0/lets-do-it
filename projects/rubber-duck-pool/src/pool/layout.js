@@ -22,7 +22,7 @@ export const P = (() => {
   const TER = 1.32, PORCH = 1.4, LAWN = 1.14, BEACH = 1.1, LU = 1.27, LL = 1.09, UP = 0, LO = 1, SEA = 0.75;
   const DECK = TER;
   // the courtyard's front edge (the beach beyond), the colonnade's front, the walls' inner faces
-  const FRONT = k(1.8), COLS = k(-2.05), WALL_L = k(-2.5), WALL_B = k(-2.5);
+  const FRONT = k(1.8), COLS = k(-2.05), PORCH_Z = COLS + 0.25, WALL_L = k(-2.5), WALL_B = k(-2.5);
   // the big pool: a rectangle, a half-round head of steps at the back; the rim round it (stone, wide enough to sit on)
   const MAIN = [-1.4, -1.3, 1.4, 0.45].map(k), HEAD = [0.05, -1.3, 0.5].map(k), RIM = 0.14;
   // the round pool on the lawn; the lawn; the slide's mouth (a notch in the big pool's front wall)
@@ -32,15 +32,15 @@ export const P = (() => {
   const poolFloor = POOL.at[1] + POOL_KIT.floor * POOL.scale[1];
   /** The slide, from the notch in the big pool's front wall down onto the round pool (x, y, z). */
   const SLIDE = [[0.55, LU - 0.01, 0.34], [0.55, 1.258, 0.53], [0.62, 1.257, 0.7], [0.6, 1.256, 0.9], [0.42, 1.255, 1.05], [0.18, 1.254, 1.13], [0.04, 1.252, 1.13], [-0.04, LL + 0.012, 1.13]].map(kp);
-  /** The tube back up: from the round pool's drain, under its rim, up out of the lawn, over the step and the big
+  /** The tube back up: from the round pool's drain, under its rim, its rim just in the water, up out of the lawn, over the step and the big
    * pool's left rim, its mouth over the water (control points; the path is a smooth curve through them). */
-  const PUMP = { at:[ROUND[0]-.35,ROUND[1]], mouth:LL+.32, crest:LAWN+1.65 };
+  const PUMP = { at:[ROUND[0]-.35,ROUND[1]], mouth:LL-.012, crest:LAWN+1.65 };
   const TUBE = [[PUMP.at[0],PUMP.mouth,PUMP.at[1]], [PUMP.at[0],LAWN+1.05,PUMP.at[1]],
     [PUMP.at[0]-.12,PUMP.crest,PUMP.at[1]-.15],[-1.9,PUMP.crest-.08,1.70],
     [-2.7,TER+.85,.85],[-2.8,TER+.40,.25],[-2.5,TER+.30,-.05],[-2.04,LU+.22,-.2]];
   const TUBE_R = 0.17;   // the ducks are about 0.21 long and 0.17 tall
   /** How much bigger than the shapes in scenery.js the things people use are drawn (and picked). */
-  const SIZE = { chair: 6, radio: 3.2, glass: 2, palm: 4, towel: 5, parasol: 5, fountain: 2.5, ladder: 3.5 };
+  const SIZE = { chair: 6, radio: 3.2, glass: 1.3, palm: 4, towel: 5, parasol: 5, fountain: 2.5, ladder: 3.5 };
   /** Where new ducks drop in: above the middle of the big pool. */
   const DROP = [(MAIN[0] + MAIN[2]) / 2, LU + 0.8, (MAIN[1] + MAIN[3]) / 2];
   /** The fountain at the big pool's head (a toy lost in the round pool comes back out of it), and where it lands. */
@@ -49,18 +49,20 @@ export const P = (() => {
   /** The big swan float: it starts on the stone at the courtyard's right, creeps a hop at a time toward the big
    * pool (into: the point it heads for) and in the end leaps in. A ring wide enough to hold ducks. */
   const SWAN = { at: [2.25, 0.35].map(k), into: [0.9, 0.2].map(k), R: 0.45, r: 0.108 };   // past the planter's end, clear of the lawn's edge and the hourglass
-  const TOWELS = [[-2.3,3.2,.3,'#2a8ad8'],[1.3,3,-.2,'#e8405a'],[.9,4.6,.4,'#f2c62a'],[-.6,4.3,-.3,'#3ab89a']];
-  /** The two deck chairs you can sit in: one on the stone looking over the big pool, one on the lawn looking out
-   * over the round pool and the beach to the sea. at: the chair (x, z) on the ground at y; look: what you see from it;
+  const TOWELS = [[-2.65,3.1,.16,'#2f8fe0'],[1.35,2.95,-.2,'#f0566a'],[4.1,5.8,.35,'#f7c93a']];
+  /** The seats: a deck chair on the stone looking over the big pool, one on the lawn looking out over the round pool
+   * and the beach to the sea, and a lounger on the sand under a parasol, lying low (up: its eye's height). at: the chair (x, z) on the ground at y; look: what you see from it;
    * eye: just behind and above the chair, as you would sit. The chair faces its look. side: (x, z) of the cooler by the
    * chair that the seated menu hangs beside (props.js puts it there), by the chair's left arm, inside the seated view
    * (tests/seat-view.test.mjs). The pool chair looks along the water toward the far coping. */
   const SEATS = [
-    { id: 'pool', label: 'Pool chair', at: [-1.6, -1.65].map(k), y: TER, look: kp([-1, LU - 0.05, 0.45]), side: [-1.7, -1.05].map(k) },
-    { id: 'sea', label: 'Sea chair', at: [-1.95, 0.9].map(k), y: LAWN, look: kp([-1.6, 0.75, 3.8]), side: [-1.675, 1.375].map(k) },
+    { id: 'pool', label: 'Pool chair', at: [-1.6, -1.65].map(k), y: TER, look: kp([-0.82, LU - 0.05, 0.45]), side: [-1.67, -1.05].map(k), tall: [-4.14, 2.52, -3.36] },   // tall: the eye in a narrow window, from behind the cooler's corner and up, for the pool to lie over its lid
+   
+    { id: 'sea', label: 'Sea chair', at: [-1.95, 0.9].map(k), y: LAWN, look: kp([-1.78, 0.75, 3.8]), side: [-1.675, 1.375].map(k) },
+    { id: 'beach', label: 'Beach lounger', at: [-1.75, 4.87], y: 1.137, up: 0.58, look: [-1.272, 1.137, 8.034], side: [-1.253, 5.351] },
   ].map((s) => {
     const dx = s.look[0] - s.at[0], dz = s.look[2] - s.at[1], l = Math.hypot(dx, dz);
-    return { ...s, yaw: Math.atan2(dz / l, -dx / l), eye: [s.at[0] - (dx / l) * 0.45, s.y + 0.75, s.at[1] - (dz / l) * 0.45] };
+    return { ...s, yaw: Math.atan2(dz / l, -dx / l), eye: [s.at[0] - (dx / l) * 0.45, s.y + (s.up ?? 0.75), s.at[1] - (dz / l) * 0.45] };
   });
 
   function segDist(x, z, a, b) {
@@ -106,20 +108,15 @@ export const P = (() => {
   // ----- the ground -----
   function terrainH(x, z) {
     if (z > FRONT) return BEACH + 0.03 * vnoise(x * 1.6 + 2, z * 1.6) + 0.02 * ss(FRONT + 0.4, HALF, z);   // the beach outside, above the round pool's water
-    if (mainD(x, z) < 0) {   // same floor and three entry steps as the fitted Blender basin
-      const px = (x-POOL.at[0])/POOL.scale[0], py = -(z-POOL.at[2])/POOL.scale[2], steps = POOL_KIT.steps;
-      for (let i = 0; i < steps.length; i++) {
-        const s = steps[i];
-        if (Math.abs(px-POOL_KIT.stepX)<POOL_KIT.stepWidth/2 && Math.abs(py-s[0])<POOL_KIT.stepDepth/2)
-          return poolFloor+s[1]*POOL.scale[1];
-      }
+    if (mainD(x, z) < 0) {   // same floor and quarter-round entry steps as the fitted Blender basin
+      const dx = x-MAIN[2], dz = z-MAIN[1], r = Math.sqrt(dx*dx + dz*dz), steps = POOL_KIT.steps;
+      for (let i = steps.length-1; i >= 0; i--) if (r < steps[i][0]) return poolFloor+steps[i][1]*POOL.scale[1];
       return poolFloor;
     }
     if (notch(x, z)) return LU - 0.125;   // below the flume's visible floor at the slide port
     if (mainD(x, z) < RIM) return TER;   // the big pool's rim, holding its water up above the lawn
     if (roundD(x, z) < 0) return bowlHeight(Math.hypot(x-ROUND[0],z-ROUND[1]));
-    if (z < COLS) return z < -2.5 ? PORCH : PORCH;   // the colonnade's floor
-    if (z < COLS + 0.2 && x < k(-1.3)) return z < COLS + 0.1 ? TER + 0.053 : TER + 0.027;   // steps down from it at the left
+    if (z < PORCH_Z) return PORCH;   // the colonnade's floor, out past its columns' feet
     if (planterL(x, z) || planterR(x, z)) return TER + 0.08;   // the planters' soil
     if (lawnD(x, z) < 0) return LAWN;   // the lawn, a step down from the stone
     return TER;
@@ -210,7 +207,7 @@ export const P = (() => {
   }
   const slide = path3(SLIDE), tube = path3(smooth(TUBE, 8));
 
-  return { K, H, HALF, GN, GDX, TILT_MAX, G, TER, DECK, PORCH, LAWN, BEACH, LU, LL, UP, LO, SEA, FRONT, COLS, WALL_L, WALL_B, MAIN, HEAD, RIM, ROUND, LAWN_R, MOUTH, SLIDE, TUBE, TUBE_R, PUMP, TOWELS, SIZE, DROP, SPOUT, LANDING, POOL, poolFloor,
+  return { K, H, HALF, GN, GDX, TILT_MAX, G, TER, DECK, PORCH, LAWN, BEACH, LU, LL, UP, LO, SEA, FRONT, COLS, PORCH_Z, WALL_L, WALL_B, MAIN, HEAD, RIM, ROUND, LAWN_R, MOUTH, SLIDE, TUBE, TUBE_R, PUMP, TOWELS, SIZE, DROP, SPOUT, LANDING, POOL, poolFloor,
     HOURGLASS, RADIO, SWAN, SEATS, PLANTER, loop, slide, tube, terrainH, terrainNormal, regionSeed, zones, current, mainD, roundD, inMain, planterEdge, planterL, planterR, lawnD,
     clamp, ss, mix, rng, hash2, vnoise, segDist };
 })();

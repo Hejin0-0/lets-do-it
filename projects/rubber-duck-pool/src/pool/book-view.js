@@ -1,14 +1,10 @@
-// A modal book of the logbook's fixed, ordered collectible pages.
+// The logbook as a modal book: what its pages of finds say, its keys and what is read out. How it looks, its other two
+// tabs (the places, the settings) and what is pressed on them are book-spread.js's.
 import { COLLECTIBLES, KIND_LABELS } from './collectibles.js';
+import { CSS, HTML, createSpread } from './book-spread.js';
 
 const TITLES = Object.fromEntries(COLLECTIBLES.map(({ id, title }) => [id, title]));
 const DESCRIPTIONS = Object.fromEntries(COLLECTIBLES.map(({ id, description }) => [id, description]));
-const CSS = `
-.pool .book-ui dialog { position: fixed; inset: 0; margin: auto; box-sizing: border-box; max-width: min(22rem, calc(100vw - 32px)); padding: 16px; border: 1px solid; pointer-events: auto; font: 14px/1.4 system-ui, sans-serif; }
-.pool .book-ui :focus-visible { outline: 2px solid; outline-offset: 2px; }
-.pool .book-ui [aria-disabled="true"] { opacity: .5; }
-`;
-
 export function formatFoundDate(date, timeZone) {
   return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone }).format(date);
 }
@@ -39,14 +35,14 @@ export function bookPage(pages, index, titles = TITLES, summoned = [], timeZone,
     complete, note: complete ? 'Every page is found.' : pages.some(p => p.shelf > 1) ? 'The first shelf is full. A second shelf is open.' : null };
 }
 
-export function createBookView({ root, book, summon, signal }) {
+/** summon: the pool's side of a found item (index.js); settings, sound, places, onSet: the other tabs' (book-spread.js);
+ * now() -> the time, for the date on the settings' stamp; cue(type): something is heard (sound.js HEARD). */
+export function createBookView({ root, book, summon, signal, settings, sound, places, onSet, now, cue = () => {} }) {
   const ui = document.createElement('div');
   ui.className = 'book-ui';
-  ui.innerHTML = `<style>${CSS}</style><dialog aria-labelledby="book-heading"><h2 id="book-heading">Book</h2>
-<div role="status" aria-live="polite"><p class="book-position"></p><p class="book-complete" hidden></p><p class="book-keep" hidden></p></div><p class="book-summon-hint" id="book-summon-hint" role="status" aria-live="polite"></p><div class="book-page" aria-live="polite" aria-atomic="true"><h3></h3><p></p><p class="book-description"></p></div>
-<button type="button" class="book-summon" aria-describedby="book-summon-hint"></button>
-<button type="button" class="book-prev">Previous</button><button type="button" class="book-next">Next</button>
-<button type="button" class="book-close">Close the book</button></dialog>`;
+  ui.innerHTML = `<style>${CSS}</style><dialog aria-labelledby="book-heading" data-tab="0"><h2 class="sr" id="book-heading">Book</h2>
+<div class="sr" role="status" aria-live="polite"><p class="book-position"></p><p class="book-complete" hidden></p><p class="book-keep" hidden></p></div><p class="book-summon-hint sr" id="book-summon-hint" role="status" aria-live="polite"></p><div class="book-page sr" aria-live="polite" aria-atomic="true"><h3></h3><p></p><p class="book-description"></p></div>
+${HTML}</dialog>`;
   const dialog = ui.querySelector('dialog'), position = ui.querySelector('.book-position'), page = ui.querySelector('.book-page');
   const title = page.querySelector('h3'), text = page.querySelector('p'), description = page.querySelector('.book-description'), complete = ui.querySelector('.book-complete'), keep = ui.querySelector('.book-keep');
   const summonButton = ui.querySelector('.book-summon'), hint = ui.querySelector('.book-summon-hint');
@@ -78,20 +74,22 @@ export function createBookView({ root, book, summon, signal }) {
     put(title, 'textContent', model.title ?? ''); put(title, 'hidden', model.title === null);
     put(text, 'textContent', model.text); put(description, 'textContent', model.description ?? ''); put(description, 'hidden', model.description === null);
     put(prev, 'aria-disabled', String(!model.canPrev)); put(next, 'aria-disabled', String(!model.canNext));
+    spread?.show({ model: { ...model, summon: control }, pages, titles: TITLES, keeps, foot: keeps ? model.note : keep.textContent });
   }
   function close() {
     if (!dialog.open) return;
-    dialog.close();
+    dialog.close(); cue('bookShut');
     if (opener?.isConnected) opener.focus();
     opener = null;
   }
+  const spread = createSpread({ dialog, settings, sound, places, onSet, close, cue, signal, today: () => formatFoundDate(now()).toUpperCase(), choose: (i) => { if (i !== index) cue('page'); index = i; render(book.pages); } });
   on(summonButton, 'click', () => {
     const pages = book.pages, model = modelOf(pages), id = pages[model.index]?.id;
     if (summon && model.summon.state === 'ready') { summon.request(id); render(book.pages); }
     else if (summon?.sendBack && model.summon.state === 'placed') { summon.sendBack(id); render(book.pages); }
   });
-  on(prev, 'click', () => { if (index > 0) { index--; render(book.pages); } });
-  on(next, 'click', () => { const pages = book.pages; if (index < pages.length - 1) { index++; render(pages); } });
+  on(prev, 'click', () => { if (index > 0) { index--; cue('page'); render(book.pages); } });
+  on(next, 'click', () => { const pages = book.pages; if (index < pages.length - 1) { index++; cue('page'); render(pages); } });
   on(closeButton, 'click', close);
   // A key held before opening must still reach the world on release. A key pressed in the book stays the book's until it
   // is let go, even once the book has closed: its repeats reaching the world without its release would hold it down there.
@@ -107,12 +105,15 @@ export function createBookView({ root, book, summon, signal }) {
   if (signal.aborted) ui.remove();
   else signal.addEventListener('abort', () => { close(); ui.remove(); }, { once: true });
   return {
-    open(from) {
+    /** from: what gets the focus back; tab: 0 the finds, 1 the places, 2 the settings. */
+    open(from, tab = 0) {
       if (dialog.open || signal.aborted) return;
-      opener = from; const pages = book.pages; index = openBookIndex(pages); render(pages); dialog.showModal(); closeButton.focus();
+      opener = from; const pages = book.pages; index = openBookIndex(pages); render(pages); spread?.open(tab); dialog.showModal(); closeButton.focus(); cue('bookOpen');
     },
     close,
-    frame() { if (dialog.open) { const pages = book.pages; if (foundFlags(pages) !== flags || book.keeps !== keeps) render(pages); } },
+    frame(dt) { if (dialog.open) { const pages = book.pages; if (foundFlags(pages) !== flags || book.keeps !== keeps) render(pages); spread?.frame(dt); } },
+    /** Laid out again: the words' size changed. */
+    layout() { if (dialog.open) spread?.seat(); },
     get isOpen() { return dialog.open; },
     get index() { return index; },
   };

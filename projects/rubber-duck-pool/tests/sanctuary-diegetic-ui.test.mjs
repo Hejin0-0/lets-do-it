@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { translate } from '../src/sanctuary/i18n.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -216,13 +217,15 @@ test('noticeboard keeps every category represented without dropping notes or los
   assert.ok(mixedState.notes.some((n) => n.id === arrivalNote.id), 'arrival note must survive an ecology flood');
   assert.equal(mixedState.notes.filter((n) => n.category === 'ecology').length, 9);
 
-  // 3) Focus timer completion notes classify as arrival rather than award so they do not crowd awards.
-  const ctx = {};
-  vm.runInNewContext(`${extractIndexFunction('inferBoardCategory')}\nthis.inferBoardCategory = inferBoardCategory;`, ctx);
-  assert.equal(ctx.inferBoardCategory('⏱️ Focus session done! +10🐚 & "Classic Duck" arrived!'), 'arrival');
-  assert.equal(ctx.inferBoardCategory('⏱️ 집중 완료! +10🐚 & 새 손님 「오리」 도착!'), 'arrival');
-  assert.equal(ctx.inferBoardCategory('⏱️ 集中完了! +10🐚 & 新客「アヒル」が到着!'), 'arrival');
-  assert.equal(ctx.inferBoardCategory('🔓 Secret found! "Midnight Radio Roast"'), 'award');
+  // 3) Focus timer completion notes count as arrivals rather than awards so they do not crowd awards,
+  // and every kind the page can note has its paper and its words.
+  const { NOTE_KIND, POSTIT_STYLES } = await import('../src/sanctuary/noticeboard.js');
+  assert.equal(NOTE_KIND['pomodoro.completed'], 'arrival');
+  assert.equal(NOTE_KIND['toast.secretUnlocked'], 'award');
+  for (const [key, kind] of Object.entries(NOTE_KIND)) {
+    assert.ok(POSTIT_STYLES[kind], `${key} is noted on a paper that exists`);
+    for (const lang of ['ko', 'en', 'ja']) assert.notEqual(translate(lang, key), key, `${key} has words in ${lang}`);
+  }
 });
 
 test('overview toasts display timer completion notifications in default view and hide in photo mode', () => {
@@ -237,14 +240,12 @@ test('overview toasts display timer completion notifications in default view and
   };
   let scheduled = null;
   let cleared = 0;
-  const pinned = [];
   const ctx = {
     toastEl,
     toastTimer: null,
     photoMode: false,
     focusMode: null,
     followedDuck: null,
-    pinBoardEvent: (msg, opts) => pinned.push({ msg, opts }),
     setTimeout: (fn, ms) => {
       scheduled = { fn, ms };
       return scheduled;
@@ -255,15 +256,13 @@ test('overview toasts display timer completion notifications in default view and
   };
   vm.runInNewContext(`${extractIndexFunction('showToast')}\nthis.showToast = showToast;`, ctx);
 
-  ctx.showToast('⏱️ Focus session done! +10🐚 & "Classic Duck" arrived!', 4600);
+  ctx.showToast('Time is up. Classic Duck came to see you.', 4600);
   assert.equal(toastEl.classList.contains('hidden'), false, 'toast must display in default overview (focusMode=null, followedDuck=null)');
-  assert.match(toastEl.textContent, /Focus session done/);
-  assert.equal(pinned.length, 1);
+  assert.match(toastEl.textContent, /Time is up/);
   assert.equal(scheduled.ms, 4600);
 
-  ctx.showToast('🔓 Secret found! "Midnight Radio Roast"', 4200, false);
+  ctx.showToast('A secret: Midnight Radio Roast.', 4200);
   assert.equal(cleared, 1, 'replacing an active toast clears its prior timer');
-  assert.equal(pinned.length, 1, 'boardOpts=false displays toast without re-pinning');
   assert.equal(toastEl.classList.contains('hidden'), false);
 
   scheduled.fn();
@@ -272,7 +271,6 @@ test('overview toasts display timer completion notifications in default view and
   ctx.photoMode = true;
   ctx.focusMode = 'campfire';
   ctx.followedDuck = { id: 'duck-1' };
-  ctx.showToast('📸 Sanctuary postcard saved!', 3200);
+  ctx.showToast('The postcard is saved.', 3200);
   assert.equal(toastEl.classList.contains('hidden'), true, 'toast must stay hidden during zero-HUD photo mode');
-  assert.equal(pinned.length, 2, 'photo mode still pins the event to the noticeboard');
 });

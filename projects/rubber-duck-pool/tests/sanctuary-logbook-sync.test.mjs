@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createLogbook } from '../src/pool/logbook.js';
-import { DESIGNS } from '../src/pool/ducks.js';
+import { WAS } from '../src/pool/ducks.js';
+import { DESIGNS } from '../src/sanctuary/designs.js';
 import { createSanctuaryPhysics } from '../src/sanctuary/physics.js';
 import { createLogbookSync } from '../src/sanctuary/logbook-sync.js';
 
@@ -12,8 +13,9 @@ test('sanctuary ducks, hats, slide runs, and completed circuits sync live into s
 
   const duckEntries = [];
   const ordinaryHats = ['party', 'tophat', 'crown', 'shades', 'bowtie', 'flower', 'pirate'];
+  const swimming = [0, 1, 2, 3, 4, 17, 10, 7, 8, 9, 12, 11];   // between them they stand for all ten everyday ducks of the pool
   for (let i = 0; i < 12; i++) {
-    const d = DESIGNS[i];
+    const d = DESIGNS[swimming[i]];
     const id = `Duck_${i}`;
     const physPose = physics.addDuck({ id, designId: d.id, name: d.label, u: (i / 12) * 0.92 });
     duckEntries.push({
@@ -27,7 +29,7 @@ test('sanctuary ducks, hats, slide runs, and completed circuits sync live into s
   }
 
   // Before syncing, designs and stamps in the shared logbook are all unseen
-  assert.equal(logbook.designs.slice(0, 12).every((d) => !d.seen), true);
+  assert.equal(logbook.designs.every((d) => !d.seen), true);
 
   let simTime = 0;
   for (let step = 0; step < 65 * 60; step++) {
@@ -38,9 +40,9 @@ test('sanctuary ducks, hats, slide runs, and completed circuits sync live into s
   sync.flush(simTime);
 
   assert.equal(
-    logbook.designs.slice(0, 12).every((d) => d.seen),
+    swimming.every((i) => logbook.designs[WAS[i]].seen),
     true,
-    'all 12 classic designs swimming in the sanctuary are marked seen in logbook'
+    'the pool duck in the place of each of the 12 swimming in the sanctuary is marked seen in the logbook'
   );
   assert.equal(
     logbook.stamps.find((s) => s.id === 'all-designs')?.earned,

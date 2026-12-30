@@ -88,3 +88,10 @@ test('fishing bait crafting, multi-tap tactile reeling, species records, harmony
   assert.ok(g.getState().edgesFired['guitar->harmony'] >= 1);
   assert.ok(g.getState().edgesFired['fishing->records'] >= 1);
 });
+
+test('a friendship nobody saw answers no request until the player rides along with one of the two', () => {
+  const d = createDramaEngine();
+  for (let i = 0; i < 5; i++) assert.equal(d.recordCollision('A', 'B', 'A', 'B', false).completed.length, 0);
+  assert.equal(d.getState().palCount, 1);
+  assert.deepEqual(d.recordCollision('A', 'B', 'A', 'B', true).completed.map((r) => r.id), ['req_pool_pals']);
+});

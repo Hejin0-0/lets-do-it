@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -12,386 +12,283 @@
     <div id="app">
       <canvas id="gl" tabindex="0" role="application" aria-label="Rubber Duck Pool Hydro Sanctuary. Orbit or move with W, A, S and D or arrow keys; zoom with minus and plus; R resets the view; M mutes sound; click stations, ducks, or the 3D field log."></canvas>
 
-      <!-- Monograph Ch. 08 Step 04: 4% Screen-Space Cold-Press Watercolor Paper Grain Overlay (0 draw calls!) -->
-      <div id="paper-grain-overlay" aria-hidden="true"></div>
-
-      <!-- Minimal 3D Hover Label (only shown when pointing at interactive station/props/ducks) -->
+      <!-- What is pointed at -->
       <div id="hover-tip" class="hidden"></div>
+
+      <nav id="places-nav" class="places-nav words" aria-label="Places" data-name="places.label">
+        <a id="nav-place-pool" href="./index.html">The Pool</a>
+        <a id="nav-place-sanctuary" href="#app" aria-current="page">The Sanctuary</a>
+        <a id="nav-place-afterhours" href="./afterhours.html">After Hours</a>
+      </nav>
+
+      <!-- The title, while the place is being set up; then what can be done here, until it has been done -->
+      <div id="opening"><h1>The Sanctuary</h1></div>
+      <p id="guide" class="hidden" role="status"></p>
 
       <div id="sanctuary-toast" class="hidden" role="status" aria-live="polite"></div>
 
-      <!-- Intentionally Oversized Cartoon Cut-In Banner (screen-spanning juice; 0% in Photo Mode) -->
-      <div id="cartoon-cutin" class="cartoon-cutin hidden" aria-hidden="true">
-        <div class="cutin-rays"></div>
-        <div class="cutin-card">
-          <div class="cutin-stamp" id="cutin-stamp">수안보 극비 승인</div>
-          <div class="cutin-title" id="cutin-title">수온 38.4°C 동조!</div>
-          <div class="cutin-sub" id="cutin-sub">수안보 제3관측소 — 모든 개체가 0.05초간 동시에 눈을 깜빡였다</div>
-        </div>
-      </div>
+      <!-- A rare thing, said large for a moment -->
+      <div id="announce" class="hidden" aria-live="polite"><p class="announce-title"></p><p class="announce-sub"></p></div>
 
-      <!-- 0.05s Subliminal 1968 Hydro-Observatory Archival Flash -->
-      <div id="subliminal-flash" class="subliminal-flash hidden" aria-hidden="true">
-        <span id="subliminal-text">[수안보 제3관측소 · 1968] 수온 38.4°C — 1호 개체가 렌즈를 응시함</span>
-      </div>
-
-      <!-- Streaming Chunk Status Pill (auto-hides once all 4 GLB chunks finish) -->
-      <div id="chunk-progress">Chunk 1/4</div>
-
-      <!-- Diegetic Second-Book Spread: Sanctuary Control Ledger (opens ONLY when clicking UI_Prop_ControlLedger beside the Field Guide) -->
-      <div id="ledger-book-ui" class="ledger-book-overlay hidden" role="dialog" aria-modal="true" aria-label="Sanctuary Control Ledger">
+      <!-- The ledger: the turquoise book beside the field guide -->
+      <div id="ledger-book-ui" class="ledger-book-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="lbl-cmp-title">
         <div class="ledger-backdrop" id="ledger-backdrop"></div>
-        <div class="ledger-book-frame">
-          <div class="ledger-leather-cover">
-            <div class="ledger-ribbon-mark" aria-hidden="true"></div>
-            <div class="ledger-spread">
-              <section class="ledger-page ledger-page-left">
-                <header class="ledger-page-head">
-                  <div>
-                    <h2 id="lbl-cmp-title" class="ledger-title">성소 관리 수첩</h2>
-                    <p id="lbl-ledger-left" class="ledger-sub">I. 성소 환경 · 소리 · 시간</p>
-                  </div>
-                  <div class="cmp-title-actions">
-                    <button id="btn-cmp-yuzu" class="cmp-yuzu-btn" type="button" title="상부 풀에 향긋한 온천 유자 띄우기 (Y)">🍊 유자 띄우기</button>
-                    <button id="btn-aud-mute" class="cmp-btn cmp-mute-btn" type="button">🔊</button>
-                  </div>
-                </header>
+        <div class="ledger-spread">
+          <section class="ledger-page">
+            <h2 id="lbl-cmp-title">The place</h2>
 
-                <div class="ledger-quick-bar">
-                  <button id="btn-cmp-arrival" class="cmp-preset-btn cmp-arrival" type="button" title="다음 미스터리 러버덕 도착 진행도">🐥 0%</button>
-                  <button id="btn-cmp-fish" class="cmp-preset-btn" type="button" title="해안 절벽 낚시터로 이동 (F)">🎣 낚시터</button>
-                  <button id="btn-cmp-photo" class="cmp-preset-btn" type="button" title="엽서 포토 모드 (C)">📷 포토</button>
-                  <button id="btn-cmp-eco" class="cmp-preset-btn" type="button" title="30fps 절전 모드">🍃 절전</button>
-                  <button id="btn-cmp-lang" class="cmp-preset-btn" type="button" title="언어 전환 (KO/EN/JA)">KO</button>
-                </div>
-
-                <div class="ledger-section">
-                  <label class="cmp-row">
-                    <span id="lbl-aud-water">물소리</span>
-                    <input id="sl-aud-water" type="range" min="0" max="1" step="0.02" value="0.42" />
-                    <em id="val-aud-water">42%</em>
-                  </label>
-                  <label class="cmp-row">
-                    <span id="lbl-aud-hearth">화롯불</span>
-                    <input id="sl-aud-hearth" type="range" min="0" max="1" step="0.02" value="0.34" />
-                    <em id="val-aud-hearth">34%</em>
-                  </label>
-                  <label class="cmp-row">
-                    <span id="lbl-aud-rain">빗소리</span>
-                    <input id="sl-aud-rain" type="range" min="0" max="1" step="0.02" value="0.22" />
-                    <em id="val-aud-rain">22%</em>
-                  </label>
-                  <label class="cmp-row">
-                    <span id="lbl-aud-radio">라디오</span>
-                    <input id="sl-aud-radio" type="range" min="0" max="1" step="0.02" value="0" />
-                    <em id="val-aud-radio">0%</em>
-                  </label>
-                </div>
-
-                <div class="cmp-divider"></div>
-
-                <div class="ledger-section">
-                  <label class="cmp-row">
-                    <span id="lbl-cmp-time">시간</span>
-                    <input id="sl-time-hour" type="range" min="0" max="24" step="0.1" value="18.2" />
-                    <em id="val-time-hour">18:12</em>
-                  </label>
-                  <div class="cmp-presets">
-                    <button class="cmp-preset-btn active" type="button" data-time-preset="auto" id="btn-time-auto">실제 시각</button>
-                    <button class="cmp-preset-btn" type="button" data-time-preset="day" id="btn-time-day">낮</button>
-                    <button class="cmp-preset-btn" type="button" data-time-preset="dusk" id="btn-time-dusk">해질녘</button>
-                    <button class="cmp-preset-btn" type="button" data-time-preset="night" id="btn-time-night">밤</button>
-                  </div>
-                </div>
-
-                <div class="ledger-section">
-                  <div class="cmp-drawer-sub" id="lbl-cmp-cameras">공식 시점 스크립트 (1–4)</div>
-                  <div class="cmp-presets">
-                    <button class="cmp-preset-btn" type="button" data-cam-script="water_pov" id="btn-cam-water">수면</button>
-                    <button class="cmp-preset-btn" type="button" data-cam-script="isometric" id="btn-cam-iso">디오라마</button>
-                    <button class="cmp-preset-btn" type="button" data-cam-script="study_pov" id="btn-cam-study">서재</button>
-                    <button class="cmp-preset-btn" type="button" data-cam-script="nocturnal" id="btn-cam-night">별빛</button>
-                  </div>
-                </div>
-
-                <div class="ledger-section">
-                  <div class="cmp-drawer-sub" id="lbl-cmp-weather">날씨</div>
-                  <div class="cmp-presets">
-                    <button class="cmp-preset-btn active" type="button" data-weather-preset="clear" id="btn-wx-clear">맑음</button>
-                    <button class="cmp-preset-btn" type="button" data-weather-preset="petals" id="btn-wx-petals">꽃잎</button>
-                    <button class="cmp-preset-btn" type="button" data-weather-preset="mist" id="btn-wx-mist">안개</button>
-                    <button class="cmp-preset-btn" type="button" data-weather-preset="rain" id="btn-wx-rain">빗방울</button>
-                  </div>
-                </div>
-
-                <footer class="ledger-folio">01 · SUANBO ARCHIVE</footer>
-              </section>
-
-              <div class="ledger-spine" aria-hidden="true"></div>
-
-              <section class="ledger-page ledger-page-right">
-                <header class="ledger-page-head">
-                  <div>
-                    <h2 id="lbl-ledger-right" class="ledger-title">II. 온천 연출 · 타이머 · 상점</h2>
-                    <p id="lbl-ledger-sub" class="ledger-sub">수안보 온천 환경 · 사운드 · 스페셜 연출</p>
-                  </div>
-                  <button id="btn-ledger-close" class="cmp-preset-btn ledger-close-btn" type="button">✕ 닫기</button>
-                </header>
-
-                <div class="ledger-section">
-                  <div class="cmp-drawer-sub" id="lbl-cmp-mineral">온천 입욕제 (B)</div>
-                  <div class="cmp-presets">
-                    <button class="cmp-preset-btn" type="button" data-mineral-id="yuzu" id="btn-min-yuzu">🍊 유자</button>
-                    <button class="cmp-preset-btn" type="button" data-mineral-id="hinoki" id="btn-min-hinoki">🌲 히노키</button>
-                    <button class="cmp-preset-btn" type="button" data-mineral-id="sakura" id="btn-min-sakura">🌸 벚꽃</button>
-                    <button class="cmp-preset-btn" type="button" data-mineral-id="starlight" id="btn-min-starlight">✨ 별빛</button>
-                  </div>
-                </div>
-
-                <div class="ledger-section">
-                  <div class="cmp-drawer-sub" id="lbl-cmp-spectacle">성소 스페셜 연출 (L·T·G·K)</div>
-                  <div class="cmp-presets">
-                    <button class="cmp-preset-btn" type="button" id="btn-spec-lanterns" title="스카이 랜턴 24등 띄우기 (L)">🏮 천등</button>
-                    <button class="cmp-preset-btn" type="button" id="btn-spec-tower" title="오리 3단 탑 쌓기 (T)">🦆 3단탑</button>
-                    <button class="cmp-preset-btn" type="button" id="btn-spec-geyser" title="온천 간헐천 분수 (G / 수면 더블클릭)">⛲ 간헐천</button>
-                    <button class="cmp-preset-btn" type="button" id="btn-spec-gacha" title="미스터리 오리 가챠 캡슐 (K)">🥚 가챠</button>
-                  </div>
-                </div>
-
-                <div class="cmp-divider"></div>
-
-                <div class="ledger-section">
-                  <div class="cmp-drawer-sub cmp-row-between">
-                    <span id="lbl-cmp-valve">황동 수온 밸브</span>
-                    <span class="valve-readout-wrap"><em id="val-cmp-zone" class="thermal-zone-tag">포근</em> <em id="val-cmp-temp" class="valve-readout">🌡 37.6°C</em></span>
-                  </div>
-                  <div class="cmp-valve-row">
-                    <button id="btn-valve-down" class="cmp-preset-btn" type="button" title="수동 감온 (-0.1°C)">−0.1°</button>
-                    <button id="btn-valve-up" class="cmp-preset-btn" type="button" title="수동 가열 (+0.2°C)">+0.2°</button>
-                  </div>
-                </div>
-
-                <div class="ledger-section">
-                  <div class="cmp-drawer-sub cmp-row-between">
-                    <span id="lbl-cmp-pomo">집중 타이머</span>
-                    <em id="val-pomo-clock" class="cmp-mono">25:00</em>
-                  </div>
-                  <div class="cmp-pomo-row">
-                    <button class="cmp-preset-btn" type="button" data-pomo-min="15">15m</button>
-                    <button class="cmp-preset-btn active" type="button" data-pomo-min="25">25m</button>
-                    <button class="cmp-preset-btn" type="button" data-pomo-min="50">50m</button>
-                    <button class="cmp-preset-btn cmp-pomo-go" type="button" id="btn-pomo-toggle">▶ 시작</button>
-                  </div>
-                </div>
-
-                <div class="cmp-divider"></div>
-
-                <div class="ledger-section">
-                  <div class="cmp-drawer-sub cmp-row-between">
-                    <span id="lbl-cmp-shop">바다 조개 상점</span>
-                    <em id="val-cmp-shells" class="cmp-shell-badge">🐚 10</em>
-                  </div>
-                  <div class="cmp-shop-grid" id="cmp-shop-grid"></div>
-                </div>
-
-                <div class="ledger-section">
-                  <div class="cmp-drawer-sub cmp-row-between">
-                    <span id="lbl-cmp-requests">오늘의 관찰 의뢰</span>
-                    <em id="val-cmp-req-count" class="cmp-mono">0/6</em>
-                  </div>
-                  <ul class="cmp-req-list" id="cmp-request-list"></ul>
-                </div>
-
-                <footer class="ledger-folio">02 · HYDRO-ONSEN LEDGER</footer>
-              </section>
+            <div class="ledger-row">
+              <h3 id="lbl-cmp-time">Time</h3>
+              <label class="ledger-slide"><input id="sl-time-hour" type="range" min="0" max="24" step="0.1" value="18.2" aria-labelledby="lbl-cmp-time" /><em id="val-time-hour">18:12</em></label>
+              <div class="words">
+                <button id="btn-time-auto" type="button" data-time-preset="auto" class="active">Local time</button>
+                <button id="btn-time-day" type="button" data-time-preset="day">Day</button>
+                <button id="btn-time-dusk" type="button" data-time-preset="dusk">Dusk</button>
+                <button id="btn-time-night" type="button" data-time-preset="night">Night</button>
+              </div>
             </div>
-          </div>
+            <div class="ledger-row">
+              <h3 id="lbl-cmp-weather">Weather</h3>
+              <div class="words">
+                <button id="btn-wx-clear" type="button" data-weather-preset="clear" class="active">Clear</button>
+                <button id="btn-wx-petals" type="button" data-weather-preset="petals">Petals</button>
+                <button id="btn-wx-mist" type="button" data-weather-preset="mist">Mist</button>
+                <button id="btn-wx-rain" type="button" data-weather-preset="rain">Rain</button>
+              </div>
+            </div>
+            <div class="ledger-row">
+              <h3 id="lbl-cmp-valve">Water</h3>
+              <div class="words">
+                <em id="val-cmp-temp" class="valve-readout">37.6°C</em>
+                <em id="val-cmp-zone">Cozy</em>
+                <button id="btn-valve-down" type="button" data-tip="tip.valveDown">−0.1°</button>
+                <button id="btn-valve-up" type="button" data-tip="tip.valveUp">+0.2°</button>
+              </div>
+            </div>
+            <div class="ledger-row">
+              <h3 id="lbl-cmp-cameras">Views</h3>
+              <div class="words">
+                <button id="btn-cam-water" type="button" aria-keyshortcuts="1" data-cam-script="water_pov">Water</button>
+                <button id="btn-cam-iso" type="button" aria-keyshortcuts="2" data-cam-script="isometric">From above</button>
+                <button id="btn-cam-study" type="button" aria-keyshortcuts="3" data-cam-script="study_pov">Study</button>
+                <button id="btn-cam-night" type="button" aria-keyshortcuts="4" data-cam-script="nocturnal">Stars</button>
+              </div>
+            </div>
+            <div class="ledger-row">
+              <h3><button id="btn-aud-mute" type="button" class="active" aria-pressed="true">Sound</button></h3>
+              <label class="ledger-slide"><span id="lbl-aud-water">Water</span><input id="sl-aud-water" type="range" min="0" max="1" step="0.02" value="0.42" /><em id="val-aud-water">42%</em></label>
+              <label class="ledger-slide"><span id="lbl-aud-hearth">Hearth</span><input id="sl-aud-hearth" type="range" min="0" max="1" step="0.02" value="0.34" /><em id="val-aud-hearth">34%</em></label>
+              <label class="ledger-slide"><span id="lbl-aud-rain">Rain</span><input id="sl-aud-rain" type="range" min="0" max="1" step="0.02" value="0.22" /><em id="val-aud-rain">22%</em></label>
+              <label class="ledger-slide"><span id="lbl-aud-radio">Radio</span><input id="sl-aud-radio" type="range" min="0" max="1" step="0.02" value="0" /><em id="val-aud-radio">0%</em></label>
+            </div>
+            <div class="ledger-row words">
+              <button id="btn-cmp-eco" type="button" data-tip="companion.ecoHint">Save power</button>
+              <button id="btn-cmp-lang" type="button" data-tip="tip.lang">EN</button>
+            </div>
+          </section>
+
+          <section class="ledger-page">
+            <h2 id="lbl-ledger-right">The day</h2>
+            <button id="btn-ledger-close" type="button" class="ledger-close">Close</button>
+
+            <div class="ledger-row words">
+              <button id="btn-cmp-fish" type="button" data-tip="tip.fish">Pier</button>
+              <button id="btn-cmp-photo" type="button" data-tip="photo.openTitle">Camera</button>
+              <button id="btn-cmp-arrival" type="button" data-tip="tip.arrival">Next duck 0%</button>
+            </div>
+            <div class="ledger-row">
+              <h3 id="lbl-cmp-mineral">Bath salts</h3>
+              <div class="words">
+                <button id="btn-min-yuzu" type="button" data-mineral-id="yuzu">Yuzu</button>
+                <button id="btn-min-hinoki" type="button" data-mineral-id="hinoki">Hinoki</button>
+                <button id="btn-min-sakura" type="button" data-mineral-id="sakura">Sakura</button>
+                <button id="btn-min-starlight" type="button" data-mineral-id="starlight">Starlight</button>
+              </div>
+            </div>
+            <div class="ledger-row">
+              <h3 id="lbl-cmp-spectacle">Set off</h3>
+              <div class="words">
+                <button id="btn-cmp-yuzu" type="button" aria-keyshortcuts="Y" data-tip="tip.yuzu">Yuzu</button>
+                <button id="btn-spec-lanterns" type="button" aria-keyshortcuts="L" data-tip="tip.lanterns">Lanterns</button>
+                <button id="btn-spec-tower" type="button" aria-keyshortcuts="T" data-tip="tip.tower">Tower</button>
+                <button id="btn-spec-geyser" type="button" aria-keyshortcuts="G" data-tip="tip.geyser">Geyser</button>
+                <button id="btn-spec-gacha" type="button" aria-keyshortcuts="K" data-tip="tip.gacha">Capsule</button>
+              </div>
+            </div>
+            <div class="ledger-row">
+              <h3 id="lbl-cmp-pomo">Focus timer</h3>
+              <div class="words">
+                <em id="val-pomo-clock">25:00</em>
+                <button id="btn-pomo-15" type="button" data-pomo-min="15">15</button>
+                <button id="btn-pomo-25" type="button" data-pomo-min="25" class="active">25</button>
+                <button id="btn-pomo-50" type="button" data-pomo-min="50">50</button>
+                <button id="btn-pomo-toggle" type="button">Start</button>
+              </div>
+            </div>
+            <div class="ledger-row">
+              <h3><span id="lbl-cmp-requests">Requests</span> <em id="val-cmp-req-count">0/6</em></h3>
+              <ul class="cmp-req-list" id="cmp-request-list"></ul>
+            </div>
+            <div class="ledger-row">
+              <h3><span id="lbl-cmp-shop">Shells buy</span> <em id="val-cmp-shells">10 shells</em></h3>
+              <div class="cmp-shop-grid" id="cmp-shop-grid"></div>
+            </div>
+          </section>
         </div>
       </div>
 
-      <!-- Zero-HUD Postcard Photo Mode Controls (hidden by default; auto-hidden during capture!) -->
-      <div id="photo-mode-ui" class="hidden">
-        <div class="photo-filter-row" role="group" aria-label="Film filters">
-          <button class="photo-filter-btn active" data-photo-filter="original" id="btn-flt-original">Original</button>
-          <button class="photo-filter-btn" data-photo-filter="sunlit" id="btn-flt-sunlit">Sunlit</button>
-          <button class="photo-filter-btn" data-photo-filter="jade" id="btn-flt-jade">Jade</button>
-          <button class="photo-filter-btn" data-photo-filter="neon" id="btn-flt-neon">Neon</button>
-          <button class="photo-filter-btn" data-photo-filter="archive1968" id="btn-flt-archive1968">1968</button>
+      <!-- Photo mode: gone from the picture itself -->
+      <div id="photo-mode-ui" class="bar hidden">
+        <div class="words" role="group" aria-label="Film filters">
+          <button id="btn-flt-original" type="button" data-photo-filter="original" class="active">Original</button>
+          <button id="btn-flt-sunlit" type="button" data-photo-filter="sunlit">Sunlit</button>
+          <button id="btn-flt-jade" type="button" data-photo-filter="jade">Jade</button>
+          <button id="btn-flt-neon" type="button" data-photo-filter="neon">Neon</button>
+          <button id="btn-flt-archive1968" type="button" data-photo-filter="archive1968">1968</button>
         </div>
-        <button id="btn-photo-snap" class="cf-pill photo-snap-btn">📸 엽서 저장</button>
-        <button id="btn-photo-exit" class="cf-pill">✕ 나가기 (C/ESC)</button>
+        <div class="words">
+          <button id="btn-photo-snap" type="button" class="main">Take the picture</button>
+          <button id="btn-photo-exit" type="button">Leave</button>
+        </div>
       </div>
 
       <div id="polaroid-modal" class="polaroid-modal hidden" role="dialog" aria-modal="true" aria-label="Sanctuary Postcard Preview">
-        <div class="polaroid-dialog">
-          <img id="polaroid-preview-img" class="polaroid-preview-img" alt="Sanctuary Keepsake Postcard" />
-          <div class="polaroid-actions">
-            <button id="btn-polaroid-save" class="cf-pill photo-snap-btn">💾 Save Keepsake Card</button>
-            <button id="btn-polaroid-clean" class="cf-pill">🖼️ 원본 저장</button>
-            <button id="btn-polaroid-close" class="cf-pill">✕ 닫기</button>
-          </div>
+        <img id="polaroid-preview-img" class="polaroid-preview-img" alt="Sanctuary Keepsake Postcard" />
+        <div class="words">
+          <button id="btn-polaroid-save" type="button" class="main">Save the card</button>
+          <button id="btn-polaroid-clean" type="button">Save the picture only</button>
+          <button id="btn-polaroid-close" type="button">Close</button>
         </div>
       </div>
 
-      <!-- Focus Mode Minimal Exit Bar (hidden on main sanctuary view) -->
-      <div id="focus-exit-bar" class="hidden">
-        <button id="btn-exit-focus" class="focus-back-btn">← 돌아가기 (ESC)</button>
-        <button id="btn-book-stamp" class="focus-back-btn book-stamp-btn hidden" type="button">🔴 도장 꾹꾹이</button>
-        <button id="btn-board-peel" class="focus-back-btn hidden" type="button">🗒️ 선택 메모 떼기</button>
-        <button id="btn-board-clear" class="focus-back-btn hidden" type="button">🧹 Clear Board</button>
+      <!-- At a station: the way back, and what the station adds -->
+      <div id="focus-exit-bar" class="words hidden">
+        <button id="btn-exit-focus" type="button">Back</button>
+        <button id="btn-book-stamp" type="button" class="hidden">Stamp</button>
+        <button id="btn-board-peel" type="button" class="hidden">Take this one down</button>
+        <button id="btn-board-clear" type="button" class="hidden">Clear the board</button>
       </div>
 
-      <!-- Ride-Along Follow-Duck Bar (Rename + ARG Callsign + 3D Hat Dress-Up + Trait Badge!) -->
-      <div id="follow-duck-ui" class="hidden">
-        <div class="follow-bar">
-          <span class="follow-dot" id="follow-duck-dot"></span>
-          <span class="follow-name" id="follow-duck-name">클래식 덕</span>
-          <input id="input-duck-rename" class="follow-rename-input hidden" type="text" maxlength="24" autocomplete="off" spellcheck="false" />
-          <span class="follow-trait" id="follow-duck-trait">유유자적</span>
-          <span class="follow-pal hidden" id="follow-duck-pal"></span>
-          <span class="follow-stage" id="follow-duck-stage">상부 풀</span>
-          <span class="cf-sep"></span>
-          <button id="btn-follow-rename" class="cf-pill" title="오리 이름 변경">✏️ 이름</button>
-          <button id="btn-follow-hat" class="cf-pill" title="3D 모자 갈아씌우기">🎩 모자</button>
-          <button id="btn-follow-tilt" class="cf-pill" title="아무 의미 없는 수건·모자 각도 맞추기 (+7°)">🧻 각도</button>
-          <button id="btn-follow-squeeze" class="cf-pill" title="길게 눌러 부리 물총 발사">💦 꾹 짜기</button>
-          <button id="btn-follow-dive" class="cf-pill" title="물속으로 풍덩 잠수 포즈">🤿 잠수</button>
-          <button id="btn-follow-sleep" class="cf-pill" title="평온한 0.4Hz 온천 낮잠 포즈">💤 낮잠</button>
-          <button id="btn-follow-squeak" class="cf-pill" title="오리 쓰다듬기">🐥 삑!</button>
-          <button id="btn-follow-toss" class="cf-pill" title="오리를 살짝 튀겨 물결 만들기 (Space)">🌊 퐁당</button>
-          <button id="btn-follow-next" class="cf-pill" title="다음 순환 오리로 갈아타기">↺ 다음 오리</button>
-          <button id="btn-follow-exit" class="cf-pill" title="ESC">✕ 내리기</button>
+      <!-- Riding along with a duck -->
+      <div id="follow-duck-ui" class="bar hidden">
+        <p class="follow-who">
+          <strong id="follow-duck-name">Yuzu Onsen Duck</strong>
+          <input id="input-duck-rename" class="follow-rename-input hidden" type="text" maxlength="24" autocomplete="off" spellcheck="false" aria-label="Name" />
+          <span id="follow-duck-stage">in the upper pool</span>
+          <span id="follow-duck-trait"></span>
+          <span id="follow-duck-pal" class="hidden"></span>
+        </p>
+        <div class="words">
+          <button id="btn-follow-squeak" type="button" data-tip="ride.petTitle">Squeak</button>
+          <button id="btn-follow-toss" type="button" data-tip="ride.tossTitle">Splash</button>
+          <button id="btn-follow-squeeze" type="button" data-tip="quirk.squeezeTitle">Squeeze</button>
+          <button id="btn-follow-dive" type="button" data-tip="tip.dive">Dive</button>
+          <button id="btn-follow-sleep" type="button" data-tip="tip.sleep">Nap</button>
+          <button id="btn-follow-hat" type="button" data-tip="ride.hatTitle">Hat</button>
+          <button id="btn-follow-tilt" type="button" data-tip="quirk.tiltTitle">Tilt</button>
+          <button id="btn-follow-rename" type="button" data-tip="ride.renameTitle">Name</button>
+          <button id="btn-follow-next" type="button" data-tip="ride.nextTitle">Next duck</button>
+          <button id="btn-follow-exit" type="button">Leave</button>
         </div>
       </div>
 
-      <!-- Coastal pier 4-bait tactile reeling bar -->
-      <div id="fishing-focus-ui" class="hidden">
-        <div class="fishing-bar">
-          <div id="fish-bait-row" class="fish-bait-row"></div>
-          <span class="cf-sep"></span>
-          <span id="fish-status" class="fish-status">🌊 파도 소리를 들으며 찌를 던져 보세요</span>
-          <div id="fish-reel-wrap" class="fish-reel-wrap hidden" aria-label="Reel progress">
-            <div id="fish-reel-fill" class="fish-reel-fill" style="width: 0%"></div>
-          </div>
-          <button id="btn-fish-action" class="cf-pill fish-action-btn">🎣 낚싯대 던지기</button>
-          <span id="fish-catch-count" class="fish-count">🐟 0</span>
-          <span id="fish-shell-count" class="fish-count fish-shell">🐚 10</span>
+      <!-- On the pier -->
+      <div id="fishing-focus-ui" class="bar hidden">
+        <p id="fish-status" role="status"></p>
+        <div id="fish-reel-wrap" class="fish-reel-wrap hidden" aria-label="Reel progress"><div id="fish-reel-fill" class="fish-reel-fill" style="width: 0%"></div></div>
+        <div class="words">
+          <div id="fish-bait-row" class="words" role="group" aria-label="Bait"></div>
+          <button id="btn-fish-action" type="button" class="main">Cast</button>
+          <span id="fish-catch-count">0 fish</span>
+          <span id="fish-shell-count">10 shells</span>
         </div>
       </div>
 
-      <!-- On-Demand Path Tracer Status Pill (ONLY shown when user toggles GPU Path Tracing via 'P' key) -->
-      <div id="pt-status-pill" class="hidden">
-        <span class="pt-dot"></span>
-        <span id="pt-samples">Path Tracing · 0 spp</span>
-        <button id="btn-pt-exit" class="pt-exit-btn">WebGL 복귀 (P)</button>
-      </div>
-
-      <!-- Minimal Onsen Interior Control Bar + Vintage 1960s Hydro-Archive Terminal -->
-      <div id="onsen-focus-ui" class="hidden">
-        <div id="onsen-terminal-ui" class="onsen-terminal hidden" aria-label="Hydro-Archive Terminal">
+      <!-- In the bath house, with its terminal -->
+      <div id="onsen-focus-ui" class="bar hidden">
+        <div id="onsen-terminal-ui" class="onsen-terminal hidden" aria-label="Station terminal">
           <div class="term-header">
-            <span id="lbl-term-title">HYDRO-ARCHIVE TERMINAL · 1968</span>
+            <span id="lbl-term-title">Station terminal, 1968</span>
             <div class="term-freqs">
               <button class="term-freq-btn" data-freq="77.7">77.7</button>
               <button class="term-freq-btn active" data-freq="88.4">88.4</button>
               <button class="term-freq-btn" data-freq="104.2">104.2</button>
-              <button id="btn-term-close" class="term-close-btn">✕</button>
+              <button id="btn-term-close" class="term-close-btn" aria-label="Close">×</button>
             </div>
           </div>
           <pre id="term-output" class="term-output"></pre>
           <form id="term-form" class="term-form">
             <span class="term-prompt">&gt;</span>
             <input id="term-input" class="term-input" type="text" autocomplete="off" spellcheck="false" placeholder="HELP, SCAN, TUNE 88.4, DECODE ONSEN-7..." />
-            <button id="btn-term-send" type="submit" class="term-send-btn">실행</button>
+            <button id="btn-term-send" type="submit" class="term-send-btn">RUN</button>
           </form>
         </div>
-        <div class="onsen-bar">
-          <label class="onsen-ctl">
-            <span id="lbl-onsen-bright">밝기</span>
-            <input id="sl-onsen-bright" type="range" min="0.55" max="1.65" step="0.05" value="1.0" />
-            <em id="val-onsen-bright">100%</em>
-          </label>
-          <span class="cf-sep"></span>
-          <label class="onsen-ctl">
-            <span id="lbl-onsen-ducks">러버덕 수</span>
-            <input id="sl-onsen-ducks" type="range" min="4" max="36" step="1" value="30" />
-            <em id="val-onsen-ducks">30</em>
-          </label>
-          <span class="cf-sep"></span>
-          <button id="btn-onsen-radio" class="cf-pill">📻 라디오 OFF</button>
-          <button id="btn-onsen-terminal" class="cf-pill">📟 터미널</button>
-          <span class="cf-sep"></span>
-          <span class="onsen-valve-inline">
-            <em id="val-onsen-temp" class="valve-readout">🌡 37.6°C</em>
-            <button id="btn-onsen-valve-down" class="cf-pill" type="button">−0.1°</button>
-            <button id="btn-onsen-valve-up" class="cf-pill" type="button">+0.2°</button>
-          </span>
-          <span class="cf-sep"></span>
-          <a id="btn-portal-classic" href="./index.html" class="cmp-classic-link" title="Classic WebGPU Ocean Pool">🌊 Classic Pool</a>
-          <span class="cf-sep"></span>
-          <a id="btn-portal-afterhours" href="./afterhours.html" class="cmp-classic-link" title="After Hours">After Hours</a>
+        <div class="words">
+          <label class="bar-slide"><span id="lbl-onsen-bright">Brightness</span><input id="sl-onsen-bright" type="range" min="0.55" max="1.65" step="0.05" value="1.0" /><em id="val-onsen-bright">100%</em></label>
+          <label class="bar-slide"><span id="lbl-onsen-ducks">Ducks</span><input id="sl-onsen-ducks" type="range" min="4" max="36" step="1" value="30" /><em id="val-onsen-ducks">30</em></label>
+          <em id="val-onsen-temp" class="valve-readout">37.6°C</em>
+          <button id="btn-onsen-valve-down" type="button">−0.1°</button>
+          <button id="btn-onsen-valve-up" type="button">+0.2°</button>
+          <button id="btn-onsen-radio" type="button">Radio off</button>
+          <button id="btn-onsen-terminal" type="button">Terminal</button>
+          <a id="btn-portal-classic" href="./index.html" title="The Pool">The Pool</a>
+          <a id="btn-portal-afterhours" href="./afterhours.html" title="After Hours">After Hours</a>
         </div>
       </div>
 
-      <!-- Minimal Campfire Focus Mode Controls (Handheld Skewer Roasting + Acoustic Guitar Chords + Release) -->
-      <div id="campfire-focus-ui" class="hidden">
-        <div class="cf-min-bar">
-          <button id="btn-cf-hand" class="cf-pill active" title="마우스로 꼬치를 화로 위에 움직여 직접 굽기 (클릭: 불에 가까이 / 휠: 회전)">🍢 직접 굽기</button>
-          <button id="btn-cf-orbit" class="cf-pill" title="화로 주변 카메라 회전">🧭 시점</button>
-          <span class="cf-sep"></span>
-          <div id="cf-skewer-slots" class="cf-slots" title="꼬치에 꽂힌 오리 (클릭하면 제거)"></div>
-          <span class="cf-sep"></span>
-          <div id="cf-bucket-picks" class="cf-picks" title="러버덕 통에서 오리 추가 (3D 통 직접 클릭도 가능)"></div>
-          <span class="cf-sep"></span>
-          <div id="cf-guitar-chords" class="cf-guitar" title="캠프파이어 어쿠스틱 기타 코드 (1~6 키 · G-D-Em-C 하모니)"></div>
-          <div id="cf-chord-seq" class="cf-seq-dots" title="4코드 하모니 진행">
-            <span></span><span></span><span></span><span></span>
-          </div>
-          <span class="cf-sep"></span>
-          <button id="btn-cf-stoke" class="cf-pill" title="S 키">🔥 지피기</button>
-          <button id="btn-cf-fresh" class="cf-pill" title="새 꼬치로 교체 (3D 꼬치 대 클릭도 가능)">↺ 새 꼬치</button>
-          <span id="cf-roast-readout" class="cf-readout">0%</span>
-          <button id="btn-cf-release" class="cf-pill cf-release-btn hidden" title="노릇하게 구워진 특수 러버덕을 성소 풀에 띄우기">✨ 구운 덕 띄우기</button>
+      <!-- By the fire -->
+      <div id="campfire-focus-ui" class="bar hidden">
+        <p><span id="cf-roast-readout"></span></p>
+        <div class="words">
+          <button id="btn-cf-hand" type="button" class="active" data-tip="focus.campfire.manualRoastTitle">Roast</button>
+          <button id="btn-cf-orbit" type="button" data-tip="focus.campfire.viewTitle">Look around</button>
+          <div id="cf-skewer-slots" class="cf-slots" data-tip="focus.campfire.skewerTitle"></div>
+          <div id="cf-bucket-picks" class="cf-picks" data-tip="focus.campfire.binTitle"></div>
+          <button id="btn-cf-fresh" type="button" data-tip="focus.campfire.newSkewerTitle">New skewer</button>
+          <button id="btn-cf-stoke" type="button" data-tip="focus.campfire.igniteTitle">Stoke</button>
+          <div id="cf-guitar-chords" class="cf-guitar" data-tip="tip.chords"></div>
+          <div id="cf-chord-seq" class="cf-seq-dots" data-tip="tip.chordSeq"><span></span><span></span><span></span><span></span></div>
+          <button id="btn-cf-release" type="button" class="main hidden" data-tip="focus.campfire.releaseTitle">Float it</button>
         </div>
       </div>
 
-      <!-- Visual Brush-Icon Watercolor Atelier Overlay (msurguy/watercolor-playground GPU Fluid Engine) -->
+      <!-- At the easel -->
       <div id="atelier-focus-ui" class="hidden" style="--wc-pigment: #f6d409;">
         <div id="wc-cursor" class="wc-cursor hidden" aria-hidden="true"></div>
 
         <div class="wc-top-actions">
-          <button id="btn-wc-undo" class="wc-util-btn" title="Ctrl/Cmd+Z">UNDO</button>
-          <button id="btn-wc-redo" class="wc-util-btn" title="Ctrl/Cmd+Shift+Z">REDO</button>
-          <button id="btn-wc-dry" class="wc-util-btn" title="현재 물감 즉시 건조/고정">DRY</button>
-          <button id="btn-wc-clear" class="wc-util-btn">CLEAR</button>
-          <button id="btn-wc-ref" class="wc-util-btn active" title="밑그림 표시/숨김">밑그림</button>
-          <button id="btn-wc-paper" class="wc-util-btn" title="종이 질감 전환">COLD PRESS</button>
-          <button id="btn-wc-mode" class="wc-util-btn active">🖌️ 그리기</button>
-          <button id="btn-wc-release-duck" class="wc-util-btn wc-release-btn" title="지금 그린 수채화 무늬를 3D 러버덕에 입혀 성소 풀에 띄우고 도감에 기록">🐥 풀에 띄우기</button>
+          <button id="btn-wc-undo" class="wc-util-btn" title="Ctrl/Cmd+Z">Undo</button>
+          <button id="btn-wc-redo" class="wc-util-btn" title="Ctrl/Cmd+Shift+Z">Redo</button>
+          <button id="btn-wc-dry" class="wc-util-btn" data-tip="focus.atelier.dryTitle" title="Dry and fix the current paint">Dry</button>
+          <button id="btn-wc-clear" class="wc-util-btn">Clear</button>
+          <button id="btn-wc-ref" class="wc-util-btn active" data-tip="focus.atelier.sketchTitle" title="Show or hide the sketch">Sketch</button>
+          <button id="btn-wc-paper" class="wc-util-btn" data-tip="focus.atelier.paperTitle" title="Change the paper texture">Cold press</button>
+          <button id="btn-wc-mode" class="wc-util-btn active">Paint</button>
+          <button id="btn-wc-release-duck" class="wc-util-btn wc-release-btn" data-tip="focus.atelier.releaseTitle" title="Wrap this watercolor onto a 3D duck, float it in the sanctuary pool and record it in the guide">Float it</button>
         </div>
 
-        <aside class="wc-left-rail" aria-label="수채화 붓 도구">
-          <div id="wc-tool-row" class="wc-tool-row" role="group" aria-label="도구"></div>
-          <div id="wc-brush-list" class="wc-brush-list" role="group" aria-label="붓 종류"></div>
+        <aside class="wc-left-rail" data-name="focus.atelier.brushTools" aria-label="Watercolor brush tools">
+          <div id="wc-tool-row" class="wc-tool-row" role="group" data-name="focus.atelier.tools" aria-label="Tools"></div>
+          <div id="wc-brush-list" class="wc-brush-list" role="group" data-name="focus.atelier.brushKind" aria-label="Brush"></div>
           <div class="wc-sliders">
-            <label title="붓 크기 (Size)">
+            <label data-tip="focus.atelier.sizeTitle" title="Brush size">
               <span id="wc-ic-size" class="wc-sl-icon"></span>
-              <input id="sl-wc-size" type="range" min="0.1" max="1.0" step="0.02" value="0.52" aria-label="붓 크기" />
+              <input id="sl-wc-size" type="range" min="0.1" max="1.0" step="0.02" value="0.52" data-name="focus.atelier.size" aria-label="Brush size" />
             </label>
-            <label title="수분량 (Water)">
+            <label data-tip="focus.atelier.waterTitle" title="How wet the brush is">
               <span id="wc-ic-water" class="wc-sl-icon"></span>
-              <input id="sl-wc-water" type="range" min="0.05" max="1.0" step="0.02" value="0.65" aria-label="수분량" />
+              <input id="sl-wc-water" type="range" min="0.05" max="1.0" step="0.02" value="0.65" data-name="focus.atelier.water" aria-label="Water" />
             </label>
-            <label title="물감 농도 (Load)">
+            <label data-tip="focus.atelier.loadTitle" title="How much paint it carries">
               <span id="wc-ic-load" class="wc-sl-icon"></span>
-              <input id="sl-wc-load" type="range" min="0.1" max="1.0" step="0.02" value="0.55" aria-label="물감 농도" />
+              <input id="sl-wc-load" type="range" min="0.1" max="1.0" step="0.02" value="0.55" data-name="focus.atelier.load" aria-label="Pigment" />
             </label>
           </div>
         </aside>
 
         <div class="wc-palette-dock">
           <div id="wc-swatches" class="wc-swatches"></div>
-          <div id="wc-pigment-name" class="wc-pigment-name">HANSA YELLOW</div>
+          <div id="wc-pigment-name" class="wc-pigment-name">Hansa Yellow</div>
         </div>
       </div>
     </div>

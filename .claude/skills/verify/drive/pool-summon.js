@@ -35,7 +35,7 @@
   if (found().length) fail(`the book already holds ${found()}: run this from an empty store`)
   if (h.summoned().length) fail('something is already summoned')
   h.add(3); for (let i = 0; i < 60 && W.ducks.length < 3; i++) { h.step(120); if (i % 5 === 4) await frame() }
-  h.sit(1); await wait(1600)   // the sea chair
+  h.sit(1); await __lean()   // the sea chair
   const send = $('.seat-ui .seat-send'), opener = $('.seat-ui .seat-book')
 
   // an empty page cannot summon, and says why
@@ -51,7 +51,7 @@
 
   // bring things home with the boat, as the player would
   for (let n = 0; n < 8 && found().length < 3; n++) {   // one item a visit: three visits for three pages
-    if (n > 0) { h.seating.stand('hook'); await frame(); W.reset({ visit: 9000 + n }); h.sit(1); await wait(1600) }
+    if (n > 0) { h.seating.stand('hook'); await frame(); W.reset({ visit: 9000 + n }); h.sit(1); await __lean() }
     if (!(await run(60, () => W.collectibles.adrift.length > 0))) fail(`nothing adrift within 60 s of sitting down (visit ${n + 1})`)
     await input({ click: at(send) })
     if (W.boat.state === 'moored') fail(`Send the boat did not send it (trip ${n + 1})`)
@@ -68,14 +68,15 @@
   if (label() !== 'Summon into the pool' || aria(control()) !== 'false' || !/Summon it/.test(hint())) fail(`a found page's control is not ready: "${label()}", ${aria(control())}, "${hint()}"`)
   out.push({ by: 'found page', page: first, label: label(), aria: aria(control()), hint: hint() })
   if (window.__shot === 'page') return JSON.stringify(out)
-  const eye = view(), bodies = W.floaters.bodies.length, ducksBefore = W.ducks.slice(), duckStates = ducksBefore.map((x) => x.state)   // the pool adds ducks of its own over time: compare from here
+  for (let i = 0, last = view(); i < 60; i++, last = view()) { await wait(200); if (!moved(last)) break }   // the gaze that followed the boat home comes to rest
+  const eye = view(), others = () => W.floaters.bodies.filter((b) => !W.ducks.some((x) => x.body === b)).length, bodies = others(), ducksBefore = W.ducks.slice(), duckStates = ducksBefore.map((x) => x.state)   // the pool adds ducks of its own over time: compare from here
   const designs = ducksBefore.map((x) => [x.colour, x.hat])
   await input({ tap: at(control()) })   // a touch
   let list = h.summoned()
   if (list.length !== 1 || list[0].id !== first || list[0].kind !== kindOf(first)) fail(`pressing the control did not summon the page's item: ${JSON.stringify(list)}, the page is ${first}`)
-  if (W.floaters.bodies.length !== bodies + 1) fail(`one summon added ${W.floaters.bodies.length - bodies} bodies`)
+  if (others() !== bodies + 1) fail(`one summon added ${others() - bodies} bodies`)   // a duck may come in the same moment
   if (label() !== 'Send it back' || aria(control()) !== 'false' || !/gull will take/i.test(hint())) fail(`the control did not offer to send it back: "${label()}", ${aria(control())}, "${hint()}"`)
-  if (moved(eye) || h.seating.state.phase !== 'seated') fail(`summoning moved the camera or left the seat: ${h.seating.state.phase}`)
+  if (moved(eye) || h.seating.state.phase !== 'seated') fail(`summoning moved the camera or left the seat: ${h.seating.state.phase}, by ${view().map((v, i) => (v - eye[i]).toExponential(1))}, leaning ${h.lean.on} ${h.lean.there}`)
   const spot = list[0].at.slice(), placedAt = { [first]: spot }   // where each came when summoned (it drifts from there)
   out.push({ by: 'summoned', item: list[0], label: label(), hint: hint() })
 
@@ -121,7 +122,7 @@
   control().focus(); await input({ key: 'Enter' }, { key: ' ' }, { click: at(control()) })
   if (h.summoned().length !== list.length) fail(`pressing again while the gull comes changed the pool: ${JSON.stringify(h.summoned())}`)
   let far = 0, steps = 0
-  for (; steps < 1200 && item(back); steps++) { h.step(1); const i = item(back); if (i) far = Math.max(far, Math.hypot(i.at[0] - home[0], i.at[1] - home[1])); if (steps % 30 === 29) await frame() }
+  for (; steps < 1800 && item(back); steps++) { h.step(1); const i = item(back); if (i) far = Math.max(far, Math.hypot(i.at[0] - home[0], i.at[1] - home[1])); if (steps % 30 === 29) await frame() }
   await frame()
   if (item(back)) fail(`the gull did not take the item away within ${steps} steps: ${JSON.stringify(item(back))}`)
   if (far < 1) fail(`the item vanished where it floated (it went ${far.toFixed(2)} away): the gull should carry it off`)

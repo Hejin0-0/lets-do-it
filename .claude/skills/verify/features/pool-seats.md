@@ -1,16 +1,19 @@
 # Pool seats
 
-Two deck chairs you can sit in: the pool chair on the stone by the big pool, and the sea chair on the lawn
-looking over the round pool and the beach to the sea. Sitting eases the camera to just behind and above the
+Three places to sit: the pool chair on the stone by the big pool, the sea chair on the lawn looking over the round
+pool and the beach to the sea, and the lounger on the beach facing the water. Sitting eases the camera to just behind and above the
 chair; orbiting from there turns round what the chair looks at; the hook's `resetView()` goes back.
 
 ## Sub-features
 
-- a click on either chair where it is drawn; the hook's `sit(i)`.
+- a click on a chair where it is drawn; the hook's `sit(i)`.
+- the word "Sit" over a chair: under the mouse, and by itself after 8 s with nothing touched, at most twice, until the player has sat once.
+- a press on the cooler leans in to the things on its lid: the radio, the clock, the logbook, the boat's bell and the key home; Escape leans back.
+- in a narrow window the seated look turns toward the cooler, so that the things stay in view (`seatLook`, lid.js).
 
 ## How to get to it (user POV)
 
-- Click a deck chair (yellow on the stone right of the big pool, teal on the lawn above the round pool).
+- Click a deck chair (on the stone by the big pool, on the lawn above the round pool) or the lounger left of the cabana.
 
 ## Driving it with probe
 

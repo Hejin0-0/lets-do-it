@@ -1,5 +1,5 @@
 // The page's sound: off until the first touch or key, which starts it; M turns it off and on again, and so does the seated
-// panel's Sound box (a real click), which shows what M did. Its engine, rendered
+// panel's radio (Home and End on its knob), which shows what M did. Its engine, rendered
 // offline (an OfflineAudioContext through the page's own engine and the page's own recordings), is measured: every
 // recording loads; the scene is heard, softly; the pool's lapping is fuller near the pool and the sea's waves fuller
 // from afar; the slide's splash, the pump, the tube and a tapped duck's voice stand out; the radio is heard; nothing
@@ -69,38 +69,45 @@
   const before = h.state().sound
   canvas.dispatchEvent(new PointerEvent('pointerdown', opts)); canvas.dispatchEvent(new PointerEvent('pointerup', opts)); await wait()
   const said = () => document.querySelector('.sound-status')
-  const touched = h.state().sound; key(); await wait(); const muted = h.state().sound, saidOff = said()?.textContent; key(); await wait(); const again = h.state().sound, saidOn = said()?.textContent
+  const news = async (was) => { for (let i = 0; i < 25 && (!said()?.textContent || said().textContent === was); i++) await wait(); return said()?.textContent }   // what is said next, however busy the machine
+  const touched = h.state().sound, first = said()?.textContent; key(); const saidOff = await news(first), muted = h.state().sound; key(); const saidOn = await news(saidOff), again = h.state().sound
   const s = said(), seen = s?.getBoundingClientRect(), look = s && getComputedStyle(s)
   const read = !!s && s.getAttribute('role') === 'status' && s.getAttribute('aria-live') !== 'off' && !s.closest('[aria-hidden="true"]') && s.checkVisibility({ visibilityProperty: true })
   const unseen = !!s && seen.width <= 1 && seen.height <= 1 && [look.overflowX, look.overflowY].every((o) => o === 'hidden' || o === 'clip')   // at most one pixel paints
   if (!read || !unseen || !saidOff || !saidOn || saidOff === saidOn)
     throw new Error(`M is not said in a status region that is read but not seen: ${JSON.stringify({ read, unseen, w: seen?.width, h: seen?.height, overflow: look && [look.overflowX, look.overflowY], saidOff, saidOn })}`)
-  // the seated panel's Sound box, by a real click; M turns it too
+  // the seated panel's radio knob, by real keys; M turns it too
   const box = () => document.querySelector('.seat-ui .seat-sound')
   h.sit(1); for (let i = 0; i < 60 && !document.querySelector('.seat-ui dialog')?.open; i++) await wait()
-  const centre = (el) => { const r = el.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] }
-  const shown = box().checked; await window.__input([{ click: centre(box()) }]); await wait()
-  const boxOff = [h.state().sound, box().checked]; key(); await wait()
-  const boxByM = [h.state().sound, box().checked]; await window.__input([{ click: centre(box()) }]); await wait()
-  const boxOffAgain = [h.state().sound, box().checked]
+  await __lean(); const loud = () => +box().value > 0, press = async (key) => { box().focus(); await window.__input([{ key }]); await wait() }
+  const shown = loud(); await press('Home')
+  const boxOff = [h.state().sound, loud()]; key(); await wait()
+  const boxByM = [h.state().sound, loud()]; await press('Home')
+  const boxOffAgain = [h.state().sound, loud()]
   const keyOn = (el) => el.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyM', key: 'm', bubbles: true }))
   const bookBtn = document.querySelector('.seat-ui .seat-book')
   bookBtn.focus(); keyOn(bookBtn); await wait()
-  const seatBtnM = h.state().sound
+  const seatBtnM = h.state().sound   // M works from a control too; the open book keeps it (the sound stays on)
   bookBtn.click(); for (let i = 0; i < 60 && !document.querySelector('.book-ui dialog')?.open; i++) await wait()
   key(); await wait(); const bookWindowM = h.state().sound
   keyOn(document.activeElement); await wait(); const bookFocusM = h.state().sound
   document.activeElement.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyM', key: 'm', bubbles: true }))
   document.querySelector('.book-ui .book-close').click(); await wait()
   h.seating.stand('button')
-  if (!shown || boxOff.some(Boolean) || !boxByM.every(Boolean) || boxOffAgain.some(Boolean) || seatBtnM || bookWindowM || bookFocusM) throw new Error(`Sound box: ${JSON.stringify({ shown, boxOff, boxByM, boxOffAgain, seatBtnM, bookWindowM, bookFocusM })}`)
+  if (!shown || boxOff.some(Boolean) || !boxByM.every(Boolean) || boxOffAgain.some(Boolean) || !seatBtnM || !bookWindowM || !bookFocusM) throw new Error(`Sound box: ${JSON.stringify({ shown, boxOff, boxByM, boxOffAgain, seatBtnM, bookWindowM, bookFocusM })}`)
   h.sound(false); h.pause(true)   // nothing else on the page moves or sounds while it renders
   const event = (type, more = {}) => [at(2, type, more)]
   const near = { hour: 12, eye: NEAR, at: SLIDE }
   const day = await render(10, { hour: 12 })
   const lapNear = level(await render(4, { ...near, only: ['lapping'] }), 1, 4), lapFar = level(await render(4, { hour: 12, only: ['lapping'] }), 1, 4)
   const seaNear = level(await render(4, { ...near, only: ['sea', 'surf'] }), 1, 4), seaFar = level(await render(4, { hour: 12, only: ['sea', 'surf'] }), 1, 4)
-  const stands = async (events) => { const b = await render(4, { ...near, events }); return +(loudest(b, 2, 2.5) - loudest(b, 1.3, 1.9)).toFixed(1) }
+  /** How far an event stands over the scene (dB): the same seconds rendered from the same seed without it and with it; what
+   * differs is the event alone, its loudest 20 ms held against the scene's level. (The scene's own swells are as big.) */
+  const stands = async (events) => {
+    const seed = a, q = await render(4, near); a = seed; const b = await render(4, { ...near, events })
+    ch(b).forEach((x, c) => { const y = q.getChannelData(c); for (let i = 0; i < x.length; i++) x[i] -= y[i] })
+    return +(loudest(b, 2, 3) - level(q, 1, 4)).toFixed(1)
+  }
   loaded = 0; await render(1, {}); const all = loaded
   const m = {
     before, touched, muted, again, box: { shown, boxOff, boxByM, boxOffAgain, seatBtnM, bookWindowM, bookFocusM }, loaded: all, of: Object.keys(REC).length, day: level(day, 1, 10), lapNear, lapFar, seaNear, seaFar,

@@ -1,6 +1,6 @@
 // Seeded random play on the real page: clicks, drags (left and right), wheel steps, keys and held movement keys
-// through the browser's own input, sitting by the hook, the seated panel's and an open dialog's controls, ducks
-// added, removed, given a random design (of all 24) and hat, mixed up and tapped, a flyer, the hour, Go home, the
+// through the browser's own input, sitting by the hook, the seated panel's and an open dialog's controls, in and about the pool house, ducks
+// added, removed, given a random design (of all 15) and hat, mixed up and tapped, a flyer, the hour, Go home, the
 // page hidden and shown, the window losing focus. After every step: every duck's position finite and on the
 // island's sea, its design in range, the camera finite, the seated panel open only when seated. The probe fails on
 // any page error. window.__SEED (default 1) picks the sequence, window.__STEPS (default 220) its length.
@@ -16,10 +16,11 @@
       const p = d.body.p
       if (!p.every(Number.isFinite)) odd.push({ what, bad: 'non-finite duck', id: d.id })
       else if (Math.hypot(p[0], p[2]) > 400 || p[1] < -20 || p[1] > 60) odd.push({ what, bad: 'duck far out', id: d.id, p: p.map((v) => +v.toFixed(1)) })
-      if (!(d.colour >= 0 && d.colour < 24)) odd.push({ what, bad: 'design out of range', colour: d.colour })
+      if (!(d.colour >= 0 && d.colour < 15)) odd.push({ what, bad: 'design out of range', colour: d.colour })
     }
     const c = P.state().camera
     if (![c.az, c.el, c.dist, ...c.target].every(Number.isFinite)) odd.push({ what, bad: 'camera non-finite' })
+    if (document.querySelector('.house-ui dialog').open !== P.house.open && P.house.phase !== 'coming') odd.push({ what, bad: 'the house\'s controls while ' + P.house.phase })
     if (menu()?.open && P.seating.state.phase !== 'seated') odd.push({ what, bad: 'menu open while ' + P.seating.state.phase })
   }
   const acts = {
@@ -31,9 +32,11 @@
     sit: async () => P.sit(Math.floor(R() * P.spots().seats.length)),
     menuButton: async () => { const b = [...(menu()?.querySelectorAll('button, input, select') || [])].filter((e) => e.offsetParent); if (b.length) { const e = pick(b); if (e.type === 'range') { e.value = String(R() * 24); e.dispatchEvent(new Event('input', { bubbles: true })) } else e.click() } },
     bookButton: async () => { const b = [...document.querySelectorAll('dialog[open] button')].filter((e) => e.offsetParent); if (b.length) pick(b).click() },
+    house: async () => { if (R() < 0.5) P.house.enter() },
+    houseThing: async () => { const b = [...document.querySelectorAll('.house-ui .on:not([hidden])')]; if (b.length) { const r = pick(b).getBoundingClientRect(); await window.__input([{ click: [r.x + r.width / 2, r.y + r.height / 2] }]) } },
     add: async () => P.add(1 + Math.floor(R() * 4)),
     remove: async () => P.remove(),
-    colour: async () => { if (P.world.ducks.length) { P.select(Math.floor(R() * P.world.ducks.length)); P.colour(Math.floor(R() * 24)) } },
+    colour: async () => { if (P.world.ducks.length) { P.select(Math.floor(R() * P.world.ducks.length)); P.colour(Math.floor(R() * 15)) } },
     hat: async () => { if (P.world.ducks.length) { P.select(Math.floor(R() * P.world.ducks.length)); P.hat(Math.floor(R() * 8)) } },
     mix: async () => P.mix(),
     tap: async () => { if (P.world.ducks.length) P.tap(Math.floor(R() * P.world.ducks.length)) },
@@ -44,6 +47,8 @@
     blur: async () => { window.dispatchEvent(new Event('blur')); window.dispatchEvent(new Event('focus')) },
   }
   const names = Object.keys(acts), N = window.__STEPS || 220
+  // a press on the signpost or on a place's picture leaves for another page: that is right, and here it is only counted
+  navigation.addEventListener('navigate', (e) => { if (e.cancelable && !e.hashChange) { e.preventDefault(); did.left = (did.left || 0) + 1; setTimeout(() => window.dispatchEvent(new Event('pageshow'))) } })
   await wait(400)
   for (let i = 0; i < N; i++) {
     const a = pick(names); did[a] = (did[a] || 0) + 1

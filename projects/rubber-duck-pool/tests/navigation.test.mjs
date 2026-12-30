@@ -30,7 +30,7 @@ function setup(t, engine = true, limits = { minDist: 1.8, maxDist: 42 }, extraVi
   const block = createBlock({ half: 5, tiltMax: 0.17, g: 9.8 });
   const view = engine ? createDioramaView({ canvas, signal: controller.signal, block, water: { level: 0 }, sun: sunSetup(), renderer: { size: [1000, 800], resize() {} },
     cam0: { az: 0, el: 0.7, target: [0, 0, 0] }, ...limits, ...extraView, obstacles: () => [], pick: () => null }) :
-    { cam: { az: 0, el: 0.7, target: [0, 0, 0], dist: 10, fov: 0.6 }, lookFrom(_e, target) { this.cam.target = target.slice(); } };
+    { cam: { az: 0, el: 0.7, target: [0, 0, 0], dist: 10, fov: 0.6 }, free: () => true, lookFrom(_e, target) { this.cam.target = target.slice(); } };
   view.cam.dist = 10;
   let moves = 0, resets = 0;
   const nav = installNavigation({ canvas, signal: controller.signal, view, block, ...limits, onMove: () => moves++, onReset: () => resets++ });

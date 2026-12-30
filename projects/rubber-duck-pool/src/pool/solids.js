@@ -8,8 +8,10 @@
 // cooler) is a thing to click; the rest only block.
 import { A } from '@lid/diorama/parts.js';
 import { P } from './layout.js';
-import { PLACEMENTS } from './props.js';
+import { PLACEMENTS, poseOf } from './props.js';
 import { LID_OPEN } from './cooler-sites.js';
+import { SIGN } from './title.js';
+import { HOUSE } from './house-plan.js';
 
 // ----- each model's solids in its own units (sizes read off its mesh: tools ran over public/props/*.bin) -----
 const box = (lo, hi, ground = lo[1] === 0) => ({ type: 'box', c: lo.map((v, k) => (v + hi[k]) / 2), u: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], h: lo.map((v, k) => (hi[k] - v) / 2), ground });
@@ -22,16 +24,19 @@ const slab = ([x0, y0], [x1, y1], t, hz) => {
 /** A canopy: the line from its peak (0, peak) to its rim (rim, y) turned round the pole, t thick. */
 const canopy = (peak, rim, y, t) => ({ type: 'cone', peak, rim, y, t });
 // a deck chair's sling, sagging at the seat and rising into the back (its top along the middle, read off the mesh)
-const SLING = [[-0.27, 0.122], [-0.15, 0.136], [-0.06, 0.174], [0.03, 0.246], [0.12, 0.351], [0.255, 0.55]];
-const LID = [-0.161, 0.163, -0.096], LID_HI = [0.161, 0.206, 0.096];
+const SLING = [[-0.28, 0.159], [-0.2, 0.123], [-0.1, 0.148], [0, 0.223], [0.12, 0.36], [0.28, 0.565]];
+const LOUNGE = [[-0.455, 0.205], [-0.12, 0.186], [0.05, 0.2], [0.16, 0.268], [0.3, 0.385], [0.425, 0.492]];   // a lounger's, flat to the feet
+const LID = [-0.172, 0.165, -0.095], LID_HI = [0.172, 0.204, 0.099];
 const MODEL = {
   chair: [...SLING.slice(1).map((q, i) => slab(SLING[i], q, 0.04, 0.17)),
-    box([-0.21, 0.25, -0.21], [0.15, 0.28, -0.18]), box([-0.21, 0.25, 0.18], [0.15, 0.28, 0.21])],   // the arms
-  radio: [box([-0.205, 0, -0.073], [0.205, 0.26, 0.073])],   // ponytail: its handle (a wire arch over the top) is left out, so a duck let go on it sits on the cabinet rather than balancing on the wire and toppling off
-  cooler: [box([-0.17, 0, -0.096], [0.17, 0.185, 0.096])],   // its box; the lid is the world's (createSolids)
-  parasol: [cyl(0.145, 0, 0.083), cyl(0.03, 0, 0.83), canopy(1.155, 0.5, 0.83, 0.04)],   // its cloth: rim 0.5 out from 0.81 (a short hem) to 0.85, up to the peak
+    box([-0.265, 0.27, -0.243], [0.13, 0.303, -0.203]), box([-0.265, 0.27, 0.203], [0.13, 0.303, 0.243])],   // the arms
+  lounger: [...LOUNGE.slice(1).map((q, i) => slab(LOUNGE[i], q, 0.03, 0.142)), box([-0.47, 0.165, -0.19], [0.3, 0.22, -0.143]), box([-0.47, 0.165, 0.143], [0.3, 0.22, 0.19])],   // its cloth and its two rails
+  radio: [box([-0.19, 0, -0.066], [0.19, 0.243, 0.075])],   // ponytail: its handle (a wire arch over the top) is left out, so a duck let go on it sits on the cabinet rather than balancing on the wire and toppling off
+  cooler: [box([-0.172, 0, -0.092], [0.172, 0.165, 0.092])],   // its box; the lid is the world's (createSolids)
+  parasol: [cyl(0.149, 0, 0.06), cyl(0.026, 0, 0.82), canopy(1.095, 0.5, 0.835, 0.04)],   // its cloth: domed, the rim 0.5 out from 0.8 (a short hem) to 0.84, up to the ball's foot
   lantern: [cyl(0.06, 0, 0.73)],
   torch: [cyl(0.045, 0, 1.04)],
+  signpost: [cyl(0.045, 0, 1.13), ...SIGN.arms.map((a) => { const x = a.way * a.w * 0.2; return box([x - a.w / 2, a.y - 0.081, 0.03], [x + a.w / 2, a.y + 0.081, 0.07]); })],   // its post, its arms
 };
 
 /** A model's solid s placed by the transform M (uniform scale): in block-local coordinates, with its xz box (lo, hi). */
@@ -67,7 +72,7 @@ function bound(w) {
   hi[0] = w.c[0] + ex0; hi[1] = w.c[2] + ex2;
 }
 
-const COOLERS = PLACEMENTS.filter((p) => p.model === 'cooler').map((p) => ({ i: p.coolerIndex, M: A.mul(A.t(...p.at), A.ry(p.yaw), A.s(p.scale)), scale: p.scale }));
+const COOLERS = PLACEMENTS.filter((p) => p.model === 'cooler').map((p) => ({ i: p.coolerIndex, M: poseOf(p), scale: p.scale }));
 /** The solids that stand still. */
 export const SOLIDS = (() => {
   const out = [];
@@ -75,9 +80,9 @@ export const SOLIDS = (() => {
     const shapes = MODEL[p.model];
     if (!shapes || (!p.at && p.follow !== 'radio')) continue;
     if (p.follow === 'radio') { out.push(...shapes.map((s) => place(A.mul(A.t(P.RADIO[0], P.TER, P.RADIO[1]), A.ry(0.4)), 1, s, { kind: 'radio' }))); continue; }   // as props.js poses it, at rest
-    const seat = p.model === 'chair' ? P.SEATS.findIndex((s) => s.at[0] === p.at[0] && s.at[1] === p.at[2]) : -1;
+    const seat = p.model === 'chair' || p.model === 'lounger' ? P.SEATS.findIndex((s) => s.at[0] === p.at[0] && s.at[1] === p.at[2]) : -1;
     const use = seat >= 0 ? { kind: 'seat', seat } : p.model === 'cooler' ? { kind: 'cooler', cooler: p.coolerIndex } : null;
-    out.push(...shapes.map((s) => place(A.mul(A.t(...p.at), A.ry(p.yaw), A.s(p.scale)), p.scale, s, use)));
+    out.push(...shapes.map((s, i) => place(poseOf(p), p.scale, s, p.model === 'signpost' && i ? { kind: 'sign', place: SIGN.arms[i - 1].place } : use)));
   }
   // each cooler's lid, shut and open: the world counts the one its cooler shows
   for (const { i, M, scale } of COOLERS) for (const open of [false, true]) {
@@ -85,7 +90,18 @@ export const SOLIDS = (() => {
     w.lid = { cooler: i, open };
     out.push(w);
   }
+  const D = HOUSE.door, x = HOUSE.at[0] + D.hinge[0];   // the pool house's door, to walk in at
+  out.push(place(A.t(x, HOUSE.at[1], HOUSE.at[2]), 1, box([-0.03, 0.08, HOUSE.front - 0.02], [D.w + 0.03, D.h + 0.10, HOUSE.front + 0.11]), { kind: 'house' }));
   return out;
+})();
+
+/** What only stands in the way of a look: the courtyard's two walls, the pool house (pressed anywhere, one goes in), the cabana's roof, its bed and the
+ * curtains at its corners. Nothing that floats meets these here (the walls are the ground's edge, layout.js). */
+const SCREENS = (() => {
+  const at = (M, lo, hi, use = null) => place(M, 1, box(lo, hi), use), I = A.t(0, 0, 0), of = (model) => poseOf(PLACEMENTS.find((p) => p.model === model)), cabana = of('cabana');
+  return [at(I, [-P.HALF, 1, -P.HALF], [P.WALL_L, P.TER + 1.64, P.FRONT]), at(I, [-P.HALF, 1, -P.HALF], [P.HALF, P.TER + 1.9, P.WALL_B]),
+    at(of('poolhouse'), [-1.02, 0, -0.72], [1.02, 1.45, 0.70], { kind: 'house' }), at(cabana, [-0.6, 0.86, -0.55], [0.6, 1.05, 0.55]), at(cabana, [-0.42, 0, -0.36], [0.42, 0.34, 0.36]),
+    ...[-1, 1].flatMap((x) => [-1, 1].map((z) => at(cabana, [x * 0.52 - 0.09, 0, z * 0.47 - 0.09], [x * 0.52 + 0.09, 0.86, z * 0.47 + 0.09])))];
 })();
 
 const nb = [0, 0, 0], tl = [0, 0, 0];
@@ -189,7 +205,7 @@ const near = (x, z, r) => {
  * the deepest any goes into a sphere (its outward normal into n), for the floating things; ray(o, d, skip) the nearest one
  * a pick ray meets: { t, use } or null (skip(use): one not to be hit, the seat sat in). */
 export function createSolids({ isOpen, glass }) {
-  const G = P.SIZE.glass, column = place(A.t(0, 0, 0), G, cyl(0.13, -0.25, 0.25, true), { kind: 'glass' });
+  const G = P.SIZE.glass, column = place(A.t(0, 0, 0), G, cyl(0.145, -0.25, 0.25, true), { kind: 'glass' });
   const on = (s) => !s.lid || isOpen(s.lid.cooler) === s.lid.open;
   const pose = () => {
     const turn = glass().turn, e = turn * turn * (3 - 2 * turn), a = Math.PI * e;
@@ -213,7 +229,7 @@ export function createSolids({ isOpen, glass }) {
   };
   const ray = (o, d, skip = () => false) => {
     let best = null;
-    for (const s of [...SOLIDS, column]) {
+    for (const s of [...SOLIDS, ...SCREENS, column]) {
       if ((s.use && skip(s.use)) || !on(s)) continue;
       const t = enter(s, o, d);
       if (t > 0 && (!best || t < best.t)) best = { t, use: s.use };

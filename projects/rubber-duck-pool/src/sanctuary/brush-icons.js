@@ -3,7 +3,7 @@
 
 export const TOOL_ICONS = {
   brush: {
-    label: '붓 (Brush)',
+    label: 'toolBrush',
     svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M18.6 3.6a1.9 1.9 0 0 1 2.7 2.7l-8.4 8.4-2.8-2.8 8.5-8.3z"/>
       <path d="M10.1 11.9c-2.6.5-4.3 2.2-4.6 4.7-.2 1.3-.9 2.3-2 2.9 2.6.6 5.5-.1 7.2-1.8 1.2-1.2 1.8-2.6 2.2-3"/>
@@ -11,14 +11,14 @@ export const TOOL_ICONS = {
     </svg>`,
   },
   water: {
-    label: '물칠 (Water)',
+    label: 'toolWater',
     svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M12 3.2c-3.4 4.7-6 8-6 11.3a6 6 0 1 0 12 0c0-3.3-2.6-6.6-6-11.3z"/>
       <path d="M9.4 15.2a2.7 2.7 0 0 0 2.6 2.4"/>
     </svg>`,
   },
   pen: {
-    label: '펜 (Ink Pen)',
+    label: 'toolPen',
     svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M12 19.5l7.2-7.2-7.5-7.5L4.5 12l2.1 7.4L12 19.5z"/>
       <path d="M15.8 5.2l3 3"/>
@@ -27,7 +27,7 @@ export const TOOL_ICONS = {
     </svg>`,
   },
   lift: {
-    label: '닦아내기 (Lift)',
+    label: 'toolLift',
     svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M5.5 14.5l7.2-7.2a2.4 2.4 0 0 1 3.4 0l2.6 2.6a2.4 2.4 0 0 1 0 3.4l-5.6 5.6H8.9l-3.4-3.4a1.4 1.4 0 0 1 0-2z"/>
       <path d="M10.2 9.8l5 5"/>

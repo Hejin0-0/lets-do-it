@@ -1,6 +1,7 @@
-import { DESIGNS, HATS } from '../pool/ducks.js';
+import { DESIGNS, PLAYED_BY } from './designs.js';
+import { HATS } from '../pool/ducks.js';
 
-const DESIGN_INDEX = new Map(DESIGNS.map((d, idx) => [d.id, idx]));
+const DESIGN_INDEX = new Map(DESIGNS.map((d, idx) => [d.id, PLAYED_BY[idx]]));
 const HAT_INDEX = new Map(HATS.map((h, idx) => [h.id, idx]));
 
 export function createLogbookSync({ logbook }) {

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { createSanctuaryCameraRig } from '../src/sanctuary/camera-rig.js';
+import { createSanctuaryCameraRig, keepClear } from '../src/sanctuary/camera-rig.js';
+import { UPPER_FLOATS } from '../src/sanctuary/physics.js';
 
 class MockTarget {
   listeners = [];
@@ -26,7 +27,7 @@ class MockTarget {
   }
 }
 
-function makeFixture() {
+function makeFixture(more = {}) {
   const win = new MockTarget();
   const doc = new MockTarget();
   doc.hidden = false;
@@ -57,6 +58,7 @@ function makeFixture() {
       controls.target.copy(heroTarget);
     },
     onToggleMute: () => { muteToggles++; },
+    ...more,
   });
   return { win, doc, camera, controls, rig, stats: () => ({ resets, muteToggles }) };
 }
@@ -83,6 +85,16 @@ test('WASD walks relative to camera azimuth while preserving camera distance, an
 
   const sprintStep = z1 - controls.target.z;
   assert.ok(sprintStep > walkStep * 1.9, 'Shift sprints faster than walking');
+});
+
+test('beside a duck the walking keys go round it, nearer and farther, and never away from it', () => {
+  const { win, camera, controls, rig } = makeFixture({ isRiding: () => true }), aim = controls.target.clone(), was = new THREE.Spherical(), now = new THREE.Spherical();
+  for (const [code, moved] of [['KeyD', () => now.theta > was.theta + 0.05], ['KeyA', () => now.theta < was.theta - 0.05], ['KeyW', () => now.radius < was.radius * 0.95], ['KeyS', () => now.radius > was.radius * 1.03]]) {
+    was.setFromVector3(camera.position.clone().sub(aim));
+    win.fire('keydown', { code, key: code.slice(3).toLowerCase() }); for (let k = 0; k < 10; k++) rig.frame(1 / 60); win.fire('keyup', { code, key: code.slice(3).toLowerCase() });
+    now.setFromVector3(camera.position.clone().sub(aim));
+    assert.ok(moved(), code); assert.ok(controls.target.distanceTo(aim) < 1e-9, `${code} left the duck`);
+  }
 });
 
 test('arrow keys orbit/tilt, minus/plus zoom within limits, R resets, M mutes, and inputs/blur are respected', () => {
@@ -137,4 +149,16 @@ test('arrow keys orbit/tilt, minus/plus zoom within limits, R resets, M mutes, a
   rig.frame(0.1);
   assert.equal(controls.target.x, 0, 'hidden visibilitychange clears held movement keys');
   rig.dispose();
+});
+
+test('the eye never ends up inside a pool toy, under the water or under the paving', () => {
+  for (const f of UPPER_FLOATS) {
+    for (const [dx, dz] of [[0, 0], [0.3, -0.2], [-f.r, 0]]) {
+      const eye = keepClear({ x: f.bx + dx, y: 0.3, z: -f.by + dz });
+      assert.ok(Math.hypot(eye.x - f.bx, eye.z + f.by) >= f.r + 0.19);
+    }
+    assert.equal(keepClear({ x: f.bx, y: 3, z: -f.by }).x, f.bx, 'well above a toy the view is left alone');
+  }
+  assert.ok(keepClear({ x: 0, y: -2, z: 0 }).y > -0.1);
+  assert.ok(keepClear({ x: 5, y: -9, z: 13 }).y > -2.18);
 });

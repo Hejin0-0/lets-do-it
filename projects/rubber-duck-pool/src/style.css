@@ -5,6 +5,14 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #e6f0f2; col
 button, input { font: inherit; color: inherit; }
 .stage { position: fixed; inset: 0; }
 #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+/* the paper the pool is drawn on while it loads (src/pool/sketch.js) */
+.sketch { position: absolute; inset: 0; width: 100%; height: 100%; display: block; background: #f7f3e9; touch-action: none; }
+/* before its first line has come: one duck in pencil, there with the page itself */
+.sketch-duck { position: absolute; left: 50%; top: 50%; width: 92px; margin: -46px; fill: none; stroke: #5d5a55; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; transition: opacity .7s; }
+.sketch-duck.off { opacity: 0; }
+.sketch-duck path { stroke-dasharray: 1; animation: sketch-duck .7s ease-out backwards; }
+@keyframes sketch-duck { from { stroke-dashoffset: .75; } }
+@media (prefers-reduced-motion: reduce) { .sketch-duck path { animation: none; } }
 .extra { position: absolute; inset: 0; pointer-events: none; }
 .extra > * { pointer-events: auto; }
 .pool { pointer-events: none; }
@@ -12,9 +20,4 @@ button, input { font: inherit; color: inherit; }
 .fallback h2 { margin: 0 0 8px; font: 700 28px/1.15 system-ui, sans-serif; }
 .fallback p { margin: 0 0 8px; }
 .fallback code { display: block; margin-top: 10px; font: 400 12px/1.45 ui-monospace, Menlo, monospace; color: #55666c; white-space: pre-wrap; word-break: break-word; }
-.portal-nav { position: fixed; top: 14px; right: 14px; z-index: 20; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; max-width: calc(100% - 28px); pointer-events: none; }
-.portal-nav a { pointer-events: auto; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; border: 2px solid #38261b; background: rgba(251, 245, 232, 0.92); color: #38261b; font: 700 12px/1.2 system-ui, -apple-system, sans-serif; text-decoration: none; box-shadow: 0 3px 0 #38261b; transition: transform .12s ease, background .12s ease; }
-.portal-nav a:hover { background: #fff9ec; transform: translateY(-1px); }
-.portal-nav a:active { transform: translateY(1px); box-shadow: 0 1px 0 #38261b; }
 .sanctuary-fallback-link { display: inline-block; margin-top: 4px; padding: 8px 14px; border-radius: 10px; border: 2px solid #38261b; background: #fbf5e8; color: #38261b; font-weight: 700; text-decoration: none; }
-@media (prefers-reduced-motion: reduce) { .portal-nav a { transition: none; } }

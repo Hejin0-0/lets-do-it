@@ -4,11 +4,11 @@ The hourglass (its sand runs a minute, then it turns itself over) and the radio 
 
 ## Sub-features
 
-- click the hourglass: it turns over; click the radio: the next station (`state().station`). It plays only with sound on, the hook's `sound(true)` until the page has controls.
+- click the hourglass: it turns over; click the radio: the next station (`state().station`). It plays only with sound on: M, the radio's knob on the cooler's lid, or the hook's `sound(true)`.
 
 ## How to get to it (user POV)
 
-- Click the hourglass at the front right of the courtyard or the red radio by the pool.
+- Click the hourglass at the front right of the courtyard or the radio by the pool.
 
 ## Driving it with probe
 

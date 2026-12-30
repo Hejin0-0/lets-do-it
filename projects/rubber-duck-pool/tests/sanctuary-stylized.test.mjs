@@ -3,10 +3,9 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createDuckHatMesh, getSignatureHatForDesign } from '../src/sanctuary/duck-hats.js';
 import {
-  stylizeSanctuaryRoot,
+  weatherSanctuary,
   attachCartoonDuckFeatures,
   setDuckStickerHighlight,
-  INK_OUTLINE_HEX,
 } from '../src/sanctuary/stylized-look.js';
 
 function makeMockDuck(name = 'Duck_Upper_01_classic') {
@@ -57,7 +56,7 @@ test('concept-book signature duck accessories build merged single-draw geometrie
   assert.ok(Math.abs(beret.userData.baseTiltRad + (11 * Math.PI) / 180) < 1e-4);
 });
 
-test('stylizeSanctuaryRoot applies watercolor gouache toon shader while protecting book pages and glass', () => {
+test('weatherSanctuary weathers the wood and leaves the book pages and the glass alone', () => {
   const root = new THREE.Group();
   const wood = new THREE.Mesh(
     new THREE.BoxGeometry(1, 1, 1),
@@ -76,15 +75,13 @@ test('stylizeSanctuaryRoot applies watercolor gouache toon shader while protecti
   glass.name = 'L02_Conservatory_Glass_Vault';
   root.add(wood, page, glass);
 
-  const summary = stylizeSanctuaryRoot(root);
-  assert.equal(INK_OUTLINE_HEX, 0x38261b);
-  assert.equal(wood.material.userData.gouacheStylized, true);
-  assert.equal(Boolean(page.material.userData.gouacheStylized), false);
-  assert.equal(Boolean(glass.material.userData.gouacheStylized), false);
-  assert.ok(summary.stylizedCount >= 1);
+  assert.equal(weatherSanctuary(root), 1);
+  assert.equal(wood.material.userData.weathered, true);
+  assert.equal(Boolean(page.material.userData.weathered), false);
+  assert.equal(Boolean(glass.material.userData.weathered), false);
 });
 
-test('attachCartoonDuckFeatures adds eyes, cheeks, ink & white sticker outlines, and classic mole only on 01-classic', () => {
+test('attachCartoonDuckFeatures finds the eyes, adds a hidden white sticker outline, and the classic mole only on 01-classic', () => {
   const classic = makeMockDuck('Duck_Upper_01_classic');
   const mint = makeMockDuck('Duck_Upper_02_mint');
 
@@ -92,20 +89,17 @@ test('attachCartoonDuckFeatures adds eyes, cheeks, ink & white sticker outlines,
   const rigMint = attachCartoonDuckFeatures(mint, '02-mint');
 
   assert.ok(rigClassic.eyeL && rigClassic.eyeR);
-  assert.ok(rigClassic.inkOutline && rigClassic.inkOutline.visible === true);
   assert.ok(rigClassic.stickerOutline && rigClassic.stickerOutline.visible === false);
   assert.ok(classic.getObjectByName('DuckBeautyMark'), '01-classic must carry its intentional left-cheek mole');
   assert.equal(mint.getObjectByName('DuckBeautyMark'), undefined, 'non-classic ducks should not copy classic mole');
 
   setDuckStickerHighlight(rigClassic, true);
   assert.equal(rigClassic.stickerOutline.visible, true);
-  assert.equal(rigClassic.inkOutline.visible, false);
   setDuckStickerHighlight(rigClassic, false);
   assert.equal(rigClassic.stickerOutline.visible, false);
-  assert.equal(rigClassic.inkOutline.visible, true);
 });
 
-test('duck outlines weld UV-seam normals without flipping extruded triangles and swap ink for white sticker highlight', () => {
+test('duck outlines weld UV-seam normals without flipping extruded triangles', () => {
   const geo = new THREE.SphereGeometry(0.45, 14, 10).toNonIndexed();
   const pos = geo.attributes.position;
   const nrm = geo.attributes.normal;
@@ -199,7 +193,7 @@ test('duck outline normals stay unit-length when opposing faces cancel during sp
   root.add(body);
 
   const rig = attachCartoonDuckFeatures(root, '02-mint');
-  const oNrm = rig.inkOutline.geometry.attributes.normal;
+  const oNrm = rig.stickerOutline.geometry.attributes.normal;
   for (let i = 0; i < oNrm.count; i++) {
     const len = Math.hypot(oNrm.getX(i), oNrm.getY(i), oNrm.getZ(i));
     assert.ok(Number.isFinite(len) && Math.abs(len - 1) < 1e-3, `vertex ${i} outline normal must be unit-length, got ${len}`);

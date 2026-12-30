@@ -3,7 +3,9 @@
 import './style.css';
 import { Loop } from '@lid/loop';
 import * as pool from './pool/index.js';
-import { buildPortalHref, parsePortalQuery } from './sanctuary/portal-link.js';
+import { createSketch } from './pool/sketch.js';
+import { createSettings } from './pool/settings.js';
+import { parsePortalQuery } from './sanctuary/portal-link.js';
 
 const $ = (s) => document.querySelector(s);
 const canvas = $('#gl'), reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -14,7 +16,7 @@ controller.signal.addEventListener('abort', () => loops.forEach((l) => l.stop())
 function fail(why, e) {   // nothing is drawn rather than a lesser imitation
   if (controller.signal.aborted) return;
   controller.abort();
-  stage.el.extra.hidden = true;
+  stage.el.extra.hidden = true; $('#sketch')?.remove(); $('.sketch-duck')?.remove();
   $('#fallback-why').textContent = why;
   $('#fallback-reason').textContent = e ? e.message || String(e) : '';
   $('#fallback').hidden = false;
@@ -33,7 +35,12 @@ async function start() {
   const context = canvas.getContext('webgpu'), format = navigator.gpu.getPreferredCanvasFormat();
   context.configure({ device, format, alphaMode: 'opaque' });
   if (controller.signal.aborted) return;
+  const door = parsePortalQuery(globalThis.location?.search || ''), arrived = door.hour !== null;   // come through a door from another place: straight in, no title
+  let gentle = false;
+  try { gentle = createSettings(window.localStorage).get('move') === 'Gentle'; } catch { /* storage blocked: the default */ }
+  const sketch = createSketch({ canvas: $('#sketch'), device, format, door: arrived, dark: arrived && (door.hour < 7 || door.hour > 17.5), calm: () => gentle || reduced.matches, signal: controller.signal });
   await pool.mount({
+    arrived, progress: sketch.progress,
     canvas, gpu: { device, context, format }, signal: controller.signal, stage,
     /** Run tick(dt, t) every frame (dt clamped to 0.1 s). */
     frames(tick) {
@@ -43,19 +50,8 @@ async function start() {
     },
     hook(api) {
       window.__pool = api;
-      const handoff = parsePortalQuery(globalThis.location?.search || '');
-      if (handoff.hour !== null) api.hour?.(handoff.hour);
-      if (handoff.muted !== null) api.sound?.(!handoff.muted);
-      const portalEl = typeof document !== 'undefined' && document.getElementById ? document.getElementById('portal-sanctuary') : null;
-      if (portalEl) {
-        portalEl.addEventListener('click', () => {
-          const st = api.state?.();
-          portalEl.setAttribute('href', buildPortalHref('sanctuary.html', {
-            hour: typeof st?.hour === 'number' ? st.hour : null,
-            muted: st ? !st.sound : false,
-          }));
-        }, { signal: controller.signal });
-      }
+      if (door.hour !== null) api.hour?.(door.hour);
+      if (door.muted !== null) api.sound?.(!door.muted);
     },
   });
 }

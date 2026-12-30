@@ -13,10 +13,10 @@ const check = (name, ok, info = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${
 
 const N = 64, HALF = 2, FLOOR = 0.2, LEVEL = 1.0, terrainH = () => FLOOR
 const lcg = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647
-function pool() {
+function pool(o = {}) {
   const water = createShallowWater({ N, half: HALF, terrain: terrainGrid(N, HALF, terrainH), level: LEVEL })
   const block = createBlock({ half: HALF, tiltMax: 0.17, g: 9.8 })
-  const F = createFloaters({ water, block, terrainH, half: HALF, rand: lcg(1) })
+  const F = createFloaters({ water, block, terrainH, half: HALF, rand: lcg(1), ...o })
   let tick = 0
   const run = (sec, each) => {
     for (let n = Math.round(sec * 240); n > 0; n--) {
@@ -139,7 +139,9 @@ for (const rho of [0.25, 0.5, 0.8]) {
 }
 
 // a duck, a light ball dropped onto it, a heavy one sunk by a wall, one afloat against the far wall; the block level,
-// tipped one way, the other, let go; then measure heap garbage per body step.
+// tipped one way, the other, let go; then measure heap garbage per body step. Checks that pass functions of their own
+// (a current) come after this one: one collected by its gc() throws away the step's compiled code, and the step was
+// measured uncompiled (19 KB, not 3.8 KB).
 {
   const { block, F, run } = pool()
   F.add({ ...DUCK, p: [0, LEVEL + 0.1, 0] })
@@ -154,6 +156,22 @@ for (const rho of [0.25, 0.5, 0.8]) {
   const awakeBefore = F.bodies.every((b) => !b.sleep)
   const B = garbage(() => F.step(1 / 240)), WAS = 9687   // B a step before
   check(`a body step leaves under half the ${WAS} B it did`, awakeBefore && F.bodies.every((b) => !b.sleep) && B < WAS / 2, `${B.toFixed(0)} B, ${F.bodies.filter((b) => b.sleep).length} of ${F.bodies.length} asleep${awakeBefore ? '' : ' (one slept before it was measured)'}`)
+}
+
+// a steady current slower than the speed a body falls asleep under (0.03 m/s against 0.035) still carries what floats in
+// it: a duck set down at its draft goes with it, one asleep in still water goes once the current starts, and without a
+// current one stays about where it was put (a wake, as in the duck pool: bobbing in place sends off no waves to ride)
+{
+  const moved = (before, after) => {   // the current's speed for 5 s, then for 10 s
+    let u = before
+    const { F, run } = pool({ current: (x, z, out) => { out[0] = u; out[1] = 0; return out }, wake: 0.35 })
+    const b = F.add({ ...DUCK, p: [-1, LEVEL - 0.027, 0] })
+    run(5); u = after; run(10)
+    return Math.hypot(b.p[0] + 1, b.p[2])
+  }
+  const along = moved(0.03, 0.03), woken = moved(0, 0.03), still = moved(0, 0)
+  check('a duck set down in a slow current goes with it', along > 0.2 && still < 0.05, `${along.toFixed(3)} m in the current, ${still.toFixed(3)} m without`)
+  check('a duck asleep in still water goes once the current starts', woken > 0.2, `${woken.toFixed(3)} m`)
 }
 
 // splash and land events: emitted for fast water entry and fast dry-ground impact, silent at rest, on gentle contact,
