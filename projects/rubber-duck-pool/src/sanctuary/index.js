@@ -105,10 +105,8 @@ import {
   SPECIAL_HEARTH_DUCKS,
 } from './sanctuary-loop.js';
 import { TOOL_ICONS, SLIDER_ICONS, BRUSH_VISUALS, PALETTE_DAB_SVG } from './brush-icons.js';
-import { WatercolorCanvasEngine } from './watercolor/WatercolorEngine.ts';
-import { BRUSH_PRESETS, buildBrush } from './watercolor/brushes.ts';
-import { PAPERS } from './watercolor/papers.ts';
-import { PALETTE } from './watercolor/palette.ts';
+import { EaselPaint, endStrokeOnRelease } from './paint/easel-paint.js';
+import { BRUSHES as BRUSH_PRESETS, makeBrush as buildBrush, PAPERS, PALETTE } from './paint/wash-presets.js';
 
 const assetUrl = (rel) => new URL(rel, document.baseURI).href;
 const b2t = (x, y, z) => new THREE.Vector3(x, z, -y);
@@ -944,7 +942,7 @@ function spawnWaterRipple(x, y, z, scaleMax = 1.0) {
 }
 
 // =========================================================================
-// LIVE 3D VOLUMETRIC `procedural-fire` SHADER & 90 SPARK STREAKS
+// THE HEARTH'S FLAME AND SPARKS
 // =========================================================================
 const CAMPFIRE_WORLD = b2t(-8.60, -14.20, -2.055);
 const FIRE_CORE_WORLD = new THREE.Vector3(CAMPFIRE_WORLD.x, CAMPFIRE_WORLD.y + 0.34, CAMPFIRE_WORLD.z);
@@ -1034,7 +1032,7 @@ let { material: lygiaWaterMat, uniforms: waterUniforms } = createSanctuaryWaterN
 });
 
 // =========================================================================
-// `msurguy/watercolor-playground` GPU FLUID ENGINE ON 3D EASEL
+// WATERCOLOR ON THE 3D EASEL (paint/: a seeded wet-paper simulation drawn into a 2D canvas texture)
 // =========================================================================
 let wcEngine = null;
 let wcTex = null;
@@ -1089,9 +1087,9 @@ function pencilled(img, w = 1000, h = 750) {
 
 function initWatercolorEngine() {
   if (wcEngine) return wcEngine;
-  wcEngine = new WatercolorCanvasEngine(800, 600, () => {
+  wcEngine = new EaselPaint(800, 600, () => {
     if (wcTex) wcTex.needsUpdate = true;
-  });
+  }, { seed: 0x5a1e });
   wcEngine.setPigment(PALETTE[0].pigment);
   wcEngine.setBrush(buildBrush(BRUSH_PRESETS[0]));
   wcTex = new THREE.CanvasTexture(wcEngine.canvas);
@@ -3472,7 +3470,7 @@ function exitFocusMode(instant = false) {
   if (!focusMode) return;
   const prev = focusMode;
   focusMode = null;
-  wcPainting = false;
+  endWcStroke();
   cfDipHeld = false;
   controls.enabled = true;
   controls.minDistance = 0.5;
@@ -3602,6 +3600,8 @@ PALETTE.forEach((p, idx) => {
   wcSwatchesEl.appendChild(b);
 });
 syncWcPigmentColor(PALETTE[0].hex);
+wcPigmentNameEl.textContent = PALETTE[0].name;
+document.getElementById('btn-wc-paper').textContent = PAPERS[0].name;
 
 document.getElementById('sl-wc-size').addEventListener('input', (e) => {
   wcBrushSizeUi = Number(e.target.value);
@@ -3987,6 +3987,13 @@ canvas.addEventListener('pointerdown', (ev) => {
 
 canvas.addEventListener('pointercancel', cancelHeldDuckDrag);
 window.addEventListener('blur', cancelHeldDuckDrag);
+// the easel's pointerup below ends a stroke released on the canvas; this ends one released or cut off anywhere else
+function endWcStroke() {
+  if (!wcPainting) return;
+  wcPainting = false;
+  wcEngine?.pointerUpUv();
+}
+endStrokeOnRelease(window, endWcStroke);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) cancelHeldDuckDrag();
 });
@@ -4035,8 +4042,7 @@ canvas.addEventListener('pointerup', (ev) => {
     }
   }
   if (wcPainting) {
-    wcPainting = false;
-    wcEngine?.pointerUpUv();
+    endWcStroke();
     return;
   }
   if (cfDipHeld) {
@@ -5086,10 +5092,10 @@ window.__sanctuary = {
     };
     eng.setBrush(buildBrush(BRUSH_PRESETS.find((b) => b.id === 'mop') || BRUSH_PRESETS[0]));
     eng.setParams({ size: 0.56, water: 0.76, load: 0.62, flow: 0.42, bleed: 0.70, edge: 0.65, granulation: 0.55 });
-    drawWave(3, 0.10, 0.82, 0.44, 0.85, 0.025, 16); // Quinacridone Rose
-    drawWave(5, 0.28, 0.86, 0.62, 0.80, 0.025, 16); // French Ultramarine
+    drawWave(3, 0.10, 0.82, 0.44, 0.85, 0.025, 16); // the palette's red
+    drawWave(5, 0.28, 0.86, 0.62, 0.80, 0.025, 16); // the palette's deep blue
     eng.stepSync(20, 1 / 60);
-    // Leave a vivid Ultramarine tint active so the brush-stroke swatches showcase dynamic pigment coloring!
+    // Leave the deep blue active so the brush-stroke swatches showcase dynamic pigment coloring!
     const swatches = document.querySelectorAll('.wc-swatch');
     swatches[5]?.click();
   },
@@ -5247,7 +5253,7 @@ window.__sanctuary = {
     totalComputeCalls,
     hybridCanvases: {
       main3d: isWebGPUBackend ? 'webgpu' : 'webgl2',
-      watercolorAtelier: 'webgl2',
+      watercolorAtelier: 'canvas2d',
       fieldLogBook: 'canvas2d',
       noticeboard3d: 'canvas2d',
       gpuComputeWater: isWebGPUBackend,
