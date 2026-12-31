@@ -1679,3 +1679,8 @@ CLAUDE.md는 규칙과 그것을 강제하는 코드의 표로 바꿨습니다. 
 - **Also** The crowd check's limit for a duck standing still goes back from 90 s to 45 s. It had been loosened for the sleeping duck that batch 202 mends: over 24 seeds the longest stand fell from 48.8 s to 22.5 s, and on GitHub's Linux seed 7 had reached 103.0 s.
 - **Checked** Three strokes painted with a real pointer in the built page: blue and yellow mix to green.
 - **Left out** `loop/fire-own`: the Sanctuary's hearth already has a newer flame of our own.
+
+## Batch 204 — One main project; the finished ones are archived (2026-12-31)
+
+- **What changed** jelly, ink-and-iron, inkbound-isle, night-street, wobble-rush-3d, dominions-2100 and infra-diorama moved to `archive/`, file for file. `npm run verify` and the hub build cover `projects/` only, and the jelly-registry rule is gone.
+- **To go back** The tag `before-archive` is the last state where every project was checked.

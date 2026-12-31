@@ -14,10 +14,12 @@ To prove a page works in a real browser (WebGPU, its controls, phone and desktop
 | A build loads nothing from the site root (it runs under `/p/<slug>/` in an iframe) | `scripts/build-projects.mjs` |
 | Simulation code is deterministic: randomness and time come from the caller | `scripts/check.mjs` seeded-sim; `createFloaters` requires `rand` |
 | A wall-clock limit in a test goes through `budget()` (CI machines are slower) | `scripts/check.mjs` timing-budget |
-| jelly: `registry.js` is the one list; folders, numbers and the README table follow it; a jelly is a page module, never a standalone HTML file, even when a pasted prompt asks for one | `scripts/check.mjs` jelly-registry |
 
 Judgment calls (nothing enforces these):
 
+- `projects/rubber-duck-pool` is the main project. `archive/` holds the finished ones, frozen: no check or build
+  covers them and nothing in `projects/` or `packages/` may depend on them. The tag `before-archive` is the last state
+  where all of them passed. To bring one back, `git mv archive/<slug> projects/<slug>` and add its README row.
 - New projects start from `node scripts/new-project.mjs <slug> "Title"` (`templates/project`).
 - **Module mode (later, per project):** `mount(container, { signal })` / `unmount()` — `unmount`
   stops the render loop, removes listeners and disposes WebGL; set `"mode": "module"`.

@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Drive this repo's WebGPU pages (projects/jelly, projects/rubber-duck-pool, and any other project's build) in headless Chrome on the Mac's GPU and prove behavior with screenshots and the page's test hook. Use after changing a project's page, renderer, panel or world, before saying it works, and whenever the in-app browser pane is hidden (its frames stall).
+description: Drive this repo's WebGPU pages (archive/jelly, projects/rubber-duck-pool, and any other project's build) in headless Chrome on the Mac's GPU and prove behavior with screenshots and the page's test hook. Use after changing a project's page, renderer, panel or world, before saying it works, and whenever the in-app browser pane is hidden (its frames stall).
 ---
 
 # Verify a page in this repo

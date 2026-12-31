@@ -60,13 +60,13 @@ A reviewer — human or model — checks only the items a diff triggers, so nobo
 - **Check:** `pointercancel`, `lostpointercapture`, second-finger pinch start, window `blur`, hidden `visibilitychange`, and `Go home` must cancel drags cleanly (zero throw velocity, no tap, cleared `ptrs` and cursor) instead of tapping or flinging ducks. When a third finger lifts back to two fingers, re-anchor two-finger pan and pinch without jumping; when a normal mouse drag ends on `pointerup`, mark `hover` pending so the cursor updates before the next move.
 - **Source:** `31e4b55`, `cceb492`, `01d3c62`, `76fe985`, `f214108` (`docs/worklog.md` entries 101, 81, 88; `projects/rubber-duck-pool/docs/improvements.md` lines 498, 520, 530–531)
 
-### R10 — Shared package changes must be checked against jelly and every consumer
+### R10 — Shared package changes must be checked against every consumer
 - **Paths:** `packages/**`
-- **Check:** `packages/diorama` and `packages/dev-kit` are shared by `projects/jelly` and other projects, not only `rubber-duck-pool`. Keep new options backward-compatible (defaulting to prior behavior when omitted), run `npm run test:packages`, and run `projects/jelly` headless checks (or `npm run verify`) before landing.
+- **Check:** `packages/diorama` and `packages/dev-kit` are shared code: every project in `projects/` may use them (`archive/` is frozen and not checked). Keep new options backward-compatible (defaulting to prior behavior when omitted), run `npm run test:packages`, and run `npm run verify` before landing.
 - **Source:** `2a5e2ab`, `6505010`, `707980f`, `7e670ed` (`docs/worklog.md` entries 1, 3, 97)
 
 ### R11 — Seeded determinism: randomness and time come from the caller
-- **Paths:** `projects/jelly/src/**`, `projects/rubber-duck-pool/src/**`, `packages/diorama/**`
+- **Paths:** `projects/rubber-duck-pool/src/**`, `packages/diorama/**`
 - **Diff:** `/\b(Math\.random|Date\.now|performance\.now|rng|seed|rand|pickDesign|arrivalDesign|acc)\b/`
 - **Check:** Simulation and world code must never call `Math.random()` or `Date.now()` directly; take a seeded `rng` and `dt` from the caller, and keep every call to the seeded random in the same order during refactors or performance work so the same seed replays bit-identically. When capping ticks per frame, drop only whole uncatchable ticks and keep the fractional remainder so low-FPS devices run at full speed.
 - **Source:** `ccedfec`, `6505010`, `a565031` (`docs/worklog.md` entry 1; `projects/rubber-duck-pool/docs/improvements.md` line 529)

@@ -2,7 +2,7 @@
 // Everything CI runs, in one command and in this order: the repo's rules (scripts/check.mjs), the
 // packages' tests, then each project's headless checks (its "verify" script, else its "test"). A change
 // to a package is checked against every project, since any of them may use it. --build also builds every
-// project into the hub (scripts/build-projects.mjs).
+// project into the hub (scripts/build-projects.mjs). archive/ is frozen: neither checked nor built.
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { execSync } from 'node:child_process'
 import { join } from 'node:path'
