@@ -2,7 +2,7 @@
 // apps/hub/public/p/<slug>/, where the hub embeds it in an iframe. Each project keeps its own
 // lockfile and node_modules (no shared install), so one project's upgrade can't break another.
 //   node scripts/build-projects.mjs                 # all projects
-//   node scripts/build-projects.mjs ink-and-iron    # just these slugs
+//   node scripts/build-projects.mjs rubber-duck-pool    # just these slugs
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { execSync } from 'node:child_process'
 import { join } from 'node:path'

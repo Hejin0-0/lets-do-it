@@ -17,4 +17,4 @@ A project that wants these checks exposes two globals (ink-and-iron is the refer
 actions, map a cell to screen pixels) and `window.__THREE_GAME_DIAGNOSTICS__` (frame, phase,
 renderer counts), refreshed every frame.
 
-The blind A/B harness built on it is in `projects/ink-and-iron/scripts/ab/`.
+The blind A/B harness built on it is in `archive/ink-and-iron/scripts/ab/`.

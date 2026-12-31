@@ -33,7 +33,7 @@ The test hook `window.__pool` also lets you add and take out ducks, dress one
 (twelve designs, seven things to wear), follow it, add a flyer, set the hour or stop the clock, show every duck's
 name, and mute or enable the radio audio.
 
-It began as no. 14 of `projects/jelly` and runs on the same diorama engine, now the shared package
+It began as no. 14 of `archive/jelly` and runs on the same diorama engine, now the shared package
 `@lid/diorama` (`packages/diorama`). Made from `templates/project`, then turned from TypeScript and three.js
 into the engine's plain JavaScript and WebGPU.
 

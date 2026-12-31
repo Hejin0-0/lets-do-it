@@ -12,7 +12,7 @@ One page, thirteen jellies; the arrows (a bar along the bottom on a phone) or th
 
 ## Driving it with probe
 
-`--serve projects/jelly/dist --path '#01' --webgpu --eval "$(cat drive/frames.js drive/jelly-tour.js)"`. Proof: `visited` lists 01 to 13 in order, `overlaps` 0, exit 0, no console errors. Repeat with `--mobile` and `--w 1280 --h 720`.
+`--serve archive/jelly/dist --path '#01' --webgpu --eval "$(cat drive/frames.js drive/jelly-tour.js)"`. Proof: `visited` lists 01 to 13 in order, `overlaps` 0, exit 0, no console errors. Repeat with `--mobile` and `--w 1280 --h 720`.
 
 ## Gotchas
 

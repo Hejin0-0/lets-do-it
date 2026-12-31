@@ -1,6 +1,6 @@
 // node scripts/check.mjs [--root <dir>]
 // The repo's rules as code. Each breach names the file and says what to do instead, so fixing it needs no
-// reading of CLAUDE.md. --root runs the rules over another tree, such as an old commit unpacked somewhere.
+// reading of CLAUDE.md. archive/ is frozen and not checked. --root runs the rules over another tree, such as an old commit unpacked somewhere.
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs'
 import { join, relative, resolve, dirname, sep } from 'node:path'
 
@@ -76,7 +76,7 @@ const RULES = [
     check() {
       const out = []
       const page = (f) => /(^|\/)(sound|index|main)\.js$/.test(f) || f.includes(`${sep}shell${sep}`)
-      for (const dir of ['projects/jelly/src', 'projects/rubber-duck-pool/src', 'packages/diorama']) for (const f of files(dir)) {
+      for (const dir of ['projects/rubber-duck-pool/src', 'packages/diorama']) for (const f of files(dir)) {
         if (page(f) || /\.test\./.test(f)) continue
         codeLines(f).forEach((line, i) => {
           const m = line.match(/\b(Math\.random|Date\.now)\b/)
@@ -94,34 +94,6 @@ const RULES = [
         codeLines(f).forEach((line, i) => {
           for (const m of line.matchAll(/\b((?:[\w]+\.)?(?:ms|\w*Ms))\s*<=?\s*([\d.]+)/g)) out.push({ file: f, line: i + 1, message: `${m[1]} < ${m[2]} is a wall-clock limit. Write ${m[1]} < budget(${m[2]}) (tests/budget.mjs): CI machines are slower, and there the limit is four times as long.` })
         })
-      }
-      return out
-    },
-  },
-  {
-    id: 'jelly-registry',   // src/specimens/registry.js is the one list of jellies; everything else follows it
-    check() {
-      const at = 'projects/jelly', reg = `${at}/src/specimens/registry.js`, readme = `${at}/README.md`
-      if (!exists(reg)) return []
-      const out = []
-      const entries = [...read(reg).matchAll(/id:\s*'(\d\d)'[^\n]*import\('\.\/([^/']+)\/index\.js'\)/g)].map((m) => ({ id: m[1], folder: m[2] }))
-      const folders = dirs(`${at}/src/specimens`)
-      for (const f of folders) if (!entries.some((e) => e.folder === f)) out.push({ file: `${at}/src/specimens/${f}`, message: `Not in ${reg}. Add it there, or delete the folder: a replaced jelly goes in the same change.` })
-      for (const e of entries) {
-        if (!folders.includes(e.folder)) out.push({ file: reg, message: `Entry ${e.id} loads ./${e.folder}/index.js, which does not exist.` })
-        else if (!e.folder.startsWith(e.id + '-')) out.push({ file: reg, message: `Entry ${e.id} loads ./${e.folder}. Name the folder ${e.id}-<name> or fix the id.` })
-        if (!folders.includes(e.folder)) continue
-        for (const f of files(`${at}/src/specimens/${e.folder}`)) read(f).split('\n').forEach((line, i) => {   // every number written in the folder is its own
-          for (const m of line.matchAll(/\bid: '(\d\d)'|No\.(?:&nbsp;|\s)0?(\d\d)\b|\bno: '0?(\d\d)'|data-specimen="(\d\d)"/g)) {
-            const n = m[1] || m[2] || m[3] || m[4]
-            if (n !== e.id) out.push({ file: f, line: i + 1, message: `Says ${n}, but this folder is jelly ${e.id} in ${reg}. Write ${e.id}.` })
-          }
-        })
-      }
-      for (const f of files(at, /\.html$/)) if (f !== `${at}/index.html`) out.push({ file: f, message: 'A jelly is a module of the one page (src/specimens/NN-name/index.js: meta, markup, mount), never a standalone HTML file. Move it into a specimen and add it to the registry.' })
-      if (exists(readme)) {
-        const rows = [...read(readme).matchAll(/^\| (\d\d) \|/gm)].map((m) => m[1])
-        if (rows.join() !== entries.map((e) => e.id).join()) out.push({ file: readme, message: `"The jellies" table lists ${rows.join(', ') || 'nothing'} but ${reg} has ${entries.map((e) => e.id).join(', ')}. One row per registry entry, in its order.` })
       }
       return out
     },
