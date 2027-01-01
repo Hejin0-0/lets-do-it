@@ -18,9 +18,14 @@ for(const afloat of [false,true])test(`two tabs: syncing a find ${afloat?'remove
  assert.equal(world.sendBoat(),false);
 });
 
-test('the book observes three real minutes at seeds 3, 5, 7 before and after duck stats arrive',()=>{
+// About one seed in four has no lap under FAST_LAP_SECONDS, and which ones moves with the last bit of the physics; so past
+// 3, 5 and 7 the book watches more seeds until one does. At that rate all ten miss about once in 500,000 runs.
+const SEEDS=[3,5,7,8,9,10,11,12,13,14];
+
+test('the book observes three real minutes at seeds 3, 5, 7, and more until a lap is fast, before and after duck stats arrive',()=>{
  let circuits=0,fast=0;
- for(const seed of [3,5,7]){
+ for(const seed of SEEDS){
+  if(seed>7&&fast>0)break;
   const w=createWorld({seed,ducks:40,arrivals:false}),book=createLogbook(null),previous=new Map(),returnedAt=new Map(),times=[];
   book.observe(w,w.events);w.events.length=0;
   for(let frame=0;frame<180*60;frame++){
@@ -44,10 +49,13 @@ test('the book observes three real minutes at seeds 3, 5, 7 before and after duc
    if(d.stats)assert.equal(row.bestLap,d.stats.bestLap);
   }
   assert.ok(w.slides>0);assert.ok(times.length>0,`seed ${seed} completed full circuits`);
-  circuits+=times.length;fast+=times.filter(t=>t<FAST_LAP_SECONDS).length;
-  console.log(`book calibration seed=${seed}: circuits=${times.length}, min=${Math.min(...times).toFixed(3)}s, under ${FAST_LAP_SECONDS}s=${times.filter(t=>t<FAST_LAP_SECONDS).length}`);
+  const under=times.filter(t=>t<FAST_LAP_SECONDS).length;
+  assert.equal(book.stamps.find(s=>s.id==='fast-lap').earned,under>0,`seed ${seed}: the stamp follows the laps watched`);
+  circuits+=times.length;fast+=under;
+  console.log(`book calibration seed=${seed}: circuits=${times.length}, min=${Math.min(...times).toFixed(3)}s, under ${FAST_LAP_SECONDS}s=${under}`);
  }
- assert.ok(fast>0&&fast/circuits<.2,`${fast}/${circuits}: a lucky minority, not every duck`);
+ assert.ok(fast>0,`no lap under ${FAST_LAP_SECONDS}s in ${SEEDS.length} seeds: the stamp cannot be earned`);
+ assert.ok(fast/circuits<.2,`${fast}/${circuits}: a lucky minority, not every duck`);
 });
 
 test('restoring the pool on load writes nothing to storage and puts the item in the pool',()=>{
