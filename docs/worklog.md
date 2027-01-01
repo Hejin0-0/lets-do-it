@@ -1684,3 +1684,8 @@ CLAUDE.md는 규칙과 그것을 강제하는 코드의 표로 바꿨습니다. 
 
 - **What changed** jelly, ink-and-iron, inkbound-isle, night-street, wobble-rush-3d, dominions-2100 and infra-diorama moved to `archive/`, file for file. `npm run verify` and the hub build cover `projects/` only, and the jelly-registry rule is gone.
 - **To go back** The tag `before-archive` is the last state where every project was checked.
+
+## Batch 205 — The fast-lap check no longer rests on three seeds (2027-01-01)
+
+- **Why** The book's fast-lap test watched seeds 3, 5 and 7 only. Over seeds 1 to 45 (40 ducks, 180 s each), 12 seeds have no lap under 48 s, so a last-bit change in the physics could fail it.
+- **Change** When those three have no fast lap, the test watches seeds 8 to 14 until one does, and checks each seed's stamp against its laps. The 48 s limit stays; the comment beside it has today's numbers.

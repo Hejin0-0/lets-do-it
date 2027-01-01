@@ -2,7 +2,7 @@
 import { DESIGNS, COMMON, RARE, WAS, HATS, MAX_DUCKS } from './ducks.js';
 import { COLLECTIBLES, giftOf, openShelf } from './collectibles.js';
 const KEY = 'rubber-duck-pool.book.v2', LEGACY_KEY = 'rubber-duck-pool.book.v1', SAMPLE_SECONDS = .25, SAVE_SECONDS = 5;
-// 180s, 40 ducks, seeds 3/5/7: 2 of 41 complete return-to-return circuits beat 30s.
+// 180 s, 40 ducks, seeds 1-45: a slide-to-slide lap beats 48 s in 33 of the 45 seeds (524 laps, the fastest 38.98 s).
 export const FAST_LAP_SECONDS = 48;
 const HAT_ENTRIES = HATS.flatMap((h, index) => h.id !== 'none' && !h.special ? [{ index, label: h.label }] : []);
 const STAMPS = [
